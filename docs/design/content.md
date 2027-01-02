@@ -676,6 +676,7 @@ Each page in this section returns to its row with B. A list page (language, phys
 | About `caret-right` | [About](#about) | — | One game | — |
 | Developer mode | Toggle, off by default, see [Developer mode](#developer-mode) | "Runs games with engines that you bring." | Developer mode and polish | shell |
 | Engines `caret-right` † | Opens [Engines](#engines) (shown while developer mode is on) | "Add, remove and choose the engines that you bring." | Developer mode and polish | shell |
+| Speed trials † | Toggle, off by default (shown while developer mode is on and an engine in use has ways of running games that are still on trial), see [Developer mode](#developer-mode) | "Runs some games in new ways that can be faster. Some may not work as they should." | Developer mode and polish | shell |
 | Factory reset `caret-right` | Page, [lifecycle.md](lifecycle.md#factory-reset) | "Erases games, profiles, saves and settings." | Installable and updatable | `/var` reset |
 
 ## Controller pages
@@ -971,7 +972,9 @@ Settings > System. T3. Milestone: Developer mode and polish. The player adds eng
 
 **Turning it on** opens a T6 dialog, "Turn on developer mode?", "BathynomOS doesn't check the engines that you add. They run apart from your other games and their saves. Some use the network.", buttons Cancel (focused), Turn on. The toggle moves once Turn on is chosen, and the focus is back on it.
 
-**Turning it off** asks nothing, since nothing is lost. The row Engines goes. The games that only an engine of the player runs leave home and the library, with their files and saves kept, and come back with developer mode; [Storage](#storage) still lists them, since they take room. A game that is open stays open until it ends. The [downloads](#downloads) of engines go, with what they received.
+**Turning it off** asks nothing, since nothing is lost. The rows Engines and Speed trials go. The games that only an engine of the player runs leave home and the library, with their files and saves kept, and come back with developer mode; [Storage](#storage) still lists them, since they take room. A game that is open stays open until it ends. The [downloads](#downloads) of engines go, with what they received.
+
+**Speed trials** is one switch for every way of running games that is still on trial, such as [the code of a game on the processor itself](../adr/0113-the-code-of-a-game-on-the-processor.md). It asks nothing and holds from the next start of a game. Where the machine cannot use one, the game runs as it does without. While developer mode is off it has no effect, and it comes back as it was.
 
 ### Engines
 

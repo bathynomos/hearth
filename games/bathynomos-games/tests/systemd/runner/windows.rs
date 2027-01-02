@@ -155,6 +155,7 @@ impl Run {
             vulkan: None,
             program: &program_settings(),
             achievements: None,
+            trials: false,
             network: false,
             app: None,
         };

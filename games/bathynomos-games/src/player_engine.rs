@@ -208,6 +208,9 @@ impl Engine {
         if !manifest.arguments.is_empty() {
             return Err(PlayerEngineError::ReservedKey("arguments").into());
         }
+        if !manifest.virtual_machine.is_empty() {
+            return Err(PlayerEngineError::ReservedKey("virtual-machine").into());
+        }
         let import_dir = own
             .import_dir
             .map(|dir| match is_storable(&dir) {
@@ -345,6 +348,7 @@ fn argument(
             "{engine_dir}" => Arg::Literal(player.dir.clone()),
             "{engine_data}" => Arg::Literal(player.data_dir.clone()),
             "{language}" => Arg::Language(language.cloned()),
+            "{trials}" => return Err(PlayerEngineError::ReservedKey("{trials}").into()),
             _ => Arg::parse(placeholder.to_owned())?,
         });
         rest = after;
@@ -600,6 +604,7 @@ extensions = ["exa", "ex2"]
                 player: "{content}".to_owned(),
             },
             achievements: None,
+            trials: false,
         }))
     }
 
@@ -707,6 +712,16 @@ extensions = ["exa", "ex2"]
                 "control = \"none\"",
                 "arguments = { gba = [\"-x\"] }",
                 PlayerEngineError::ReservedKey("arguments"),
+            ),
+            (
+                "control = \"none\"",
+                "virtual-machine = [\"aarch64\"]",
+                PlayerEngineError::ReservedKey("virtual-machine"),
+            ),
+            (
+                "{save_dir}",
+                "{trials}",
+                PlayerEngineError::ReservedKey("{trials}"),
             ),
             (
                 "\"gba\"",

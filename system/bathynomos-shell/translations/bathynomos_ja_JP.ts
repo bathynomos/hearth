@@ -3884,6 +3884,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>開発者モード</translation>
     </message>
     <message>
+        <source>Speed trials</source>
+        <extracomment>A switch, off at first. On, games run in ways that should be faster and are still being tried out. Not a test that measures the speed.</extracomment>
+        <translation>高速化の試用</translation>
+    </message>
+    <message>
         <source>Runs games with engines that you bring.</source>
         <translation>持ち込んだエンジンでゲームを動かします。</translation>
     </message>
@@ -3899,6 +3904,10 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>The consoles that share games and saves with this one.</source>
         <translation>この本体とゲームやセーブデータを共有する本体。</translation>
+    </message>
+    <message>
+        <source>Runs some games in new ways that can be faster. Some may not work as they should.</source>
+        <translation>一部のゲームを新しい方法で動かします。速くなることがありますが、正しく動かないゲームもあります。</translation>
     </message>
     <message numerus="yes">
         <source>%Ln devices</source>

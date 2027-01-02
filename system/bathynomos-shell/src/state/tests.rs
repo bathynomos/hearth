@@ -21853,6 +21853,36 @@ fn developer_mode_asks_before_it_turns_on_and_not_before_it_turns_off() -> TestR
 }
 
 #[test]
+fn speed_trials_are_a_toggle_of_developer_mode() -> TestResult {
+    let mut settings = attended();
+    settings.preferences.developer_mode = true;
+    let mut console = Console::with(opened(library(3)?, settings));
+    let offered = |console: &Console| {
+        let rows = console.shell.settings_rows();
+        rows.contains(&SettingsRow::Trials)
+    };
+    console.open_settings();
+    console.open_section(Section::System);
+    assert!(!offered(&console), "no engine has any");
+    let systems = Systems::known(&SystemId::ALL).with_trials();
+    console.input(Input::Systems(systems));
+    console.focus_setting(SettingsRow::Trials);
+    assert_eq!(console.press(Action::Accept), [Effect::StoreSettings]);
+    assert!(console.shell.preferences().trials);
+
+    while console.shell.settings_row() != Some(SettingsRow::DeveloperMode) {
+        assert_eq!(console.press(Action::Up), []);
+    }
+    console.press(Action::Accept);
+    assert!(!offered(&console));
+    assert!(
+        console.shell.preferences().trials,
+        "it comes back with developer mode"
+    );
+    Ok(())
+}
+
+#[test]
 fn an_engine_is_added_from_a_drive_then_removed() -> ImportResult {
     let drive = drive_with_an_engine()?;
     let engine = engine_of(&drive)?;

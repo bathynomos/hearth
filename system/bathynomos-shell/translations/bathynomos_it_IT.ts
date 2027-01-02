@@ -3903,6 +3903,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Modalità sviluppo</translation>
     </message>
     <message>
+        <source>Speed trials</source>
+        <extracomment>A switch, off at first. On, games run in ways that should be faster and are still being tried out. Not a test that measures the speed.</extracomment>
+        <translation>Velocità in prova</translation>
+    </message>
+    <message>
         <source>Runs games with engines that you bring.</source>
         <translation>Esegue giochi con motori che porti tu.</translation>
     </message>
@@ -3918,6 +3923,10 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>The consoles that share games and saves with this one.</source>
         <translation>Le console che condividono giochi e salvataggi con questa.</translation>
+    </message>
+    <message>
+        <source>Runs some games in new ways that can be faster. Some may not work as they should.</source>
+        <translation>Esegue alcuni giochi in modi nuovi, che possono essere più veloci. Alcuni potrebbero non funzionare come dovrebbero.</translation>
     </message>
     <message numerus="yes">
         <source>%Ln devices</source>

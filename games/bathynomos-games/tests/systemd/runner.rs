@@ -193,6 +193,8 @@ fn sandbox_targets(player_data: &Path) -> anyhow::Result<(Vec<Target>, Planted)>
     hidden.extend(["/var/log", "/var/lib/systemd"].map(PathBuf::from));
     // The nodes that control the GPUs' displays, as opposed to their render nodes.
     hidden.extend(gpu_nodes("card"));
+    // No game here runs in a virtual machine.
+    hidden.push("/dev/kvm".into());
 
     let mut targets = Vec::new();
     for target in sockets
@@ -552,6 +554,7 @@ impl Run {
             vulkan: None,
             program: &program_settings(),
             achievements: Some((ACHIEVEMENTS, &achievement_session())),
+            trials: false,
             network: false,
             app: None,
         };

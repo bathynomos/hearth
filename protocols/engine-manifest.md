@@ -45,6 +45,7 @@ tables in one another; the shell refuses any other.
 | `install` | array of strings | Optional. Command line of the program that runs the installer of a game; see [Installing a game](#installing-a-game). |
 | `update` | array of strings | Optional. Command line of the program that runs an installer over a game; see [Updating a game](#updating-a-game). |
 | `requires` | table | Optional. What the engine cannot do without; see [Requirements](#requirements). |
+| `virtual-machine` | array of strings | Optional. The processors, such as `aarch64`, on which the trials of the engine run games in a virtual machine: its unit gets `/dev/kvm` there while they are on. |
 | `saves` | table of tables | How each system keeps its saves; see [Saves](#saves). |
 | `buttons` | table of tables | Where each system's buttons are; see [Buttons](#buttons). |
 | `control` | string | `game1` (default): the engine serves [`org.bathynomos.Game1`](dbus/org.bathynomos.Game1.xml). `none`: it is a program that knows nothing of BathynomOS; see [Programs that know nothing of BathynomOS](#programs-that-know-nothing-of-bathynomos). |
@@ -70,6 +71,7 @@ tables in one another; the shell refuses any other.
 | `{confirm_button}` | The button that confirms on it: `bottom` or `right` ([ADR 0044](../docs/adr/0044-confirm-follows-the-controller.md)). |
 | `{player}` | The name of the profile that plays, as the player typed it. |
 | `{achievements}` | Absolute path of the [file of the achievements](achievements.md) to watch, or `none`. |
+| `{trials}` | `true` when the engine is to use the ways of running games that are still on trial: the shell's setting "Speed trials", in developer mode only. `false` otherwise. |
 | `{computer}` | Absolute path of the directory of the paired computer that the game is on, which the unit sees read-only; for the games of `remote` alone. It sees no other computer. |
 
 `{picture}`, `{surround}` and `{fill_screen}` are the picture settings
@@ -116,6 +118,13 @@ checks the options each time the core declares them (`SET_VARIABLES`) and when
 the core asks for an option it has not declared, so a core must declare its
 options before its first frame: later declarations are checked, but a core
 that asked earlier has already received its default.
+
+An option that is still on trial goes in `"--trial-option", "<key>=<value>"`,
+any number of times, with `"--trials", "{trials}"` (default `false`). With
+`true`, `bathynomos-emu` adds these options after every `--option`, so they win
+over them; with `false` it leaves them out. A core that cannot do on a machine
+what such an option asks runs the game as it does without it
+([ADR 0113](../docs/adr/0113-the-code-of-a-game-on-the-processor.md)).
 
 The size at which a core draws a 3D game is the exception: the manifest lists the
 sizes it can draw, and `bathynomos-emu` picks one for the machine
@@ -288,8 +297,9 @@ other = "english"
 fr = "french"
 ```
 
-It takes the keys above but `arguments`, `install` and `prepare`, and these, which a
-manifest of BathynomOS cannot have:
+It takes the keys above but `arguments`, `install`, `prepare` and `virtual-machine`,
+and not the placeholder `{trials}`. It also takes these, which a manifest of BathynomOS
+cannot have:
 
 | Key | Type | Meaning |
 |---|---|---|
@@ -808,7 +818,7 @@ properties passed to `StartTransientUnit`, so the shell substitutes
 | `/run/media`, the mounted USB drives | none, but for an app whose recipe has `drives`: read-only, in `/run/bathynomos/drives` (`BindReadOnlyPaths=`). A drive plugged in later comes there too, with the options of its mount, which are read-only |
 | `$CACHE_DIRECTORY` | a cache the engine may lose at any time; shared by every game of that engine, never with another engine. What an engine keeps there for one game and one player alone goes in `programs/$BATHYNOMOS_GAME/$BATHYNOMOS_PROFILE`, which BathynomOS deletes once the game or the player is gone. It is read-write (`CacheDirectory=` and `BindPaths=`), and the directory of every engine's cache is empty (`TemporaryFileSystem=`) but for this one, wherever the user manager's cache root (`$XDG_CACHE_HOME`, else `$HOME/.cache`) lies |
 | `$XDG_RUNTIME_DIR` | empty, with these entries bound in, and one more for a program with a network (see Network): the security context socket, the service manager's notification socket `systemd/notify` (not with `control = "none"`), the unit's runtime directory and, if present, `pipewire-0`, which is the socket that the image keeps for games. A client of that socket plays on the outputs, which it sees; it can neither record from a microphone, nor see another client, nor change the volume of an output. Its nodes are streams that play: WirePlumber removes one that records, even what an output plays, that is an output, a microphone or a filter for the console, or that asks for an output for itself alone. A bound socket is bound by inode: a game started before a PipeWire restart keeps the old socket and loses sound until it restarts. |
-| `/dev` | pseudo-devices (`PrivateDevices=yes`) with an empty `/dev/shm` (`TemporaryFileSystem=`), plus, if present, `/dev/input` and the GPUs' render nodes, `/dev/dri/renderD*`, as they are at launch (`BindPaths=` and `DeviceAllow=`; GPU and controller access from the sandbox unverified until level 3). The primary nodes, `/dev/dri/card*`, are left out: a game that opened one while the compositor is away would take the screen. Mesa's Wayland EGL needs only the render node, which the compositor names as the main device of its dmabuf feedback. On a GPU without a render node, games are drawn in software |
+| `/dev` | pseudo-devices (`PrivateDevices=yes`) with an empty `/dev/shm` (`TemporaryFileSystem=`), plus, if present, `/dev/input` and the GPUs' render nodes, `/dev/dri/renderD*`, as they are at launch (`BindPaths=` and `DeviceAllow=`; GPU and controller access from the sandbox unverified until level 3). The primary nodes, `/dev/dri/card*`, are left out: a game that opened one while the compositor is away would take the screen. Mesa's Wayland EGL needs only the render node, which the compositor names as the main device of its dmabuf feedback. On a GPU without a render node, games are drawn in software. `/dev/kvm`, if present, comes too, only for an engine whose key `virtual-machine` names this processor and while trials are on |
 | Network | none (`PrivateNetwork=yes`, `RestrictAddressFamilies=AF_UNIX`). A game of `pc`, of `native` or of a player engine may also create `AF_NETLINK` sockets, without which Proton and SDL see no controller, and `AF_INET` and `AF_INET6` ones, which reach only the local address of its own network: Windows programs talk to each other through it. For a recipe or a player engine with `network`, and a game of `remote`, `$XDG_RUNTIME_DIR` also has the socket `bathynomos-app-network`. An engine that connects to it gets one byte once its network is joined to the console's, for as long as the connection is open, and must do so before it enters a user namespace of its own. `bathynomos-native` and `bathynomos-engine-init` do so, then cover the socket, so no program reaches it. The internet and the home network are then in reach, by connections made from the sandbox; the loopback addresses and the abstract sockets of the console are not ([ADR 0083](../docs/adr/0083-the-network-of-a-program.md)). `/run/systemd/resolve/stub-resolv.conf`, where `/etc/resolv.conf` leads, then names the resolver |
 | Home directory | none (`ProtectHome=tmpfs`) |
 | Player data, `/var/lib/bathynomos` | empty (`TemporaryFileSystem=`): other games' saves and the library are hidden; only the content file, or the directory of a game of several files, and `{save_dir}`, and the engine's own `{engine_dir}` and `{engine_data}`, are bound back in; the content is read-only ([ADR 0020](../docs/adr/0020-offline-first-and-player-engines.md)) |

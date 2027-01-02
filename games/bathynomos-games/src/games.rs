@@ -28,7 +28,7 @@ use crate::security_context::{ProgramKind, SecurityContext, SecurityContextError
 use crate::systemd::{ManagerProxy, ServiceProxy, UnitProxy};
 use crate::unit::{
     ACHIEVEMENTS, ENV_ACHIEVEMENTS, ENV_CONTROL, ENV_ENGINE, ENV_GAME, ENV_PROFILE,
-    INSTALLATION_PATTERN, NO_CONTROL, PATTERN, RuntimePaths, UnitName, UnitPlan, is_apart,
+    INSTALLATION_PATTERN, KVM, NO_CONTROL, PATTERN, RuntimePaths, UnitName, UnitPlan, is_apart,
 };
 use crate::unit_file::UnitFile;
 use crate::{
@@ -149,6 +149,9 @@ pub struct Launch<'a> {
     /// The file of the achievements to watch (`protocols/achievements.md`), if there are any,
     /// and whose they are. An engine that watches none does without.
     pub achievements: Option<(&'a str, &'a Session)>,
+    /// Whether the engine is to use the ways of running games that are still on trial
+    /// ([ADR 0113](../../../docs/adr/0113-the-code-of-a-game-on-the-processor.md)).
+    pub trials: bool,
     /// Whether a program of a recipe has the console's network. An engine of the player says so
     /// itself.
     pub network: bool,
@@ -260,9 +263,11 @@ impl Games {
             vulkan,
             program,
             achievements,
+            trials,
             network,
             app,
         } = launch;
+        let trials = trials && engine.has_trials();
         if !engine.systems().contains(&system) {
             return Err(Error::UnsupportedSystem {
                 engine: engine.id().to_owned(),
@@ -325,6 +330,7 @@ impl Games {
                 vulkan,
                 program,
                 achievements: session.map(|_| ACHIEVEMENTS),
+                trials,
             }),
             game,
             profile,
@@ -334,6 +340,9 @@ impl Games {
             files,
             save_dir,
             achievements: session.map(|session| (achievements_file.as_str(), session)),
+            virtual_machine: trials
+                && engine.makes_virtual_machines(env::consts::ARCH)
+                && Path::new(KVM).exists(),
             drives: app.is_some_and(|app| app.drives),
             history_off: app.is_some_and(|app| !app.keeps_history),
             network,

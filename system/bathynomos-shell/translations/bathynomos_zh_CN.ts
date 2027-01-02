@@ -3884,6 +3884,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>开发者模式</translation>
     </message>
     <message>
+        <source>Speed trials</source>
+        <extracomment>A switch, off at first. On, games run in ways that should be faster and are still being tried out. Not a test that measures the speed.</extracomment>
+        <translation>提速试用</translation>
+    </message>
+    <message>
         <source>Runs games with engines that you bring.</source>
         <translation>使用自备引擎运行游戏。</translation>
     </message>
@@ -3899,6 +3904,10 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>The consoles that share games and saves with this one.</source>
         <translation>与此主机共享游戏和存档的主机。</translation>
+    </message>
+    <message>
+        <source>Runs some games in new ways that can be faster. Some may not work as they should.</source>
+        <translation>以可能更快的新方式运行部分游戏。有些游戏可能无法正常运行。</translation>
     </message>
     <message numerus="yes">
         <source>%Ln devices</source>

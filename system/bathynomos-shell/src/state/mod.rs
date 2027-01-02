@@ -2553,6 +2553,7 @@ impl Shell {
             disks: self.preparable_disks().len(),
             charge_limit: self.charge_limit.is_some(),
             developer_mode: self.preferences.developer_mode,
+            has_trials: self.library.has_trials(),
             devices: listed(self.paired_devices().count()),
             headphones: listed(self.paired_headphones().count()),
         }

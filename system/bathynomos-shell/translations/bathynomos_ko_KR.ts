@@ -3884,6 +3884,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>개발자 모드</translation>
     </message>
     <message>
+        <source>Speed trials</source>
+        <extracomment>A switch, off at first. On, games run in ways that should be faster and are still being tried out. Not a test that measures the speed.</extracomment>
+        <translation>속도 향상 시험</translation>
+    </message>
+    <message>
         <source>Runs games with engines that you bring.</source>
         <translation>직접 가져온 엔진으로 게임을 실행해요.</translation>
     </message>
@@ -3899,6 +3904,10 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>The consoles that share games and saves with this one.</source>
         <translation>이 본체와 게임, 저장 데이터를 공유하는 본체예요.</translation>
+    </message>
+    <message>
+        <source>Runs some games in new ways that can be faster. Some may not work as they should.</source>
+        <translation>일부 게임을 새로운 방식으로 실행해요. 더 빨라질 수 있지만, 제대로 작동하지 않는 게임도 있을 수 있어요.</translation>
     </message>
     <message numerus="yes">
         <source>%Ln devices</source>

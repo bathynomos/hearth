@@ -199,6 +199,9 @@ const JOURNAL_SOCKET: &str = "/run/systemd/journal/socket";
 /// Directory of the GPUs' device nodes.
 const DRI_DIR: &str = "/dev/dri";
 
+/// The device that makes virtual machines, absent where the kernel has none.
+pub(crate) const KVM: &str = "/dev/kvm";
+
 /// The render nodes in `dir`, sorted. The primary nodes next to them, `card*`, control the
 /// displays: whoever opens one while the compositor is away takes the screen.
 fn render_nodes(dir: &Path) -> Vec<String> {
@@ -270,6 +273,8 @@ pub(crate) struct UnitPlan<'a> {
     pub save_dir: &'a str,
     /// The file of the achievements to watch, if there is one, and whose they are.
     pub achievements: Option<(&'a str, &'a Session)>,
+    /// Whether the unit can make a virtual machine, which runs the code of its game.
+    pub virtual_machine: bool,
     /// Whether the unit has the USB drives.
     pub drives: bool,
     /// Whether the unit is that of an app whose player keeps no history.
@@ -303,7 +308,8 @@ impl UnitPlan<'_> {
     /// Properties for `StartTransientUnit`, as `protocols/engine-manifest.md` lists them.
     pub(crate) fn properties(&self) -> Vec<(&'static str, Variant<'static>)> {
         let wayland_socket = self.paths.wayland_socket(self.unit);
-        let render_nodes = render_nodes(Path::new(DRI_DIR));
+        let mut devices = render_nodes(Path::new(DRI_DIR));
+        devices.extend(self.virtual_machine.then(|| KVM.to_owned()));
         let has_network = self.player.is_some_and(PlayerEngine::network);
         let mut environment = vec![
             format!("WAYLAND_DISPLAY={wayland_socket}"),
@@ -325,7 +331,7 @@ impl UnitPlan<'_> {
             self.paths.sound(),
             bind_optional("/dev/input"),
         ];
-        written.extend(render_nodes.iter().map(|node| bind_optional(node)));
+        written.extend(devices.iter().map(|device| bind_optional(device)));
         let init = match self.control {
             _ if has_network => Some(NETWORK_INIT),
             Control::None => Some(INIT),
@@ -397,7 +403,7 @@ impl UnitPlan<'_> {
                 Variant::from(
                     [("char-input".to_owned(), "rw".to_owned())]
                         .into_iter()
-                        .chain(render_nodes.into_iter().map(|node| (node, "rw".to_owned())))
+                        .chain(devices.into_iter().map(|device| (device, "rw".to_owned())))
                         .collect::<Vec<_>>(),
                 ),
             ),
@@ -830,6 +836,7 @@ mod tests {
         content: String,
         save_dir: String,
         achievements: Option<(String, Session)>,
+        virtual_machine: bool,
         drives: bool,
         history_off: bool,
         network: bool,
@@ -850,6 +857,7 @@ mod tests {
                 content: "/games/a.gba".into(),
                 save_dir: "/saves/a".into(),
                 achievements: None,
+                virtual_machine: false,
                 drives: false,
                 history_off: false,
                 network: false,
@@ -880,6 +888,7 @@ mod tests {
                     .achievements
                     .as_ref()
                     .map(|(file, session)| (file.as_str(), session)),
+                virtual_machine: self.virtual_machine,
                 drives: self.drives,
                 history_off: self.history_off,
                 network: self.network,
@@ -963,6 +972,22 @@ mod tests {
             Variant::Array(array) => Ok(array.inner()),
             other => Err(format!("{name} is not an array: {other:?}")),
         }
+    }
+
+    #[test]
+    fn a_virtual_machine_is_for_the_games_that_run_in_one() -> TestResult {
+        let allowed = Variant::from((KVM.to_owned(), "rw".to_owned()));
+        let bound = Variant::from((KVM.to_owned(), KVM.to_owned(), true, MS_REC));
+        let mut fixture = Fixture::new();
+        for virtual_machine in [false, true] {
+            fixture.virtual_machine = virtual_machine;
+            let properties = fixture.properties()?;
+            let devices = elements(&properties, "DeviceAllow")?;
+            assert_eq!(devices.contains(&allowed), virtual_machine);
+            let paths = elements(&properties, "BindPaths")?;
+            assert_eq!(paths.contains(&bound), virtual_machine);
+        }
+        Ok(())
     }
 
     #[test]

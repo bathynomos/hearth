@@ -1,4 +1,6 @@
 systems = ["3ds"]
+# For its trial that runs the game's own code (ADR 0113).
+virtual-machine = ["aarch64"]
 exec = [
     "/usr/bin/bathynomos-emu",
     "--core", "/usr/lib/libretro/azahar_libretro.so",
@@ -49,6 +51,8 @@ exec = [
     # The core writes its shader cache beside the saves.
     "--option", "citra_use_disk_shader_cache=disabled",
     "--option", "citra_use_libretro_save_path=LibRetro Default",
+    "--trials", "{trials}",
+    "--trial-option", "citra_run_code_directly=enabled",
     "{content}",
 ]
 

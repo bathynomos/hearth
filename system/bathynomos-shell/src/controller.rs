@@ -925,6 +925,7 @@ impl ShellController {
                 before.look_for_updates != after.look_for_updates,
                 Self::look_for_updates_changed,
             ),
+            (before.trials != after.trials, Self::trials_changed),
         ];
         for &(changed, notify) in changes {
             if changed {
@@ -3326,6 +3327,10 @@ impl ShellController {
         self.view.look_for_updates
     }
 
+    pub(crate) fn trials(&self) -> bool {
+        self.view.trials
+    }
+
     pub(crate) fn settings_sections(&self) -> QList<i32> {
         list(
             self.view
@@ -3598,6 +3603,7 @@ struct View {
     built_in_keyboards_off: bool,
     reduced_motion: bool,
     look_for_updates: bool,
+    trials: bool,
     /// What the open game, or the last one, sees for each button; none before
     /// the first.
     game_buttons: Option<GameButtons>,
@@ -5489,6 +5495,7 @@ impl View {
             built_in_keyboards_off: shell.built_in_keyboards_off(),
             reduced_motion: preferences.reduced_motion,
             look_for_updates: preferences.look_for_updates,
+            trials: preferences.trials,
             settings_sections: shell
                 .settings_sections()
                 .into_iter()
@@ -5976,6 +5983,7 @@ fn settings_row(row: SettingsRow) -> ffi::SettingsRow {
         SettingsRow::About => ffi::SettingsRow::AboutRow,
         SettingsRow::DeveloperMode => ffi::SettingsRow::DeveloperModeRow,
         SettingsRow::Engines => ffi::SettingsRow::EnginesRow,
+        SettingsRow::Trials => ffi::SettingsRow::TrialsRow,
         SettingsRow::FactoryReset => ffi::SettingsRow::FactoryResetRow,
     }
 }

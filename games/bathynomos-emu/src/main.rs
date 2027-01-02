@@ -127,6 +127,15 @@ struct Cli {
     #[arg(long = "option", value_name = "KEY=VALUE")]
     options: Vec<OptionOverride>,
 
+    /// Use the options of the core that are still on trial.
+    #[arg(long, action = ArgAction::Set, default_value_t = false, value_name = "BOOL")]
+    trials: bool,
+
+    /// One of these options, and its value, in place of the one of `--option`;
+    /// given again for each.
+    #[arg(long = "trial-option", value_name = "KEY=VALUE")]
+    trial_options: Vec<OptionOverride>,
+
     /// A size at which the core can draw the game, as a whole number of times the
     /// console's, and the option of the core that sets it; given again for each.
     #[arg(
@@ -293,6 +302,9 @@ fn run(cli: &Cli) -> Result<Exit, Failure> {
     let description = gpu.description().status(Exit::Gpu.status())?;
     tracing::info!(screens = cli.screens.len().max(1), "windows configured");
     let mut options = cli.options.clone();
+    if cli.trials {
+        options.extend_from_slice(&cli.trial_options);
+    }
     let start = choose_level(cli, split.as_ref(), &toplevels, description, picture)
         .status(STATUS_FAILURE)?;
     if let Some(level) = start.level() {

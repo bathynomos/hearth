@@ -235,6 +235,9 @@ pub struct Preferences {
     pub look_for_updates: bool,
     /// Whether the engines that the player brings are in use.
     pub developer_mode: bool,
+    /// Whether the player wants the ways of running games that are still on trial
+    /// ([`Preferences::uses_trials`]).
+    pub trials: bool,
     /// None until the player chooses: the one of the language.
     pub hour_cycle: Option<HourCycle>,
     /// Where the player put the letters of the on-screen keyboard; none
@@ -247,6 +250,14 @@ pub struct Preferences {
     pub airplane: Option<AirplaneMode>,
     /// Where new games go while it is connected; none for the console.
     pub new_games_drive: Option<GamesDriveId>,
+}
+
+impl Preferences {
+    /// Whether engines use the ways of running games that are still on trial. The choice
+    /// outlives developer mode, which alone gives it an effect.
+    pub fn uses_trials(&self) -> bool {
+        self.developer_mode && self.trials
+    }
 }
 
 /// What airplane mode, once on, leaves on.
@@ -276,6 +287,7 @@ impl Default for Preferences {
             reduced_motion: false,
             look_for_updates: true,
             developer_mode: false,
+            trials: false,
             hour_cycle: None,
             keyboard: None,
             library_sort: LibrarySort::default(),
@@ -305,6 +317,7 @@ struct Stored {
     reduced_motion: bool,
     look_for_updates: bool,
     developer_mode: bool,
+    trials: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     time_format: Option<HourCycle>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -421,6 +434,7 @@ impl Settings {
             reduced_motion: reader.take("reduced-motion", default.reduced_motion),
             look_for_updates: reader.take("look-for-updates", default.look_for_updates),
             developer_mode: reader.take("developer-mode", default.developer_mode),
+            trials: reader.take("trials", default.trials),
             hour_cycle: reader.take("time-format", default.hour_cycle),
             keyboard: reader.take("keyboard", default.keyboard),
             library_sort: reader.take("library-sort", default.library_sort),
@@ -470,6 +484,7 @@ impl Settings {
             reduced_motion,
             look_for_updates,
             developer_mode,
+            trials,
             hour_cycle,
             keyboard,
             library_sort,
@@ -493,6 +508,7 @@ impl Settings {
             reduced_motion,
             look_for_updates,
             developer_mode,
+            trials,
             time_format: hour_cycle,
             keyboard,
             library_sort,
@@ -678,6 +694,23 @@ mod tests {
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
     #[test]
+    fn trials_are_used_in_developer_mode_only() {
+        for (developer_mode, trials, uses) in [
+            (false, false, false),
+            (false, true, false),
+            (true, false, false),
+            (true, true, true),
+        ] {
+            let preferences = Preferences {
+                developer_mode,
+                trials,
+                ..Preferences::default()
+            };
+            assert_eq!(preferences.uses_trials(), uses);
+        }
+    }
+
+    #[test]
     fn stored_settings_come_back() -> TestResult {
         let dir = tempfile::tempdir()?;
         let file = dir.path().join("settings.toml");
@@ -702,6 +735,7 @@ mod tests {
             reduced_motion: true,
             look_for_updates: false,
             developer_mode: true,
+            trials: true,
             hour_cycle: Some(HourCycle::Twelve),
             keyboard: Some(Arrangement::Qwertz),
             library_sort: LibrarySort::PlayTime,
@@ -850,6 +884,7 @@ layout = "stacked"
                 reduced_motion: true,
                 look_for_updates: false,
                 developer_mode: false,
+                trials: false,
                 hour_cycle: None,
                 keyboard: Some(Arrangement::Azerty),
                 library_sort: LibrarySort::PlayTime,

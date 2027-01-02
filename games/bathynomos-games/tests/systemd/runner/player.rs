@@ -145,6 +145,7 @@ impl Run {
             program: &program_settings(),
             app: None,
             achievements: None,
+            trials: false,
             network: false,
         };
         let start = games.start(launch, future::pending());

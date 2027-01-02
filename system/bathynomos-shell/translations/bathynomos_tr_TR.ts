@@ -3884,6 +3884,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Geliştirici modu</translation>
     </message>
     <message>
+        <source>Speed trials</source>
+        <extracomment>A switch, off at first. On, games run in ways that should be faster and are still being tried out. Not a test that measures the speed.</extracomment>
+        <translation>Hız denemeleri</translation>
+    </message>
+    <message>
         <source>Runs games with engines that you bring.</source>
         <translation>Oyunları kendi getirdiğiniz motorlarla çalıştırır.</translation>
     </message>
@@ -3899,6 +3904,10 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>The consoles that share games and saves with this one.</source>
         <translation>Bu konsolla oyun ve kayıt paylaşan konsollar.</translation>
+    </message>
+    <message>
+        <source>Runs some games in new ways that can be faster. Some may not work as they should.</source>
+        <translation>Bazı oyunları daha hızlı olabilecek yeni yollarla çalıştırır. Bazıları gerektiği gibi çalışmayabilir.</translation>
     </message>
     <message numerus="yes">
         <source>%Ln devices</source>

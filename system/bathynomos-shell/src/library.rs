@@ -94,6 +94,8 @@ pub struct Systems {
     shared: Vec<SharedSystem>,
     /// Those that the player's engines in use declare.
     declared: Vec<DeclaredConsole>,
+    /// Whether one of the engines has ways of running games that are still on trial.
+    has_trials: bool,
 }
 
 /// A system that several engines run.
@@ -165,6 +167,15 @@ impl Systems {
         self
     }
 
+    /// The same, one of them with ways of running games that are still on trial.
+    #[cfg(test)]
+    pub(crate) fn with_trials(self) -> Self {
+        Self {
+            has_trials: true,
+            ..self
+        }
+    }
+
     pub fn of(engines: &Engines) -> Self {
         let shared = engines
             .shared_systems()
@@ -205,6 +216,10 @@ impl Systems {
             installed,
             shared: shared.collect(),
             declared: declared.collect(),
+            has_trials: engines
+                .systems()
+                .filter_map(|system| engines.for_system(system))
+                .any(Engine::has_trials),
         }
     }
 
@@ -341,6 +356,11 @@ impl Library {
         &self.systems.shared
     }
 
+    /// Whether an engine in use has ways of running games that are still on trial.
+    pub fn has_trials(&self) -> bool {
+        self.systems.has_trials
+    }
+
     /// Whether the player's engine `id` can run the game at `index`, in use for it or not.
     pub fn can_be_run_by(&self, index: usize, id: &str) -> bool {
         let engine = self
@@ -383,11 +403,11 @@ impl Library {
         self.systems.buttons.get(&self.get(index)?.system)
     }
 
-    /// Lists the engines that the player installed as `systems` have them, and leaves the
-    /// games.
+    /// Takes what Settings shows of the engines from `systems`, and leaves the games.
     pub fn follow_installed(&mut self, systems: &Systems) {
         self.systems.installed.clone_from(&systems.installed);
         self.systems.shared.clone_from(&systems.shared);
+        self.systems.has_trials = systems.has_trials;
     }
 
     /// The index of a game on the console, listed or not.
@@ -718,6 +738,18 @@ pub(crate) mod tests {
         );
         assert_eq!(library.len(), 1);
         assert_eq!(library.position(&game(0)?.id), Some(0));
+        Ok(())
+    }
+
+    #[test]
+    fn an_engine_in_use_has_trials() -> std::io::Result<()> {
+        for (argument, has_trials) in [("{trials}", true), ("{content}", false)] {
+            let dir = tempfile::tempdir()?;
+            let manifest = format!("systems = [\"gba\"]\nexec = [\"/bin/e\", \"{argument}\"]\n");
+            std::fs::write(dir.path().join("e.toml"), manifest)?;
+            let systems = Systems::of(&Engines::load(dir.path())?);
+            assert_eq!(systems.has_trials, has_trials);
+        }
         Ok(())
     }
 

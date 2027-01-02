@@ -143,6 +143,7 @@ impl Run {
             vulkan: None,
             program: &program_settings(),
             achievements: None,
+            trials: false,
             network: false,
             app: on_image.then_some(App {
                 drives: true,

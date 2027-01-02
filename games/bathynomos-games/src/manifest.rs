@@ -43,6 +43,7 @@ pub(crate) enum Arg {
     ConfirmButton,
     Player,
     Achievements,
+    Trials,
     /// Several, one after the other in a single argument.
     Joined(Vec<Arg>),
 }
@@ -125,6 +126,7 @@ impl Arg {
             "{confirm_button}" => Self::ConfirmButton,
             "{player}" => Self::Player,
             "{achievements}" => Self::Achievements,
+            "{trials}" => Self::Trials,
             _ if is_placeholder(&arg) => return Err(ManifestError::UnknownPlaceholder(arg)),
             _ => Self::Literal(arg),
         })
@@ -159,6 +161,7 @@ impl Arg {
             Self::ConfirmButton => values.program.controller.confirm_button().to_owned(),
             Self::Player => values.program.player.clone(),
             Self::Achievements => values.achievements.unwrap_or("none").to_owned(),
+            Self::Trials => values.trials.to_string(),
             Self::Joined(parts) => parts.iter().map(|part| part.value(values)).collect(),
         }
     }
@@ -184,6 +187,8 @@ pub(crate) struct Placeholders<'a> {
     pub program: &'a ProgramSettings,
     /// The file of the achievements to watch, if there is one.
     pub achievements: Option<&'a str>,
+    /// Whether the engine is to use the ways of running games that are still on trial.
+    pub trials: bool,
 }
 
 /// The settings of the console that a native program can follow, as its recipe asks.
@@ -305,6 +310,8 @@ pub(crate) struct Manifest {
     buttons: HashMap<String, ConsoleButtons>,
     #[serde(default)]
     requires: Requirements,
+    #[serde(default, rename = "virtual-machine")]
+    pub virtual_machine: Vec<String>,
 }
 
 impl Manifest {
@@ -336,6 +343,7 @@ pub struct Engine {
     /// What only an engine that the player brought has.
     player: Option<PlayerEngine>,
     requirements: Requirements,
+    virtual_machine: Vec<String>,
     /// Absolute path of the program, `exec[0]`.
     program: String,
     /// `exec[1..]`.
@@ -428,6 +436,7 @@ impl Engine {
             saves,
             buttons,
             requirements: manifest.requires,
+            virtual_machine: manifest.virtual_machine,
             control: manifest.control,
             player,
             program,
@@ -498,6 +507,16 @@ impl Engine {
     /// Whether the engine watches achievements.
     pub fn watches_achievements(&self) -> bool {
         self.args.contains(&Arg::Achievements)
+    }
+
+    /// Whether the engine has ways of running games that are still on trial.
+    pub fn has_trials(&self) -> bool {
+        self.args.contains(&Arg::Trials)
+    }
+
+    /// Whether those run games in a virtual machine on the processors of `arch`.
+    pub(crate) fn makes_virtual_machines(&self, arch: &str) -> bool {
+        self.virtual_machine.iter().any(|known| known == arch)
     }
 
     /// Whether the engine runs installers.
@@ -878,6 +897,7 @@ resume_points = false
             vulkan: None,
             program: &program(),
             achievements: None,
+            trials: false,
         });
         assert_eq!(
             command.join(" "),
@@ -940,6 +960,7 @@ exec = [
             vulkan: None,
             program: &program(),
             achievements: None,
+            trials: false,
         });
         assert_eq!(
             command,
@@ -1039,6 +1060,7 @@ exec = [
             vulkan: None,
             program: &program(),
             achievements: None,
+            trials: false,
         });
         assert_eq!(
             command,
@@ -1080,6 +1102,7 @@ exec = ["/usr/bin/bathynomos-emu", "--core", "/usr/lib/libretro/mgba_libretro.so
             vulkan: None,
             program: &program(),
             achievements: None,
+            trials: false,
         });
         assert_eq!(
             command,
@@ -1187,6 +1210,7 @@ gba = ["--option", "b=2"]
             vulkan: None,
             program: &program(),
             achievements: None,
+            trials: false,
         });
         assert_eq!(
             command.join(" "),
@@ -1368,6 +1392,7 @@ gba = ["--option", "b=2"]
             vulkan: None,
             program: &program(),
             achievements: None,
+            trials: false,
         });
         assert_eq!(command, ["/bin/e", "--x={content}", "/g.gba"]);
         Ok(())
@@ -1392,6 +1417,7 @@ gba = ["--option", "b=2"]
             vulkan: None,
             program: &program(),
             achievements: None,
+            trials: false,
         });
         assert_eq!(
             command,
@@ -1419,6 +1445,7 @@ gba = ["--option", "b=2"]
             vulkan: None,
             program: &program(),
             achievements: None,
+            trials: false,
         });
         assert_eq!(defaults, ["/bin/e", "sharp", "black", "false"]);
         let chosen = PictureSettings {
@@ -1439,6 +1466,7 @@ gba = ["--option", "b=2"]
             vulkan: None,
             program: &program(),
             achievements: None,
+            trials: false,
         });
         assert_eq!(command, ["/bin/e", "soft", "blurred", "true"]);
         Ok(())
@@ -1472,6 +1500,7 @@ gba = ["--option", "b=2"]
                 vulkan,
                 program: &program(),
                 achievements: None,
+                trials: false,
             });
             assert_eq!(command[1..], arguments);
         }
@@ -1500,9 +1529,49 @@ gba = ["--option", "b=2"]
                 vulkan: None,
                 program: &program(),
                 achievements,
+                trials: false,
             });
             assert_eq!(command, ["/bin/e", "--achievements", argument]);
         }
+        Ok(())
+    }
+
+    #[test]
+    fn command_says_whether_to_use_the_trials() -> TestResult {
+        let engine = Engine::parse(
+            "e",
+            "systems = [\"gba\"]\nexec = [\"/bin/e\", \"--trials\", \"{trials}\"]\n",
+        )?;
+        assert!(engine.has_trials());
+        assert!(!Engine::parse("e", &manifest("\"gba\""))?.has_trials());
+        for (trials, argument) in [(true, "true"), (false, "false")] {
+            let command = engine.command(&Placeholders {
+                system: SystemId::Gba,
+                content: "/g",
+                files: "/g",
+                installed: false,
+                save_dir: "/s",
+                picture: PictureSettings::default(),
+                vibration: true,
+                gpu: None,
+                gpu_power: None,
+                vulkan: None,
+                program: &program(),
+                achievements: None,
+                trials,
+            });
+            assert_eq!(command, ["/bin/e", "--trials", argument]);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn an_engine_says_that_it_makes_virtual_machines() -> TestResult {
+        let plain = manifest("\"gba\"");
+        assert!(!Engine::parse("e", &plain)?.makes_virtual_machines("aarch64"));
+        let engine = Engine::parse("e", &format!("virtual-machine = [\"aarch64\"]\n{plain}"))?;
+        assert!(engine.makes_virtual_machines("aarch64"));
+        assert!(!engine.makes_virtual_machines("x86_64"));
         Ok(())
     }
 
@@ -1525,6 +1594,7 @@ gba = ["--option", "b=2"]
             vulkan: None,
             program: &program(),
             achievements: None,
+            trials: false,
         });
         assert_eq!(on, ["/bin/e", "--vibration", "true"]);
         let off = engine.command(&Placeholders {
@@ -1540,6 +1610,7 @@ gba = ["--option", "b=2"]
             vulkan: None,
             program: &program(),
             achievements: None,
+            trials: false,
         });
         assert_eq!(off, ["/bin/e", "--vibration", "false"]);
         Ok(())

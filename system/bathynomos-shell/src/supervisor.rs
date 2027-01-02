@@ -1334,6 +1334,7 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
                     achievements: achievements
                         .as_ref()
                         .map(|(list, session)| (list.as_str(), session)),
+                    trials: self.settings.preferences.uses_trials(),
                     network: recipe.as_ref().is_some_and(|recipe| recipe.network),
                     app: recipe
                         .filter(|recipe| recipe.kind == Kind::App)

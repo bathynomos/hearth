@@ -1009,8 +1009,19 @@ fn start_game_with(
     gpu_power: &str,
     language: &str,
 ) -> anyhow::Result<Game> {
+    let shell = ["--gpu-power", gpu_power, "--language", language];
+    launch(session, content, titles, &shell)
+}
+
+/// The same, with what the shell fills in of the command line.
+fn launch(
+    session: &Session,
+    content: &[u8],
+    titles: &[(&str, &[u8])],
+    shell: &[&str],
+) -> anyhow::Result<Game> {
     let mut arguments = manifest_arguments(CORE)?;
-    arguments.extend(["--gpu-power", gpu_power, "--language", language].map(str::to_owned));
+    arguments.extend(shell.iter().map(|&argument| argument.to_owned()));
     let launch = Launch {
         core: &core_library(CORE)?,
         system: "3ds",
@@ -1087,6 +1098,25 @@ fn a_3ds_game_has_the_update_and_the_add_on_beside_it() -> anyhow::Result<()> {
     ensure!(added == [WHITE, YELLOW], "{added:x?}");
     let both = shown(cxi(), &[update, add_on])?;
     ensure!(both == [WHITE, CYAN], "{both:x?}");
+    Ok(())
+}
+
+/// What is on trial shows the same game, also on a machine that cannot do it: no runner has KVM.
+#[test]
+fn a_3ds_game_is_the_same_with_what_is_on_trial() -> anyhow::Result<()> {
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let session = Session::start()?;
+    let mut game = launch(&session, &cxi(), &[], &["--trials", "true"])?;
+    game.connect()?;
+    wait_for(&session, &game, false, false)?;
+    game.signal(Signal::TERM)?;
+    ensure!(game.exit_code()? == 0, "log:\n{}", game.log());
+    // The core says which way it took.
+    ensure!(
+        game.log().contains("The game's code ") == cfg!(target_arch = "aarch64"),
+        "log:\n{}",
+        game.log()
+    );
     Ok(())
 }
 

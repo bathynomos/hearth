@@ -706,6 +706,27 @@ fn filling_the_screen_stretches_the_picture_to_the_toplevel() -> anyhow::Result<
     Ok(())
 }
 
+/// The host names each option that the core does not declare.
+#[test]
+fn a_core_gets_the_options_on_trial_only_when_asked() -> anyhow::Result<()> {
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let session = Session::start()?;
+    for trials in ["false", "true"] {
+        let options = ["--trials", trials, "--trial-option", "on_trial=enabled"];
+        let mut game = session.launch_with_options(&options)?;
+        game.connect()?;
+        session.capture_until(shows_the_game)?;
+        game.signal(Signal::TERM)?;
+        ensure!(game.exit_code()? == 0, "log:\n{}", game.log());
+        ensure!(
+            game.log().contains("key=on_trial") == (trials == "true"),
+            "trials: {trials}, log:\n{}",
+            game.log()
+        );
+    }
+    Ok(())
+}
+
 /// The frame count of a paused game, once the last frame emulated before
 /// the pause has reached the screen: two captures in a row agree.
 fn settled_frame_count(session: &Session) -> anyhow::Result<u32> {

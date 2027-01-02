@@ -3514,6 +3514,10 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Cherche en ligne, y compris dans vos catalogues, et vous prévient quand il y a une mise à jour. Rien n’est téléchargé sans votre accord.</translation>
     </message>
     <message>
+        <source>Runs some games in new ways that can be faster. Some may not work as they should.</source>
+        <translation>Exécute certains jeux de nouvelles façons, qui peuvent être plus rapides. Certains peuvent ne pas fonctionner comme prévu.</translation>
+    </message>
+    <message>
         <source>Game picture</source>
         <translation>Image des jeux</translation>
     </message>
@@ -3636,6 +3640,11 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Other network</source>
         <translation>Autre réseau</translation>
+    </message>
+    <message>
+        <source>Speed trials</source>
+        <extracomment>A switch, off at first. On, games run in ways that should be faster and are still being tried out. Not a test that measures the speed.</extracomment>
+        <translation>Essais de vitesse</translation>
     </message>
     <message>
         <source>Connected by cable.</source>
