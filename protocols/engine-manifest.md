@@ -148,6 +148,14 @@ play`. `bathynomos-emu` keeps its measurements per game, `BATHYNOMOS_GAME`, in t
 directory `levels` of `$CACHE_DIRECTORY`, in a file for each system, GPU,
 driver, build of the core and size of the picture.
 
+When the game ends, the log line `game played` tells how it went: the pictures
+shown, those `missed` because others replaced them, and the `stops` of 100 ms or
+more; then how long a picture stayed (`shown_ms`), how long the core took for a
+frame, its waits for the GPU included (`emulated_ms`), and how long the GPU drew
+(`drawn_ms`, absent when it cannot tell), each as the median, the 75th and 99th
+percentiles and the longest; and the options of the core that are not its
+defaults. A game host that is killed writes no such line.
+
 `bathynomos-pc` picks the size of the display that a Windows game is offered in the
 same way: 720, 1080, 1440 or 2160 lines, or the real display. It takes
 `"--gpu", "{gpu}"`, under which it keeps its measurements, `--gpu-power`,

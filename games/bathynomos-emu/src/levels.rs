@@ -18,6 +18,7 @@ use bathynomos_engine::levels::{GpuPower, Memory, Play, Scale};
 use crate::libretro::OptionOverride;
 use crate::video::layout::{self, Rect};
 
+pub use self::meter::is_timed;
 use self::meter::{Meter, Seen};
 
 /// The scale of a game that is drawn at its console's own size, whatever the machine.

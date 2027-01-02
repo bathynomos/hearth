@@ -21,19 +21,22 @@ const ONE_STRETCH: Duration = Duration::from_secs(15 + 2);
 /// The stretches that a level more takes.
 const ENOUGH: usize = 20;
 
-/// The scale that the game host chose, and the one that the driver's report gives.
-fn scales(game: &Game) -> anyhow::Result<(u32, u32)> {
+/// What the log line `event` of the game host says after `name`.
+fn field(game: &Game, event: &str, name: &str) -> anyhow::Result<u32> {
     let log = game.log();
     let line = log
         .lines()
-        .find(|line| line.contains("level chosen"))
-        .with_context(|| format!("no level chosen:\n{log}"))?;
-    let field = |name: &str| {
-        line.split_ascii_whitespace()
-            .find_map(|field| field.strip_prefix(name)?.parse().ok())
-            .with_context(|| format!("no {name} in {line}"))
-    };
-    Ok((field("scale=")?, field("reported=")?))
+        .find(|line| line.contains(event))
+        .with_context(|| format!("no {event}:\n{log}"))?;
+    line.split_ascii_whitespace()
+        .find_map(|field| field.strip_prefix(name)?.parse().ok())
+        .with_context(|| format!("no {name} in {line}"))
+}
+
+/// The scale that the game host chose, and the one that the driver's report gives.
+fn scales(game: &Game) -> anyhow::Result<(u32, u32)> {
+    let chosen = |name| field(game, "level chosen", name);
+    Ok((chosen("scale=")?, chosen("reported=")?))
 }
 
 /// Plays `content` on a GPU of which nothing is known until a stretch is remembered, then has
@@ -103,6 +106,11 @@ fn a_game_far_too_heavy_goes_down_a_level_in_play() -> anyhow::Result<()> {
     let shown = frame_count(&session.capture()?);
     session.capture_until(|frame| shows_the_game(frame) && frame_count(frame) > shown)?;
     close(&mut game)?;
+    ensure!(
+        field(&game, "game played", "missed=")? > 0,
+        "log:\n{}",
+        game.log()
+    );
 
     let game = session.launch_at_a_level(HEAVY_GPU_CONTENT, "100", cache.path())?;
     game.connect()?;

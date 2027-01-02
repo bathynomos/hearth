@@ -359,6 +359,11 @@ impl Core {
         self.library.environment.change(option);
     }
 
+    /// The options that the core reads with another value than its own default.
+    pub fn options_in_use(&self) -> String {
+        self.library.environment.options_in_use()
+    }
+
     /// How long the GPU took to draw a frame, for each frame it was timed for, in
     /// order. The answer comes a few frames later.
     pub fn drawing_time(&mut self) -> Option<Duration> {

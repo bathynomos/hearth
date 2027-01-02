@@ -404,8 +404,37 @@ impl Environment {
             .filter(|key| !self.declared.contains_key(*key))
     }
 
-    /// Answers a request for an option: the manifest's value when the core
-    /// lists it, else the core's default.
+    /// What the core reads for an option that it declared: the manifest's value
+    /// when the core lists it, else the core's default.
+    fn value(&self, key: &CStr) -> Option<&CString> {
+        let values = self.declared.get(key)?;
+        self.overrides
+            .get(key)
+            .filter(|&wanted| values.contains(wanted))
+            .or_else(|| values.first())
+    }
+
+    /// The options that the core reads with another value than its default.
+    pub(super) fn options_in_use(&self) -> String {
+        let mut options: Vec<String> = self
+            .declared
+            .iter()
+            .filter_map(|(key, values)| {
+                let value = self
+                    .value(key)
+                    .filter(|&value| Some(value) != values.first())?;
+                Some(format!(
+                    "{}={}",
+                    key.to_string_lossy(),
+                    value.to_string_lossy()
+                ))
+            })
+            .collect();
+        options.sort_unstable();
+        options.join(" ")
+    }
+
+    /// Answers a request for an option.
     ///
     /// # Safety
     /// `variable` is null or a valid `retro_variable` whose key is a
@@ -419,7 +448,7 @@ impl Environment {
         let Some(key) = (unsafe { c_str(variable.key) }) else {
             return false;
         };
-        let Some(values) = self.declared.get(key) else {
+        if !self.declared.contains_key(key) {
             if self.overrides.contains_key(key) && self.reported.insert(key.to_owned()) {
                 tracing::warn!(
                     key = %key.to_string_lossy(),
@@ -427,13 +456,8 @@ impl Environment {
                 );
             }
             return false;
-        };
-        let value = self
-            .overrides
-            .get(key)
-            .and_then(|wanted| values.iter().find(|value| *value == wanted))
-            .or_else(|| values.first());
-        match value {
+        }
+        match self.value(key) {
             Some(value) => {
                 variable.value = value.as_ptr();
                 true
@@ -582,6 +606,23 @@ mod tests {
         assert!(!request(c"one"));
         assert!(!request(c"other"));
         assert_eq!(environment.reported.len(), 1);
+    }
+
+    #[test]
+    fn only_the_options_that_differ_from_the_core_s_own_are_told() {
+        let overrides = ["size=3", "fast=on", "screen=top", "old=1"];
+        let overrides = overrides.iter().filter_map(|o| o.parse().ok()).collect();
+        let mut environment = Environment::new(CString::default(), CString::default(), overrides);
+        for (key, values) in [
+            (c"size", [c"1", c"3"]),
+            (c"fast", [c"off", c"on"]),
+            (c"screen", [c"top", c"side"]),
+            (c"region", [c"auto", c"other"]),
+        ] {
+            let values = values.map(CStr::to_owned).into();
+            environment.declared.insert(key.to_owned(), values);
+        }
+        assert_eq!(environment.options_in_use(), "fast=on size=3");
     }
 
     /// Declares `key` with `declaration` as a core does, and reads it back.

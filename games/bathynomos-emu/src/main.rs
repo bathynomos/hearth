@@ -14,6 +14,7 @@ mod multitap;
 mod pacing;
 mod players;
 mod save;
+mod session;
 mod touch;
 mod video;
 
@@ -540,10 +541,11 @@ fn choose_level<'a>(
         .pixel_power
         .and_then(|power| levels::reported(&levels, power, cli.gpu_power, &shown))
         .unwrap_or(CONSOLE_SIZE);
+    let build = levels::core_build(&cli.core)?;
     let machine = Machine {
         system: cli.system.clone(),
         gpu: gpu.name,
-        build: levels::core_build(&cli.core)?,
+        build: build.clone(),
         pictures: shown
             .iter()
             .map(|shown| shown.picture(picture))
@@ -559,6 +561,7 @@ fn choose_level<'a>(
         scale = start.level().map(|level| level.scale),
         reported,
         gpu_power = cli.gpu_power.0,
+        core_build = build,
         "level chosen"
     );
     Ok(start)

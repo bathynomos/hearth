@@ -21,6 +21,7 @@ use crate::libretro::{
 use crate::pacing::Pacing;
 use crate::players::Joining;
 use crate::save::{Media, Saves};
+use crate::session::Session;
 use crate::touch::TouchScreen;
 use crate::video::{CoreContext, Pace, Screens, TOUCH_SCREEN};
 
@@ -332,6 +333,7 @@ pub struct App {
     pacing: Pacing,
     adjustment: Adjustment,
     state: State,
+    session: Session,
     /// Time the game ran before the current run.
     played: Duration,
     running_since: Option<Instant>,
@@ -441,6 +443,7 @@ impl App {
             pacing: Pacing::new(timing.fps),
             adjustment,
             state: State::Running,
+            session: Session::default(),
             played: Duration::ZERO,
             running_since: None,
             callback: None,
@@ -580,6 +583,7 @@ impl App {
             exit,
             mut host,
             mut adjustment,
+            session,
             ..
         } = self;
         // The controllers are told to stop first; the saves never wait on
@@ -588,6 +592,7 @@ impl App {
         if let Err(error) = saves.flush(console.media()) {
             tracing::error!("cannot write the save before the core unloads: {error:#}");
         }
+        session.log(&console.core.options_in_use());
         drop(console);
         if exit == Some(Exit::Stopped) {
             adjustment.end();
@@ -664,6 +669,7 @@ impl App {
         self.write_save_at_pause();
         self.publisher.publish_progress(self.console.progress());
         self.adjustment.paused();
+        self.session.paused();
         tracing::info!("paused");
     }
 
@@ -713,8 +719,12 @@ impl App {
         let due = self.pacing.frames_due(now);
         while let Some(time) = self.console.core.drawing_time() {
             self.adjustment.drew(time);
+            self.session.drew(time);
         }
         let rate = self.pacing.shown_rate();
+        if due > 0 {
+            self.session.picture(now, rate);
+        }
         match self.adjustment.frames(due, rate, now) {
             Some(Measured::Lower(option)) => self.console.core.change_option(option),
             Some(Measured::Stretch) => self.publisher.publish_speed(self.adjustment.speed()),
@@ -730,7 +740,10 @@ impl App {
             {
                 self.publisher.publish_discs(self.console.discs());
             }
-            match self.console.core.run(&mut self.host) {
+            let started = Instant::now();
+            let ran = self.console.core.run(&mut self.host);
+            self.session.emulated(started.elapsed());
+            match ran {
                 Ok(Some(frame)) => {
                     let copied = self.host.screens.copy(&frame);
                     self.host.shown(copied);
