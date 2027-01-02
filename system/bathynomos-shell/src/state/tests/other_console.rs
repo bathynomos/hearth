@@ -317,6 +317,7 @@ fn a_switch_waits_for_hekate() -> TestResult {
 
     console.press(Action::Back);
     console.press(Action::Back);
+    console.wait(ACCEPT_SWALLOW_MS);
     release.release.brings_hekate = true;
     let (look, _) = Console::looked(&console.press(Action::Accept))?;
     console.card(cards::Report::Looked(look, Some(release)));

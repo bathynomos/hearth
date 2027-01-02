@@ -1,7 +1,7 @@
 //! A console prepares the card or the drive that installs BathynomOS on another one
 //! ([ADR 0115](../../../docs/adr/0115-a-console-prepares-another.md)): which consoles a
-//! release can be written for, and the writing, in which systemd-pull reads
-//! and checks the files of a release.
+//! release can be written for, and the writing, in which systemd-pull reads and
+//! checks the files of a release.
 
 mod hekate;
 pub mod machines;

@@ -79,7 +79,10 @@ impl Exchange {
     }
 
     fn tell(&self, percent: u8) -> io::Result<()> {
-        fs::write(self.directory.join(PROGRESS), percent.to_string())
+        // At once, for a file that cannot be read would say that nothing is written.
+        let next = self.directory.join("next-progress");
+        fs::write(&next, percent.to_string())?;
+        fs::rename(next, self.directory.join(PROGRESS))
     }
 }
 

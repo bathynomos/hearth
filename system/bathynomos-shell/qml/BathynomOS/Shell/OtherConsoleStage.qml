@@ -141,7 +141,7 @@ StageTemplate {
         case Shell.CardFailed:
             if (needsHekate && shell.otherConsole.untouched)
                 //: hekate is the name of a program, which a Nintendo Switch starts BathynomOS with.
-                return qsTr("hekate couldn't be downloaded, so the card was left as it was. Check the network, then try again.");
+                return qsTr("The card was left as it was. hekate may be out of reach: check the network, then try again.");
             return shell.otherConsoleOnline ? qsTr("The download or the writing stopped. Check the network, then try again. If it stops again, use another card or drive.") : qsTr("The copy or the writing stopped. If it stops again, use another card or drive.");
         default:
             return "";

@@ -2794,9 +2794,9 @@
         <translation>Çıkarın, şu konsola takın ve konsolu açın: %1. Ekran karanlık kalırsa kartı, listede varsa aynı modelin diğer ekranlı seçeneğiyle yeniden hazırlayın.</translation>
     </message>
     <message>
-        <source>hekate couldn&apos;t be downloaded, so the card was left as it was. Check the network, then try again.</source>
+        <source>The card was left as it was. hekate may be out of reach: check the network, then try again.</source>
         <extracomment>hekate is the name of a program, which a Nintendo Switch starts BathynomOS with.</extracomment>
-        <translation>hekate indirilemedi, bu yüzden kart değiştirilmedi. Ağı kontrol edip yeniden deneyin.</translation>
+        <translation>Kart değiştirilmedi. hekate’ye ulaşılamıyor olabilir: Ağı kontrol edip yeniden deneyin.</translation>
     </message>
     <message>
         <source>The download or the writing stopped. Check the network, then try again. If it stops again, use another card or drive.</source>

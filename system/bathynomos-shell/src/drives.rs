@@ -620,7 +620,6 @@ impl Devices {
                         self.mounts.insert(path, Mount::Ejected);
                     }
                 }
-                self.written.remove(&drive);
                 self.held.insert(drive, quiet);
             }
             Hold::Release { drive, now } => {
@@ -632,7 +631,9 @@ impl Devices {
                         }
                     }
                     // Those there before wait until udisks2 reads what replaced them.
-                    Now::Erased => {}
+                    Now::Erased => {
+                        self.written.remove(&drive);
+                    }
                     Now::ForAnotherConsole => {
                         self.written.insert(drive);
                     }
@@ -806,7 +807,7 @@ pub enum Hold {
 /// What a disk that was held has become.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Now {
-    /// Its file systems are mounted again.
+    /// Its file systems are mounted again, unless they are for another console.
     Unchanged,
     /// Its new file systems are mounted.
     Erased,
@@ -1373,7 +1374,7 @@ mod tests {
         let mut devices = devices(&[None], false);
         let drive = devices.objects.entry("/drive".into()).or_default();
         drive.drive.get_or_insert_default().size = 64;
-        for now in [Now::ForAnotherConsole, Now::Erased] {
+        for now in [Now::ForAnotherConsole, Now::Unchanged, Now::Erased] {
             assert_eq!(
                 devices.take_unmounted().len(),
                 usize::from(now == Now::ForAnotherConsole)

@@ -2794,9 +2794,9 @@
         <translation>请将它取出并插入%1，然后开启该主机。如果屏幕不亮，且列表中有同型号的另一种屏幕，请选择它并重新准备存储卡。</translation>
     </message>
     <message>
-        <source>hekate couldn&apos;t be downloaded, so the card was left as it was. Check the network, then try again.</source>
+        <source>The card was left as it was. hekate may be out of reach: check the network, then try again.</source>
         <extracomment>hekate is the name of a program, which a Nintendo Switch starts BathynomOS with.</extracomment>
-        <translation>无法下载hekate，因此存储卡未作更改。请检查网络后重试。</translation>
+        <translation>存储卡未作更改。可能无法获取hekate：请检查网络后重试。</translation>
     </message>
     <message>
         <source>The download or the writing stopped. Check the network, then try again. If it stops again, use another card or drive.</source>
