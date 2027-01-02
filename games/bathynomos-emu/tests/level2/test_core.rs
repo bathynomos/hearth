@@ -1,4 +1,5 @@
-//! The level 2 test core (`test_core.c`) and how games are launched with it.
+//! The level 2 test cores (`test_core.c`, `vulkan_core.c`) and how games are launched with
+//! them.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -37,6 +38,11 @@ pub const LARGE_GPU_CONTENT: &[u8] = b"BATHYN-TEST content LARGE GPU";
 /// second scale on.
 pub const HEAVY_GPU_CONTENT: &[u8] = b"BATHYN-TEST content HEAVY GPU";
 
+/// Contents for the test core that draws with Vulkan, the second with a frame
+/// that is larger than the core said it can be.
+pub const VULKAN_CONTENT: &[u8] = b"content";
+pub const LARGE_VULKAN_CONTENT: &[u8] = b"content LARGE";
+
 /// Contents the test core stops for ever with, at its frame 60.
 pub const HANGING_CONTENT: &[u8] = b"BATHYN-TEST content HANG";
 
@@ -52,6 +58,9 @@ pub trait TestGames {
     fn launch_as(&self, system: &str, content: &[u8], options: &[&str]) -> anyhow::Result<Game>;
     /// Starts the game host with `content` as the game.
     fn launch_with(&self, content: &[u8]) -> anyhow::Result<Game>;
+    /// Starts the game host with `content` as a game of the test core that draws
+    /// with Vulkan (`vulkan_core.c`).
+    fn launch_vulkan(&self, content: &[u8]) -> anyhow::Result<Game>;
     /// Starts the game host with the list `content` as the game.
     fn launch_list(&self, content: &[u8]) -> anyhow::Result<Game>;
     /// Starts the game host with `options` on its command line, as the
@@ -79,9 +88,21 @@ impl TestGames for Session {
         self.launch_as("gba", content, &[])
     }
 
+    fn launch_vulkan(&self, content: &[u8]) -> anyhow::Result<Game> {
+        static CORE: Core = Core::new("vulkan_core");
+        self.start_game(&Launch {
+            core: CORE.path()?,
+            system: "gba",
+            file_name: "game.test",
+            content,
+            options: &[],
+            cache: None,
+        })
+    }
+
     fn launch_list(&self, content: &[u8]) -> anyhow::Result<Game> {
         self.start_game(&Launch {
-            core: test_core()?,
+            core: TEST_CORE.path()?,
             system: "gba",
             file_name: "game.m3u",
             content,
@@ -128,7 +149,7 @@ fn launch(
     cache: Option<&Path>,
 ) -> anyhow::Result<Game> {
     session.start_game(&Launch {
-        core: test_core()?,
+        core: TEST_CORE.path()?,
         system,
         file_name: "game.test",
         content,
@@ -137,12 +158,28 @@ fn launch(
     })
 }
 
-/// The test core, built once per test run.
-fn test_core() -> anyhow::Result<&'static Path> {
-    static CORE: OnceLock<Result<PathBuf, String>> = OnceLock::new();
-    CORE.get_or_init(|| build_library("test_core").map_err(|e| format!("{e:#}")))
-        .as_deref()
-        .map_err(|e| anyhow::anyhow!("cannot build the test core: {e}"))
+static TEST_CORE: Core = Core::new("test_core");
+
+/// A core of the scenarios, built once per test run.
+struct Core {
+    name: &'static str,
+    built: OnceLock<Result<PathBuf, String>>,
+}
+
+impl Core {
+    const fn new(name: &'static str) -> Core {
+        Core {
+            name,
+            built: OnceLock::new(),
+        }
+    }
+
+    fn path(&self) -> anyhow::Result<&Path> {
+        self.built
+            .get_or_init(|| build_library(self.name).map_err(|e| format!("{e:#}")))
+            .as_deref()
+            .map_err(|e| anyhow::anyhow!("cannot build {}: {e}", self.name))
+    }
 }
 
 /// Compiles `<name>.c`, beside this file, to a library that a program loads.

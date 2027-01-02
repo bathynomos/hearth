@@ -16,6 +16,7 @@ use super::core::{c_str, current_framebuffer, proc_address, set_rumble_state};
 use super::drive::DiskControl;
 use super::hardware::HardwareRequest;
 use super::language::Language;
+use super::vulkan::{self, Negotiation};
 use super::{Frontend, Geometry, PixelFormat, TARGET_SAMPLE_RATE, Timing, ffi};
 
 /// The name a console's own settings hold for its owner, for the cores whose
@@ -53,12 +54,16 @@ pub struct Environment {
     pub(super) ports: Ports,
     /// The rendering context the core asked for, if it draws with the GPU.
     pub(super) hardware: Option<HardwareRequest>,
+    /// How the core creates its device of Vulkan, if it said so.
+    pub(super) negotiation: Option<Negotiation>,
     /// The core is loading its game: only then may it ask for a rendering
     /// context, since the format of its frames is settled after.
     pub(super) loading: bool,
-    /// Width and height of the framebuffer the core was given, if it draws
-    /// with the GPU.
-    pub(super) framebuffer: Option<(u32, u32)>,
+    /// Width and height of the largest picture the core may hand over, if it
+    /// draws with the GPU.
+    pub(super) largest_picture: Option<(u32, u32)>,
+    /// What the core draws through, null unless it has a context of Vulkan.
+    pub(super) render_interface: *const c_void,
     /// The disc drive of the console, if the core lets the host change discs.
     pub(super) disk_control: Option<DiskControl>,
     /// The console's memory, as the core last described it with `SET_MEMORY_MAPS`.
@@ -93,8 +98,10 @@ impl Environment {
             pixel_format: PixelFormat::Xrgb1555,
             ports: Ports::default(),
             hardware: None,
+            negotiation: None,
             loading: false,
-            framebuffer: None,
+            largest_picture: None,
+            render_interface: std::ptr::null(),
             disk_control: None,
             memory_blocks: Vec::new(),
             memory_blocks_changed: false,
@@ -157,13 +164,31 @@ impl Environment {
             ffi::ENVIRONMENT_GET_PREFERRED_HW_RENDER => {
                 // SAFETY: the command takes `unsigned *`.
                 unsafe { write(data.cast::<c_uint>(), ffi::HW_CONTEXT_OPENGLES3) };
-                // True would say that the host provides others too.
+                // True would say that the core may choose: one that draws with Vulkan
+                // does so because its manifest says it or because it has nothing else.
                 false
             }
             ffi::ENVIRONMENT_SET_HW_RENDER if self.loading => {
                 // SAFETY: the command takes a `struct retro_hw_render_callback *`
                 // that the core owns and in which the host sets two functions.
                 unsafe { self.set_hardware(data.cast::<ffi::HwRenderCallback>()) }
+            }
+            ffi::ENVIRONMENT_SET_HW_RENDER_CONTEXT_NEGOTIATION_INTERFACE if self.loading => {
+                // SAFETY: the command takes a
+                // `struct retro_hw_render_context_negotiation_interface`, whose first
+                // field tells its API; the structures of Vulkan start with version 1.
+                self.negotiation = unsafe {
+                    let kind = read(data.cast::<c_uint>());
+                    kind.filter(|&kind| kind == vulkan::NEGOTIATION_INTERFACE)
+                        .and_then(|_| read(data.cast::<Negotiation>()))
+                };
+                self.negotiation.is_some()
+            }
+            ffi::ENVIRONMENT_GET_HW_RENDER_INTERFACE if !self.render_interface.is_null() => {
+                // SAFETY: the command takes `const struct retro_hw_render_interface **`;
+                // the interface lives as long as the core's context.
+                unsafe { write(data.cast::<*const c_void>(), self.render_interface) };
+                true
             }
             ffi::ENVIRONMENT_GET_SYSTEM_DIRECTORY => {
                 // SAFETY: the command takes `const char **`; the string lives
@@ -255,10 +280,10 @@ impl Environment {
                     return false;
                 };
                 let geometry = Geometry::from(info.geometry);
-                if self.framebuffer.is_some_and(|(width, height)| {
+                if self.largest_picture.is_some_and(|(width, height)| {
                     geometry.max_width > width || geometry.max_height > height
                 }) {
-                    tracing::warn!(?geometry, "the core asks for a larger framebuffer");
+                    tracing::warn!(?geometry, "the core asks for a larger picture");
                     return false;
                 }
                 if let Some(frontend) = frontend {
@@ -738,12 +763,12 @@ mod tests {
     }
 
     #[test]
-    fn a_picture_larger_than_the_framebuffer_is_refused() {
+    fn a_picture_larger_than_the_core_declared_is_refused() {
         let mut environment = Environment::new(CString::default(), CString::default(), Vec::new());
         let mut declare = |width, height| {
             let mut info = ffi::SystemAvInfo::default();
             (info.geometry.max_width, info.geometry.max_height) = (width, height);
-            environment.framebuffer = Some((400, 480));
+            environment.largest_picture = Some((400, 480));
             // SAFETY: the command takes a `struct retro_system_av_info *`.
             unsafe {
                 environment.handle(

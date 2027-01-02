@@ -15,8 +15,9 @@ mod rendering;
 mod screens;
 mod split;
 mod timer;
+mod vulkan;
 
-pub use self::hardware::CoreContext;
+pub use self::hardware::create_context;
 pub use self::original::Cache;
 pub use self::rendering::{Game, Kind, frame_period};
 pub use self::screens::{Pace, Presentation, Screens};

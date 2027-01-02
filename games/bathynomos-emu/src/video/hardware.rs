@@ -3,8 +3,8 @@
 //! The core has an OpenGL ES context of its own that shares objects with the host's, so
 //! neither disturbs the state of the other. It has no surface: the core draws into a
 //! framebuffer whose colour is a texture, which the host reads. EGL shares objects only
-//! between contexts of one API (EGL 1.5, 2.4), which is why the core must draw with
-//! OpenGL ES like the host.
+//! between contexts of one API (EGL 1.5, 2.4), so a core that draws with OpenGL must do so
+//! with OpenGL ES, like the host. One that draws with Vulkan has a [`VulkanContext`].
 //!
 //! The two contexts are current in turn on one thread, and their work is ordered on the
 //! GPU by fences: the CPU waits for neither. OpenGL ES 3.2, chapter 5, asks a context
@@ -24,12 +24,25 @@ use khronos_egl as egl;
 
 use super::layout::Rect;
 use super::timer::{self, Timer};
-use crate::libretro::{HardwareContext, HardwareFrame};
+use super::vulkan::VulkanContext;
+use crate::libretro::{HardwareContext, HardwareFrame, Renderer};
 
 type Instance = egl::Instance<egl::Static>;
 
 /// Lets a context be current without a surface.
 const SURFACELESS: &str = "EGL_KHR_surfaceless_context";
+
+/// Creates what a core draws with `renderer` in, for pictures of up to `size` pixels. The
+/// host's context is current.
+pub fn create_context(
+    renderer: Renderer,
+    size: (u32, u32),
+) -> anyhow::Result<Box<dyn HardwareContext>> {
+    Ok(match renderer {
+        Renderer::OpenGlEs(version) => Box::new(CoreContext::new(version, size)?),
+        Renderer::Vulkan(negotiation) => Box::new(VulkanContext::new(negotiation, size)?),
+    })
+}
 
 /// A context and the surfaces it draws to and reads from, as current on a thread.
 #[derive(Clone, Copy)]
@@ -181,8 +194,16 @@ impl HardwareContext for CoreContext {
         self.switch(self.host)
     }
 
-    fn framebuffer(&self) -> NonZeroU32 {
-        self.framebuffer.0
+    fn framebuffer(&self) -> Option<NonZeroU32> {
+        Some(self.framebuffer.0)
+    }
+
+    fn render_interface(&self) -> *const c_void {
+        std::ptr::null()
+    }
+
+    fn present(&mut self, size: Option<(u32, u32)>) -> anyhow::Result<bool> {
+        Ok(size.is_some())
     }
 
     fn texture(&self) -> NonZeroU32 {

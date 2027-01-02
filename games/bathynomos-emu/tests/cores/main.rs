@@ -57,6 +57,7 @@ mod video {
     pub mod layout;
     pub mod split;
     pub mod timer;
+    pub mod vulkan;
 }
 #[path = "../support/mod.rs"]
 mod support;

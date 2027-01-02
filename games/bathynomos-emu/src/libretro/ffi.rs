@@ -47,6 +47,8 @@ pub const ENVIRONMENT_SET_MEMORY_MAPS: c_uint = 36;
 pub const ENVIRONMENT_SET_GEOMETRY: c_uint = 37;
 pub const ENVIRONMENT_GET_USERNAME: c_uint = 38;
 pub const ENVIRONMENT_GET_LANGUAGE: c_uint = 39;
+pub const ENVIRONMENT_GET_HW_RENDER_INTERFACE: c_uint = 41;
+pub const ENVIRONMENT_SET_HW_RENDER_CONTEXT_NEGOTIATION_INTERFACE: c_uint = 43;
 pub const ENVIRONMENT_GET_INPUT_BITMASKS: c_uint = 51;
 pub const ENVIRONMENT_GET_CORE_OPTIONS_VERSION: c_uint = 52;
 pub const ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY: c_uint = 55;
@@ -75,6 +77,7 @@ pub const LANGUAGE_CHINESE_SIMPLIFIED: c_uint = 12;
 pub const HW_CONTEXT_OPENGLES3: c_uint = 4;
 /// OpenGL ES of the version given beside it.
 pub const HW_CONTEXT_OPENGLES_VERSION: c_uint = 5;
+pub const HW_CONTEXT_VULKAN: c_uint = 6;
 
 /// `RETRO_HW_FRAME_BUFFER_VALID`: given for a frame's pixels, says that the core drew it in
 /// the framebuffer of its rendering context.

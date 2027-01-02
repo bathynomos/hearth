@@ -22,7 +22,7 @@ use crate::pacing::Pacing;
 use crate::players::Joining;
 use crate::save::{Media, Saves};
 use crate::touch::TouchScreen;
-use crate::video::{CoreContext, Pace, Screens, TOUCH_SCREEN};
+use crate::video::{Pace, Screens, TOUCH_SCREEN, create_context};
 
 /// How the process ends; the statuses of `protocols/engine-manifest.md`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -457,14 +457,12 @@ impl App {
     /// owns the core and the windows by now, and drops the core first: its
     /// context shares the display and the objects of theirs.
     pub fn start_hardware(&mut self) -> anyhow::Result<()> {
-        let Some(version) = self.console.core.hardware_version() else {
+        let Some(renderer) = self.console.core.renderer() else {
             return Ok(());
         };
         let (geometry, _) = self.console.core.av_info();
-        let context = CoreContext::new(version, (geometry.max_width, geometry.max_height))?;
-        self.console
-            .core
-            .start_hardware(Box::new(context), &mut self.host)?;
+        let context = create_context(renderer, (geometry.max_width, geometry.max_height))?;
+        self.console.core.start_hardware(context, &mut self.host)?;
         tracing::info!("the core draws with the GPU");
         Ok(())
     }

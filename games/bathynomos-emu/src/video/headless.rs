@@ -5,7 +5,12 @@ use std::rc::Rc;
 
 use anyhow::Context as _;
 use bathynomos_engine_io::egl::functions;
+use glow::HasContext as _;
 use khronos_egl as egl;
+
+use super::hardware::{Copier, create_texture};
+use super::layout::Rect;
+use crate::libretro::HardwareFrame;
 
 /// `EGL_PLATFORM_SURFACELESS_MESA`.
 const PLATFORM_SURFACELESS: egl::Enum = 0x31DD;
@@ -66,6 +71,41 @@ impl Headless {
             surface,
             gl,
         })
+    }
+
+    /// The pixels of `region` of `frame` as the host copies them, row by row from the top.
+    pub fn read(&self, frame: &HardwareFrame, region: Rect) -> anyhow::Result<Vec<[u8; 4]>> {
+        let gl = &self.gl;
+        let (width, height) = (region.width, region.height);
+        let mut bytes = vec![0; width as usize * height as usize * 4];
+        // SAFETY: the context is current, the objects are its own, and `bytes` holds the
+        // region.
+        unsafe {
+            let texture = create_texture(gl, glow::RGBA8, (width, height), glow::NEAREST)?;
+            Copier::new(gl)?.copy(frame, region, texture)?;
+            let framebuffer = gl.create_framebuffer().map_err(anyhow::Error::msg)?;
+            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(framebuffer));
+            gl.framebuffer_texture_2d(
+                glow::FRAMEBUFFER,
+                glow::COLOR_ATTACHMENT0,
+                glow::TEXTURE_2D,
+                Some(texture),
+                0,
+            );
+            gl.read_pixels(
+                0,
+                0,
+                i32::try_from(width)?,
+                i32::try_from(height)?,
+                glow::RGBA,
+                glow::UNSIGNED_BYTE,
+                glow::PixelPackData::Slice(Some(&mut bytes)),
+            );
+            gl.delete_framebuffer(framebuffer);
+            gl.delete_texture(texture);
+        }
+        let (pixels, _) = bytes.as_chunks::<4>();
+        Ok(pixels.to_vec())
     }
 }
 

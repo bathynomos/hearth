@@ -10,6 +10,7 @@
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::ffi::{CStr, CString, c_char, c_uint, c_void};
+use std::num::NonZeroU32;
 use std::path::Path;
 use std::ptr;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -23,7 +24,7 @@ use super::controllers::Controller;
 use super::drive::DiskControl;
 use super::environment::{Environment, OptionOverride};
 use super::ffi;
-use super::hardware::{Hardware, HardwareContext, HardwareFrame};
+use super::hardware::{GraphicsApi, Hardware, HardwareContext, HardwareFrame, Renderer};
 use super::{Frame, FrameFormat, Frontend, Geometry, Memory, RumbleEffect, Timing};
 
 thread_local! {
@@ -231,29 +232,32 @@ impl CoreLibrary {
         else {
             return Ok(None);
         };
-        hardware.context.leave()?;
+        hardware.context().leave()?;
         hardware.frame(request.bottom_left_origin)
     }
 
     /// Takes the core's rendering context back, once the core has released
-    /// what it made in it. Without a context to enter, the core has nothing
-    /// left to release and is not told.
+    /// what it made in it. Without its context of OpenGL ES, which went if it
+    /// cannot be entered, the core has nothing left to release and is not
+    /// told. A device of Vulkan stays until it is destroyed, even lost.
     fn stop_hardware(&mut self) -> anyhow::Result<()> {
         let Some(hardware) = &mut self.hardware else {
             return Ok(());
         };
-        let entered = hardware.context.enter();
+        let entered = hardware.context().enter();
         let request = self.environment.hardware;
-        if entered.is_ok()
-            && let Some(destroy) = request.and_then(|request| request.destroy)
+        if let Some(request) = request
+            && (entered.is_ok() || request.api == GraphicsApi::Vulkan)
+            && let Some(destroy) = request.destroy
         {
-            // SAFETY: the context is current and goes after this call.
+            // SAFETY: the context, current if it is one of OpenGL ES, goes after this call.
             self.call(None, || unsafe { destroy() });
         }
         FRAMEBUFFER.store(0, Ordering::Relaxed);
+        self.environment.render_interface = ptr::null();
         let hardware = self.hardware.take();
         entered?;
-        hardware.map_or(Ok(()), |mut hardware| hardware.context.leave())
+        hardware.map_or(Ok(()), |mut hardware| hardware.context().leave())
     }
 }
 
@@ -304,12 +308,14 @@ impl Core {
         }
     }
 
-    /// The version of OpenGL ES of the rendering context the core asked for
-    /// while it loaded, if it draws with the GPU. [`Core::start_hardware`] must
-    /// give it one before it runs.
-    pub fn hardware_version(&self) -> Option<(u32, u32)> {
-        let request = self.library.environment.hardware?;
-        Some(request.version)
+    /// What the core asked to draw with while it loaded, if it draws with the GPU.
+    /// [`Core::start_hardware`] must give it a context of that before it runs.
+    pub fn renderer(&self) -> Option<Renderer> {
+        let environment = &self.library.environment;
+        Some(match environment.hardware?.api {
+            GraphicsApi::OpenGlEs(version) => Renderer::OpenGlEs(version),
+            GraphicsApi::Vulkan => Renderer::Vulkan(environment.negotiation),
+        })
     }
 
     /// Gives the core the rendering context it asked for; it may already call
@@ -323,13 +329,12 @@ impl Core {
         let request = self.library.environment.hardware;
         let request = request.context("the core asked for no rendering context")?;
         context.enter()?;
-        FRAMEBUFFER.store(context.framebuffer().get(), Ordering::Relaxed);
-        self.library.environment.framebuffer = Some(context.size());
-        self.library.hardware = Some(Hardware {
-            context,
-            drawn: None,
-        });
-        // SAFETY: the context the core asked for is current, and its functions
+        let framebuffer = context.framebuffer().map_or(0, NonZeroU32::get);
+        FRAMEBUFFER.store(framebuffer, Ordering::Relaxed);
+        self.library.environment.largest_picture = Some(context.size());
+        self.library.environment.render_interface = context.render_interface();
+        self.library.hardware = Some(Hardware::new(context));
+        // SAFETY: the context the core asked for is entered, and its functions
         // are reachable through the session.
         self.library
             .call(Some(frontend), || unsafe { (request.reset)() });
@@ -341,7 +346,7 @@ impl Core {
     /// draw: its rendering context fails, or its frame does not fit there.
     pub fn run(&mut self, frontend: &mut dyn Frontend) -> anyhow::Result<Option<HardwareFrame>> {
         match &mut self.library.hardware {
-            Some(hardware) => hardware.context.enter()?,
+            Some(hardware) => hardware.context().enter()?,
             None => ensure!(
                 self.library.environment.hardware.is_none(),
                 "the core has not been given its rendering context"
@@ -362,7 +367,7 @@ impl Core {
     /// How long the GPU took to draw a frame, for each frame it was timed for, in
     /// order. The answer comes a few frames later.
     pub fn drawing_time(&mut self) -> Option<Duration> {
-        self.library.hardware.as_mut()?.context.drawing_time()
+        self.library.hardware.as_mut()?.context().drawing_time()
     }
 
     /// A memory region of the game, if it has one.
@@ -520,10 +525,13 @@ unsafe extern "C" fn video_refresh(
     pitch: usize,
 ) {
     with_session(|session| {
-        if data == ffi::HW_FRAME_BUFFER_VALID {
-            if let Some(hardware) = session.hardware.as_deref_mut() {
-                hardware.drawn = Some((width, height));
-            }
+        let is_drawn = data == ffi::HW_FRAME_BUFFER_VALID;
+        if let Some(hardware) = session.hardware.as_deref_mut()
+            && (is_drawn || data.is_null())
+        {
+            hardware.present(is_drawn.then_some((width, height)));
+        }
+        if is_drawn {
             return;
         }
         let format = session.environment.pixel_format;
@@ -624,7 +632,13 @@ pub(super) unsafe extern "C" fn proc_address(name: *const c_char) -> *const c_vo
     with_session(|session| {
         // SAFETY: libretro defines `name` as a NUL-terminated string.
         let name = unsafe { c_str(name) }?;
-        Some(session.hardware.as_deref()?.context.proc_address(name))
+        Some(
+            session
+                .hardware
+                .as_deref_mut()?
+                .context()
+                .proc_address(name),
+        )
     })
     .flatten()
     .unwrap_or(ptr::null())

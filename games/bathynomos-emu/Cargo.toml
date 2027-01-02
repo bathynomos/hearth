@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+ash = { version = "0.38", default-features = false, features = ["loaded", "std"] }
 calloop = { version = "0.14", features = ["signals"] }
 clap.workspace = true
 crc32fast = "1"

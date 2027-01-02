@@ -318,6 +318,31 @@ jobs:
           systemctl --version
           journalctl --user --no-pager --since=-30min --unit='bathynomos-game-*' --unit='bathynomos-install-*' --unit='bathynomos-sync.*'
 
+  vulkan:
+    name: Fences between Vulkan and OpenGL ES
+    needs: scope
+    if: ${{ needs.scope.outputs.code == 'true' }}
+    # Mesa's software drivers share fences since version 26 (ADR 0043).
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/workspace
+        with:
+          packages: mesa-vulkan-drivers vulkan-validationlayers
+          qt: false
+      - env:
+          LIBGL_ALWAYS_SOFTWARE: "true"
+          MESA_LOADER_DRIVER_OVERRIDE: zink
+          VK_INSTANCE_LAYERS: VK_LAYER_KHRONOS_validation
+        # The validation layer writes what it finds and lets the tests go on. It is older than Zink,
+        # which gives its device a structure that the layer does not know.
+        shell: bash
+        run: |
+          test -e /usr/share/vulkan/explicit_layer.d/VkLayer_khronos_validation.json
+          cargo test --package bathynomos-emu --bins --locked -- video::vulkan --include-ignored --nocapture | tee vulkan.log
+          ! grep "Validation Error" vulkan.log | grep --invert-match VUID-VkDeviceCreateInfo-pNext-pNext
+
   dependencies:
     name: Dependency policy
     needs: scope
@@ -345,7 +370,7 @@ jobs:
     name: Checks
     # A cancelled run fails the check too, without waiting for a runner to say so.
     if: ${{ !cancelled() }}
-    needs: [scope, reuse, navigation, lint, tests, home-service, computer, media-servers, games-systemd, dependencies]
+    needs: [scope, reuse, navigation, lint, tests, home-service, computer, media-servers, games-systemd, vulkan, dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

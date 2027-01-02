@@ -103,15 +103,16 @@ jobs:
             ^xtask/src/(cores|licenses)/
       - uses: ./.github/actions/workspace
         with:
-          # From the second line on, for Sunshine: what the libraries of its games are built
+          # From the third line on, for Sunshine: what the libraries of its games are built
           # with, what the tests run it with, and what its package depends on.
           packages: >-
             g++ make cmake git python3 bsdextrautils libfreetype-dev
+            libvulkan-dev mesa-vulkan-drivers
             ${{ steps.remote-play.outputs.related == 'true' && '
             libexpat1-dev libdrm-dev libva-dev nasm
             avahi-daemon pulseaudio pulseaudio-utils xvfb xauth x11-xserver-utils
             libavahi-client3 libevdev2 libminiupnpc17 libnuma1 libopus0 libpulse0 libqt6svg6 libqt6widgets6
-            libvulkan1 libxtst6 miniupnpc qt6-qpa-plugins
+            libxtst6 miniupnpc qt6-qpa-plugins
             ' || '' }}
           qt: false
       - uses: ./.github/actions/rust-cache

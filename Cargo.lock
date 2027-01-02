@@ -541,6 +541,7 @@ name = "bathynomos-emu"
 version = "0.0.0"
 dependencies = [
  "anyhow",
+ "ash",
  "bathynomos-achievements",
  "bathynomos-container",
  "bathynomos-engine",

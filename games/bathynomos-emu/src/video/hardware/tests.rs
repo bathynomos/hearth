@@ -44,44 +44,6 @@ impl Host {
         self.egl.get_current_context() == Some(self.context)
             && self.egl.get_current_surface(egl::DRAW).is_some()
     }
-
-    /// Copies `region` of `frame` and reads the copy back, top row first.
-    fn copied(&self, frame: &HardwareFrame, region: Rect) -> anyhow::Result<Vec<[u8; 4]>> {
-        let gl = &self.headless.gl;
-        // SAFETY: the context is current and the objects are its own.
-        unsafe {
-            let texture = create_texture(
-                gl,
-                glow::RGBA8,
-                (region.width, region.height),
-                glow::NEAREST,
-            )?;
-            Copier::new(gl)?.copy(frame, region, texture)?;
-            let framebuffer = gl.create_framebuffer().map_err(anyhow::Error::msg)?;
-            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(framebuffer));
-            gl.framebuffer_texture_2d(
-                glow::FRAMEBUFFER,
-                glow::COLOR_ATTACHMENT0,
-                glow::TEXTURE_2D,
-                Some(texture),
-                0,
-            );
-            let mut bytes = vec![0; (region.width * region.height * 4) as usize];
-            gl.read_pixels(
-                0,
-                0,
-                region.width as i32,
-                region.height as i32,
-                glow::RGBA,
-                glow::UNSIGNED_BYTE,
-                glow::PixelPackData::Slice(Some(&mut bytes)),
-            );
-            gl.delete_framebuffer(framebuffer);
-            gl.delete_texture(texture);
-            let (pixels, _) = bytes.as_chunks::<4>();
-            Ok(pixels.to_vec())
-        }
-    }
 }
 
 /// Fills `area` of the core's picture, as a core with a bottom-left origin does, and leaves
@@ -127,9 +89,9 @@ fn each_screen_is_copied_upright_from_the_core_s_framebuffer() -> anyhow::Result
         core.leave()?;
         assert!(host.is_current());
 
-        let seen = host.copied(&frame(&core), UPPER)?;
+        let seen = host.headless.read(&frame(&core), UPPER)?;
         assert_eq!(seen, vec![upper; 40 * 24]);
-        let seen = host.copied(&frame(&core), LOWER)?;
+        let seen = host.headless.read(&frame(&core), LOWER)?;
         assert_eq!(seen[..32], [BLUE; 32]);
         assert_eq!(seen[32..], vec![lower; 32 * 23]);
     }
@@ -146,7 +108,7 @@ fn the_gpu_times_the_frames_of_a_core() -> anyhow::Result<()> {
         fill(&core, UPPER, RED);
         core.leave()?;
         // Has the GPU finish the frame.
-        host.copied(&frame(&core), UPPER)?;
+        host.headless.read(&frame(&core), UPPER)?;
         times += std::iter::from_fn(|| core.drawing_time()).count();
     }
     assert!(times > 0);
@@ -168,10 +130,10 @@ fn a_picture_whose_first_row_is_the_top_one_is_not_turned() -> anyhow::Result<()
     };
     let first = Rect { width: 32, ..LOWER };
     assert_eq!(
-        host.copied(&upright, Rect { y: 0, ..first })?,
+        host.headless.read(&upright, Rect { y: 0, ..first })?,
         vec![GREEN; 32 * 24]
     );
-    assert_eq!(host.copied(&upright, first)?, vec![RED; 32 * 24]);
+    assert_eq!(host.headless.read(&upright, first)?, vec![RED; 32 * 24]);
     Ok(())
 }
 
@@ -218,11 +180,11 @@ fn a_region_outside_the_picture_is_refused() -> anyhow::Result<()> {
     let host = Host::new()?;
     let core = CoreContext::new((3, 2), SIZE)?;
     let wide = Rect { x: 9, ..LOWER };
-    assert!(host.copied(&frame(&core), wide).is_err());
+    assert!(host.headless.read(&frame(&core), wide).is_err());
     let overflowing = Rect {
         y: u32::MAX,
         ..LOWER
     };
-    assert!(host.copied(&frame(&core), overflowing).is_err());
+    assert!(host.headless.read(&frame(&core), overflowing).is_err());
     Ok(())
 }
