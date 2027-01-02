@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::{fs, io::Read as _};
 
@@ -16,6 +17,8 @@ struct Home {
     shelf: Shelf,
     /// The time of the last look.
     now: Instant,
+    /// When the last file was written, as the file system dates it.
+    written: Cell<i64>,
 }
 
 impl Home {
@@ -29,6 +32,7 @@ impl Home {
             dir,
             shelf,
             now: Instant::now(),
+            written: Cell::new(0),
         };
         for (path, bytes) in files {
             home.put(path, bytes)?;
@@ -43,7 +47,15 @@ impl Home {
     fn put(&self, path: &str, bytes: &[u8]) -> TestResult {
         let path = self.path(path);
         fs::create_dir_all(path.parent().ok_or("no parent")?)?;
-        Ok(fs::write(path, bytes)?)
+        // The clock of a file system moves every few milliseconds: two files written in less
+        // than that have one date, and a test is quick enough to replace a file in between.
+        loop {
+            fs::write(&path, bytes)?;
+            let changed = Stamp::of(&fs::metadata(&path)?).changed;
+            if changed > self.written.replace(changed) {
+                return Ok(());
+            }
+        }
     }
 
     fn restart(&mut self) -> TestResult {

@@ -83,6 +83,12 @@ zune-jpeg.opt-level = 2
 bathynomos-engine-io.opt-level = 3
 rubato.opt-level = 3
 
+# The tests encode what whole screens show, as a game does.
+[profile.dev.package.bathynomos-encoder]
+opt-level = 3
+[profile.dev.package.openh264-sys2]
+opt-level = 3
+
 # `cargo xtask vm` compares pictures of whole screens while it films them.
 [profile.dev.package.xtask]
 opt-level = 3
