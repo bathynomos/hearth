@@ -194,7 +194,7 @@ fn a_card_is_written_while_the_player_does_something_else() -> TestResult {
 fn an_end_that_was_seen_does_not_come_back() -> TestResult {
     let mut console = Console::at_other_console_row(true)?;
     console.write_card()?;
-    console.card(cards::Report::NotWritten);
+    console.card(cards::Report::NotWritten { untouched: false });
     assert_eq!(
         console.preparing(),
         Some(OtherConsoleStep::Failed(&MACHINES[0]))
@@ -309,6 +309,7 @@ fn a_switch_waits_for_hekate() -> TestResult {
 
     console.cable(true);
     assert!(!console.shell.lacks_hekate(), "it can be downloaded");
+    console.wait(ACCEPT_SWALLOW_MS);
     console.press(Action::Accept);
     assert_eq!(console.shell.settings_dialog(), Some(Confirm::PrepareCard));
     console.cable(false);

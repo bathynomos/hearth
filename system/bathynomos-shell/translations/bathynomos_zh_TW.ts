@@ -2794,6 +2794,11 @@
         <translation>請將它取出並插入 %1，然後開啟該主機。如果螢幕沒有亮，且清單中有同機型的另一種螢幕，請選擇它並重新準備記憶卡。</translation>
     </message>
     <message>
+        <source>hekate couldn&apos;t be downloaded, so the card was left as it was. Check the network, then try again.</source>
+        <extracomment>hekate is the name of a program, which a Nintendo Switch starts BathynomOS with.</extracomment>
+        <translation>無法下載 hekate，因此記憶卡未作變更。請檢查網路後再試一次。</translation>
+    </message>
+    <message>
         <source>The download or the writing stopped. Check the network, then try again. If it stops again, use another card or drive.</source>
         <translation>下載或寫入已停止。請檢查網路後再試一次。如果再次停止，請改用其他記憶卡或隨身碟。</translation>
     </message>

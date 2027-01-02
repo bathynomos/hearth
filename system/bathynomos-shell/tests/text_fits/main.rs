@@ -1385,8 +1385,11 @@ fn other_console(check: &mut Check, scale: UiScale) -> Result<()> {
             check.home(&mut console, "UiText", &what("written"));
             console.input(Input::Card(cards::Report::Written));
             check.home(&mut console, STAGE, &what("ready"));
-            console.input(Input::Card(cards::Report::NotWritten));
-            check.home(&mut console, STAGE, &what("failed"));
+            for untouched in [false, true] {
+                console.input(Input::Card(cards::Report::NotWritten { untouched }));
+                let left = if untouched { ", card untouched" } else { "" };
+                check.home(&mut console, STAGE, &what(&format!("failed{left}")));
+            }
         }
     }
     Ok(())

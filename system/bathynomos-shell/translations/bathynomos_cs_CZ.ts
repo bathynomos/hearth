@@ -2824,6 +2824,11 @@
         <translation>Vyjměte ji, vložte ji do konzole %1 a konzoli zapněte. Pokud obrazovka zůstane tmavá, připravte kartu znovu pro stejný model s druhou obrazovkou, je-li v seznamu.</translation>
     </message>
     <message>
+        <source>hekate couldn&apos;t be downloaded, so the card was left as it was. Check the network, then try again.</source>
+        <extracomment>hekate is the name of a program, which a Nintendo Switch starts BathynomOS with.</extracomment>
+        <translation>hekate se nepodařilo stáhnout, proto karta zůstala beze změny. Zkontrolujte síť a zkuste to znovu.</translation>
+    </message>
+    <message>
         <source>The download or the writing stopped. Check the network, then try again. If it stops again, use another card or drive.</source>
         <translation>Stahování nebo zápis se přerušil. Zkontrolujte síť a zkuste to znovu. Pokud se to zopakuje, použijte jinou kartu nebo disk.</translation>
     </message>

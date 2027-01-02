@@ -139,6 +139,9 @@ StageTemplate {
             //: %1 is the name of a console, such as "Anbernic RG35XX H".
             return qsTr("Take it out and put it in the %1, then turn that console on. If its screen stays dark, prepare the card again for the same model with its other screen, if the list has one.").arg(consoleName);
         case Shell.CardFailed:
+            if (needsHekate && shell.otherConsole.untouched)
+                //: hekate is the name of a program, which a Nintendo Switch starts BathynomOS with.
+                return qsTr("hekate couldn't be downloaded, so the card was left as it was. Check the network, then try again.");
             return shell.otherConsoleOnline ? qsTr("The download or the writing stopped. Check the network, then try again. If it stops again, use another card or drive.") : qsTr("The copy or the writing stopped. If it stops again, use another card or drive.");
         default:
             return "";

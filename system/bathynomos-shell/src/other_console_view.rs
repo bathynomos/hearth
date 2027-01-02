@@ -21,6 +21,8 @@ pub struct OtherConsoleView {
     console: Option<&'static Machine>,
     /// Whether what starts that console is out of reach.
     lacks_hekate: bool,
+    /// Whether the card that could not be prepared is as it was.
+    untouched: bool,
     cards: Vec<CardView>,
     /// The card that a dialog asks to erase.
     asked: Option<CardView>,
@@ -81,6 +83,7 @@ impl OtherConsoleView {
             rows: RowView::all(shell),
             console,
             lacks_hekate: shell.lacks_hekate(),
+            untouched: shell.card_is_untouched(),
             cards: if choosing {
                 shell.cards().into_iter().map(card).collect()
             } else {
@@ -193,6 +196,7 @@ impl ShellController {
                 ("minSize", QVariant::from(&bytes(console.min_size()))),
                 ("needsHekate", QVariant::from(&console.needs_hekate())),
                 ("lacksHekate", QVariant::from(&view.lacks_hekate)),
+                ("untouched", QVariant::from(&view.untouched)),
             ])
         };
         view.console.map(entries).unwrap_or_default()

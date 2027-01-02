@@ -2809,6 +2809,11 @@
         <translation>Rimuovila, inseriscila nella console %1, poi accendila. Se lo schermo resta nero, prepara di nuovo la scheda per lo stesso modello con l’altro schermo, se è nell’elenco.</translation>
     </message>
     <message>
+        <source>hekate couldn&apos;t be downloaded, so the card was left as it was. Check the network, then try again.</source>
+        <extracomment>hekate is the name of a program, which a Nintendo Switch starts BathynomOS with.</extracomment>
+        <translation>Impossibile scaricare hekate: la scheda non è stata modificata. Controlla la rete, poi riprova.</translation>
+    </message>
+    <message>
         <source>The download or the writing stopped. Check the network, then try again. If it stops again, use another card or drive.</source>
         <translation>Il download o la scrittura si è interrotta. Controlla la rete, poi riprova. Se succede ancora, usa un’altra scheda o un’altra chiavetta.</translation>
     </message>

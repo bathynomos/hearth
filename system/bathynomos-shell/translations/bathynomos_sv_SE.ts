@@ -2809,6 +2809,11 @@
         <translation>Ta ut det, sätt det i konsolen %1 och slå på den. Om skärmen förblir svart förbereder du kortet igen för samma modell med den andra skärmen, om den finns i listan.</translation>
     </message>
     <message>
+        <source>hekate couldn&apos;t be downloaded, so the card was left as it was. Check the network, then try again.</source>
+        <extracomment>hekate is the name of a program, which a Nintendo Switch starts BathynomOS with.</extracomment>
+        <translation>Det gick inte att hämta hekate, så kortet har inte ändrats. Kontrollera nätverket och försök igen.</translation>
+    </message>
+    <message>
         <source>The download or the writing stopped. Check the network, then try again. If it stops again, use another card or drive.</source>
         <translation>Nedladdningen eller skrivningen avbröts. Kontrollera nätverket och försök igen. Om det händer igen använder du ett annat kort eller USB-minne.</translation>
     </message>

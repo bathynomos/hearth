@@ -57,7 +57,11 @@ impl Exchange {
 
     /// Leaves `asked` to the unit, and forgets how far the last one went.
     pub fn ask(&self, asked: &Asked) -> Result<()> {
-        self.tell(0)?;
+        if let Err(error) = fs::remove_file(self.directory.join(PROGRESS))
+            && error.kind() != io::ErrorKind::NotFound
+        {
+            return Err(error).context("cannot forget the last card");
+        }
         let text = serde_json::to_vec(asked)?;
         fs::write(self.directory.join(REQUEST), text).context("cannot leave the request")
     }
@@ -67,7 +71,7 @@ impl Exchange {
         serde_json::from_slice(&text).context("the request cannot be read")
     }
 
-    /// How much is written, in percent.
+    /// How much is written, in percent; none while the disk is as it was.
     #[must_use]
     pub fn progress(&self) -> Option<u8> {
         let text = fs::read_to_string(self.directory.join(PROGRESS)).ok()?;
@@ -110,6 +114,8 @@ fn write_with(
         .then(|| Hekate::get(pull, &request.source))
         .transpose()
         .context("no hekate to start the card with")?;
+    may_go_on()?;
+    exchange.tell(0)?;
     let written = write_parts(pull, exchange, request, machine, disk, &may_go_on)
         .and_then(|()| finish(hekate.as_ref(), disk, &may_go_on));
     // No console may start from a part of the system.
@@ -297,6 +303,7 @@ dd if="$file" of=/dev/stdout bs=1 seek="${offset:-0}" conv=notrunc status=none
         asked.request.machine = "switch".into();
         bench.exchange.ask(&asked)?;
         assert!(bench.write(SEQUENCE).is_err());
+        assert_eq!(bench.exchange.progress(), None);
         assert_eq!(bench.content()?, vec![7; 2 * START]);
         Ok(())
     }
@@ -327,8 +334,8 @@ dd if="$file" of=/dev/stdout bs=1 seek="${offset:-0}" conv=notrunc status=none
         let asked = Cell::new(0);
         let sequence = |_: &File| {
             asked.set(asked.get() + 1);
-            // Once before the start, then while it writes.
-            Ok(SEQUENCE + u64::from(asked.get() > 2))
+            // Twice before the start, then while it writes.
+            Ok(SEQUENCE + u64::from(asked.get() > 3))
         };
         let start = Instant::now();
         let written = bench.write_as(&sequence, &AtomicBool::new(false));
@@ -358,12 +365,11 @@ dd if="$file" of=/dev/stdout bs=1 seek="${offset:-0}" conv=notrunc status=none
     #[test]
     fn a_request_starts_the_progress_again() -> TestResult {
         let bench = Bench::new()?;
-        assert_eq!(bench.exchange.progress(), Some(0));
         bench.exchange.tell(42)?;
         assert_eq!(bench.exchange.progress(), Some(42));
         let request = bench.exchange.asked()?;
         bench.exchange.ask(&request)?;
-        assert_eq!(bench.exchange.progress(), Some(0));
+        assert_eq!(bench.exchange.progress(), None);
         Ok(())
     }
 }

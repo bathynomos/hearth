@@ -2794,6 +2794,11 @@
         <translation>取り出して%1に入れ、電源を入れてください。画面が暗いままの場合は、同じモデルで画面が異なるものがリストにあれば、それを選んでカードを準備し直してください。</translation>
     </message>
     <message>
+        <source>hekate couldn&apos;t be downloaded, so the card was left as it was. Check the network, then try again.</source>
+        <extracomment>hekate is the name of a program, which a Nintendo Switch starts BathynomOS with.</extracomment>
+        <translation>hekateをダウンロードできなかったため、カードは変更されていません。ネットワークを確認して、もう一度お試しください。</translation>
+    </message>
+    <message>
         <source>The download or the writing stopped. Check the network, then try again. If it stops again, use another card or drive.</source>
         <translation>ダウンロードまたは書き込みが停止しました。ネットワークを確認して、もう一度お試しください。再び停止する場合は、別のカードまたはUSBメモリーをお使いください。</translation>
     </message>

@@ -1290,6 +1290,18 @@ mod tests {
         devices
     }
 
+    /// udisks2 finds the bus of both the same, and only the card removable.
+    #[test]
+    fn a_card_in_a_built_in_reader_can_be_taken_away_and_an_internal_memory_cannot() {
+        let drive = |removable| DriveFacts {
+            bus: "sdio".into(),
+            removable,
+            ..DriveFacts::default()
+        };
+        assert!(drive(true).is_removable());
+        assert!(!drive(false).is_removable());
+    }
+
     #[test]
     fn a_disk_to_erase_counts_as_unplugged_until_it_is_released() {
         let mut devices = devices(&[Some("/run/media/games")], false);

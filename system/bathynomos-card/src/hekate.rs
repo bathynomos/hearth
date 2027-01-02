@@ -13,7 +13,7 @@ use serde::Deserialize;
 use zip::ZipArchive;
 
 use crate::pull::{Check, Pull};
-use crate::release::{LOOK_TIMEOUT, Source, file_url};
+use crate::release::{Source, file_url};
 
 const LATEST: &str = "https://api.github.com/repos/CTCaer/hekate/releases/latest";
 const DOWNLOADS: &str = "https://github.com/CTCaer/hekate/releases/download/";
@@ -28,6 +28,8 @@ const PAYLOAD: &str = "payload.bin";
 
 /// The description of a release takes some tens of kilobytes.
 const MAX_DESCRIPTION: u64 = 4 * 1024 * 1024;
+/// The archive takes less than a megabyte.
+const MAX_ARCHIVE: u64 = 16 * 1024 * 1024;
 /// Of the archive or of the partition, in bytes: each takes less than 10 MB.
 const MAX_CONTENT: u64 = 32 * 1024 * 1024;
 const BLOCK: usize = 64 * 1024;
@@ -103,16 +105,19 @@ impl Hekate {
     /// That beside the files of `source`, or else its author's latest.
     pub fn get(pull: &Pull, source: &Source) -> Result<Self> {
         if let Some(path) = beside(source)? {
-            tracing::info!(?path, "hekate");
-            // systemd-pull reads the drives for the rest too.
-            return Self::read(pulled(pull, &file_url(&path), Check::Server)?);
+            let url = file_url(&path);
+            let hekate = pulled(pull, &url, Check::Server, MAX_ARCHIVE).and_then(Self::read);
+            match &hekate {
+                Ok(_) => return hekate,
+                Err(error) => tracing::warn!(url, "not a hekate to use: {error:#}"),
+            }
         }
-        let description = pulled(pull, LATEST, Check::Server)?.take(MAX_DESCRIPTION);
+        let description = pulled(pull, LATEST, Check::Server, MAX_DESCRIPTION)?;
         let description: Description =
             serde_json::from_reader(description).context("the latest hekate is not known")?;
         let (url, digest) = description.archive()?;
         tracing::info!(url, "hekate");
-        Self::read(pulled(pull, url, Check::Digest(digest))?)
+        Self::read(pulled(pull, url, Check::Digest(digest), MAX_ARCHIVE)?)
     }
 
     fn read(archive: impl Read + Seek) -> Result<Self> {
@@ -247,9 +252,9 @@ fn first_partition(disk: &File) -> Result<Range<u64>> {
     Ok(range)
 }
 
-fn pulled(pull: &Pull, url: &str, check: Check) -> Result<File> {
+fn pulled(pull: &Pull, url: &str, check: Check, max_size: u64) -> Result<File> {
     let mut file = tempfile::tempfile().context("cannot keep what is read")?;
-    pull.read(url, check, file.try_clone()?.into(), LOOK_TIMEOUT)?;
+    pull.read(url, check, max_size, file.try_clone()?.into())?;
     file.rewind()?;
     Ok(file)
 }

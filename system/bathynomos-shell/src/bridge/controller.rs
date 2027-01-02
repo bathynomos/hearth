@@ -2492,7 +2492,9 @@ pub mod ffi {
         /// a row that folds holds, 0 for a console, `unfolded`, `nested`, whether it shows
         /// under its maker, `laterScreen`, and `isCard`, whether it starts from a card.
         fn console_rows(self: &ShellController) -> QList_QVariant;
-        /// The one chosen: `name` and `isCard` likewise, and `minSize`, that of its card.
+        /// The one chosen: `name` and `isCard` likewise, `minSize`, that of its card,
+        /// `needsHekate`, `lacksHekate`, whether that is out of reach, and `untouched`, whether
+        /// the card that could not be prepared is as it was.
         fn other_console(self: &ShellController) -> QMap_QString_QVariant;
         /// The cards and the drives to prepare it with, as maps: `name`, `size` and
         /// `tooSmall`.

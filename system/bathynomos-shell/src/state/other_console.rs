@@ -156,7 +156,7 @@ struct Work {
 enum WorkState {
     Writing(u8),
     Ready(ReadyButton),
-    Failed,
+    Failed { untouched: bool },
 }
 
 impl OtherConsole {
@@ -182,7 +182,7 @@ impl Shell {
             return Some(match work.state {
                 WorkState::Writing(percent) => OtherConsoleStep::Writing(work.machine, percent),
                 WorkState::Ready(_) => OtherConsoleStep::Ready(work.machine),
-                WorkState::Failed => OtherConsoleStep::Failed(work.machine),
+                WorkState::Failed { .. } => OtherConsoleStep::Failed(work.machine),
             });
         }
         let stage = self.other_console.stage.as_ref();
@@ -237,6 +237,12 @@ impl Shell {
             .is_some_and(Machine::needs_hekate);
         let found = stage.and_then(Stage::found);
         needs && !self.connected() && !found.is_some_and(|found| found.release.brings_hekate)
+    }
+
+    /// Whether the card that could not be prepared is as it was.
+    pub fn card_is_untouched(&self) -> bool {
+        let work = self.other_console.work.as_ref();
+        work.is_some_and(|work| work.state == WorkState::Failed { untouched: true })
     }
 
     /// The disks that the player can take away, but for the one that holds the release and
@@ -473,7 +479,9 @@ impl Shell {
             Report::Written => {
                 self.card_ended(WorkState::Ready(ReadyButton::Done), NoticeKind::CardReady);
             }
-            Report::NotWritten => self.card_ended(WorkState::Failed, NoticeKind::CardNotReady),
+            Report::NotWritten { untouched } => {
+                self.card_ended(WorkState::Failed { untouched }, NoticeKind::CardNotReady);
+            }
         }
     }
 
@@ -485,7 +493,7 @@ impl Shell {
         }
         if !is_open {
             self.notify(notice, Subject::Card);
-        } else if state == WorkState::Failed {
+        } else if matches!(state, WorkState::Failed { .. }) {
             self.sound = Some(Sound::Error);
         }
     }

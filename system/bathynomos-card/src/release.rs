@@ -4,7 +4,6 @@ use std::fmt::Write as _;
 use std::io::{Read as _, Seek as _};
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use anyhow::{Context as _, Result};
 use bathynomos_release::files::CHECKSUMS;
@@ -15,8 +14,6 @@ use crate::machines::{MACHINES, Machine};
 use crate::pull::{Check, Pull};
 
 const RELEASES: &str = "https://github.com/bathynomos/bathynomos/releases";
-/// The longest that a source is waited for: one that does not answer is no source.
-pub(crate) const LOOK_TIMEOUT: Duration = Duration::from_secs(60);
 /// The list of a release takes a few kilobytes.
 const MAX_LIST: u64 = 1024 * 1024;
 
@@ -86,12 +83,12 @@ fn find_with(pull: &Pull, source: &Source) -> Result<Option<Release>> {
     pull.read(
         &source.list(),
         Check::Signature,
+        MAX_LIST,
         file.try_clone()?.into(),
-        LOOK_TIMEOUT,
     )?;
     file.rewind()?;
     let mut list = String::new();
-    file.take(MAX_LIST).read_to_string(&mut list)?;
+    file.read_to_string(&mut list)?;
     let Some(mut release) = release(&list) else {
         return Ok(None);
     };

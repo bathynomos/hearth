@@ -11,6 +11,7 @@ use super::qmp::Qmp;
 
 /// The name of the disk for QEMU, plugged in or not.
 const DISK: &str = "second-drive";
+
 pub struct SecondDrive {
     image: PathBuf,
     /// Whether QEMU opened the file, which it keeps while the disk is unplugged.

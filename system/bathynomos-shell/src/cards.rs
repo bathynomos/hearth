@@ -66,7 +66,10 @@ pub enum Report {
     /// This much is written, in percent.
     Progress(u8),
     Written,
-    NotWritten,
+    /// Whether the card was left as it was.
+    NotWritten {
+        untouched: bool,
+    },
 }
 
 /// Goes on with what an earlier shell had written, then follows `commands` until their
@@ -81,7 +84,7 @@ pub async fn serve(commands: Receiver<Command>, holds: Sender<Hold>, report: imp
             let written = go_on(&disk, &exchange, &holds, |percent| {
                 report(Report::Progress(percent));
             });
-            report(ended(written.await));
+            report(ended(written.await, &exchange));
         }
         Err(error) => error!(%error, "cannot tell whether a card is being written"),
     }
@@ -94,13 +97,13 @@ pub async fn serve(commands: Receiver<Command>, holds: Sender<Hold>, report: imp
                 let written = prepare(&disk, &request, &exchange, &holds, |percent| {
                     report(Report::Progress(percent));
                 });
-                report(ended(written.await));
+                report(ended(written.await, &exchange));
             }
         }
     }
 }
 
-fn ended(written: Result<(), Error>) -> Report {
+fn ended(written: Result<(), Error>, exchange: &Exchange) -> Report {
     match written {
         Ok(()) => {
             info!("the card is written");
@@ -108,7 +111,9 @@ fn ended(written: Result<(), Error>) -> Report {
         }
         Err(error) => {
             error!(%error, "the card is not written");
-            Report::NotWritten
+            Report::NotWritten {
+                untouched: exchange.progress().is_none(),
+            }
         }
     }
 }
@@ -180,7 +185,7 @@ async fn go_on(
     let written = write(|| bus::system_waiting(None), disk, exchange, report);
     let (written, found) = future::join(written, leave_alone(disk, holds)).await;
     if let Some(disk) = found {
-        release(disk.drive, Now::ForAnotherConsole, holds).await;
+        release(disk.drive, now(exchange), holds).await;
     }
     written
 }
@@ -202,6 +207,14 @@ async fn leave_alone(name: &str, holds: &Sender<Hold>) -> Option<Disk> {
     Some(disk)
 }
 
+/// What became of the disk that the unit was asked to write.
+fn now(exchange: &Exchange) -> Now {
+    match exchange.progress() {
+        Some(_) => Now::ForAnotherConsole,
+        None => Now::Unchanged,
+    }
+}
+
 async fn release(drive: String, now: Now, holds: &Sender<Hold>) {
     if holds.send(Hold::Release { drive, now }).await.is_err() {
         error!("nothing follows the drives any more");
@@ -216,20 +229,19 @@ async fn prepare(
     holds: &Sender<Hold>,
     report: impl Fn(u8),
 ) -> Result<(), Error> {
-    let mut now = Now::Unchanged;
+    let asked = Asked {
+        request: request.clone(),
+        sequence: disk.sequence.ok_or(Error::Unnumbered)?,
+    };
     let written = async {
+        // First, since it forgets how far the last card went.
+        exchange.ask(&asked).map_err(Error::Exchange)?;
         drives::hold(disk, holds).await?;
         drives::unmount(disk).await?;
-        let asked = Asked {
-            request: request.clone(),
-            sequence: disk.sequence.ok_or(Error::Unnumbered)?,
-        };
-        exchange.ask(&asked).map_err(Error::Exchange)?;
-        now = Now::ForAnotherConsole;
         write(|| bus::system_waiting(None), &disk.name, exchange, report).await
     }
     .await;
-    release(disk.drive.clone(), now, holds).await;
+    release(disk.drive.clone(), now(exchange), holds).await;
     written
 }
 

@@ -14,6 +14,8 @@ use anyhow::{Context as _, Result, bail};
 const PROGRAM: &str = "/usr/lib/systemd/systemd-pull";
 /// How often its end is looked for, since it only tells of its progress.
 const POLL_INTERVAL: Duration = Duration::from_millis(500);
+/// The longest that a small file is waited for: a source that does not answer is none.
+const READ_TIMEOUT: Duration = Duration::from_secs(60);
 /// What it says of its progress once all of a file is read, in percent.
 const READ: u8 = 80;
 
@@ -61,20 +63,23 @@ impl Pull {
         }
     }
 
-    fn command(&self, url: &str, check: Check, offset: Option<u64>, output: Stdio) -> Command {
+    fn command(&self, url: &str, check: Check, option: Option<String>, output: Stdio) -> Command {
         let mut command = Command::new(&self.program);
         command.args(["raw", "--direct"]).arg(check.argument());
-        if let Some(offset) = offset {
-            command.arg(format!("--offset={offset}"));
-        }
-        command.args([url, "-"]).stdin(Stdio::null()).stdout(output);
+        command
+            .args(option)
+            .args([url, "-"])
+            .stdin(Stdio::null())
+            .stdout(output);
         command
     }
 
-    /// Writes the content of the small file at `url` to `output`, within `limit`.
-    pub fn read(&self, url: &str, check: Check, output: Stdio, limit: Duration) -> Result<()> {
-        let mut pull = Running::start(&mut self.command(url, check, None, output))?;
-        let end = Instant::now() + limit;
+    /// Writes the content of the small file at `url` to `output`, unless it takes more than
+    /// `max_size` bytes.
+    pub fn read(&self, url: &str, check: Check, max_size: u64, output: Stdio) -> Result<()> {
+        let max_size = format!("--size-max={max_size}");
+        let mut pull = Running::start(&mut self.command(url, check, Some(max_size), output))?;
+        let end = Instant::now() + READ_TIMEOUT;
         while !pull.has_ended()? {
             if Instant::now() >= end {
                 bail!("{url} does not answer");
@@ -84,9 +89,9 @@ impl Pull {
         Ok(())
     }
 
-    /// Writes the content of the file of a release at `url` to `output`, `offset` bytes after its start,
-    /// and tells how much of it is read, in percent. Stops once `may_go_on` fails, which is
-    /// asked before the start too. `socket` is a path of its own.
+    /// Writes the content of the file of a release at `url` to `output`, `offset` bytes after
+    /// its start, and tells how much of it is read, in percent. Stops once `may_go_on`
+    /// fails, which is asked before the start too. `socket` is a path of its own.
     pub fn write(
         &self,
         url: &str,
@@ -103,6 +108,7 @@ impl Pull {
         }
         let messages = UnixDatagram::bind(socket).context("cannot follow systemd-pull")?;
         messages.set_read_timeout(Some(POLL_INTERVAL))?;
+        let offset = offset.map(|offset| format!("--offset={offset}"));
         let mut command = self.command(url, Check::Signature, offset, output);
         may_go_on()?;
         let mut pull = Running::start(command.env("NOTIFY_SOCKET", socket))?;

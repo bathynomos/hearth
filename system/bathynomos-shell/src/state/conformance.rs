@@ -9269,7 +9269,11 @@ impl State {
                 let (end, report, event): (_, _, &[_]) = if symbol == Symbol::CardReady {
                     (CardEnd::Ready, cards::Report::Written, &["card-ready"])
                 } else {
-                    (CardEnd::Failed, cards::Report::NotWritten, &["card-failed"])
+                    (
+                        CardEnd::Failed,
+                        cards::Report::NotWritten { untouched: false },
+                        &["card-failed"],
+                    )
                 };
                 world.end = Some(end);
                 let shown = self.on_stack(OTHER_CONSOLE_WRITING);
