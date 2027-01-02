@@ -24,6 +24,7 @@ Item {
     readonly property var gone: ({
             title: "",
             games: 0,
+            software: [],
             cover: "",
             origin: "",
             drive: "",

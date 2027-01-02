@@ -1,0 +1,24 @@
+From 9ef96eeeafd86db909c10c315651c9b20a0f02c5 Mon Sep 17 00:00:00 2001
+From: BathynomOS contributors <noreply@anthropic.com>
+Date: Sat, 2 Jan 2027 12:44:21 +0000
+Subject: [PATCH 8/8] Read no serial number where the system software has none
+
+---
+ pcsx2/ps2/BiosTools.cpp | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/pcsx2/ps2/BiosTools.cpp b/pcsx2/ps2/BiosTools.cpp
+index 37d88a6..af8bf6e 100644
+--- a/pcsx2/ps2/BiosTools.cpp
++++ b/pcsx2/ps2/BiosTools.cpp
+@@ -63,6 +63,7 @@ BiosDebugInformation CurrentBiosInformation;
+ static bool LoadBiosVersion(RFILE *fp, u32 *version, char *description, size_t description_size, u32 *region, char *zone, size_t zone_size, char *serial, size_t serial_size)
+ {
+ 	romdir rd;
++	serial[0] = '\0'; /* without EXTINFO, there is none */
+ 	for (u32 i = 0; i < 512 * 1024; i++)
+ 	{
+ 		if (filestream_read(fp, &rd, sizeof(rd)) != (int64_t)(sizeof(rd)))
+-- 
+2.43.0
+
