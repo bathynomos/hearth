@@ -61,6 +61,7 @@ processor.x86_64 = ["sse4_1", "sse4_2"]
 [saves.3ds]
 media = ["system-storage"]
 resume_points = false
+shared = true
 
 [buttons.3ds.original]
 a = "east"

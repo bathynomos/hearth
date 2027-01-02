@@ -4,6 +4,7 @@
 
 /// What the high half of the number of a title says that it is.
 pub const GAME: u32 = 0x0004_0000;
+pub const DEMO: u32 = 0x0004_0002;
 pub const UPDATE: u32 = 0x0004_000E;
 pub const ADD_ON: u32 = 0x0004_008C;
 

@@ -59,6 +59,7 @@ const CONTENT_ENCRYPTED: u16 = 1;
 
 /// What the high half of the number of a title says that it is.
 const GAME: u64 = 0x0004_0000;
+const DEMO: u64 = 0x0004_0002;
 const UPDATE: u64 = 0x0004_000e;
 const ADD_ON: u64 = 0x0004_008c;
 
@@ -98,8 +99,8 @@ pub fn of_cia(read: &mut ReadAt<'_>, size: u64, is_near: bool) -> Result<Holds, 
     let first = cia.contents.first().ok_or(PackageError::Damaged)?;
     let number = check_title(&header(read, first.place.start)?)?;
     let kind = match cia.title >> 32 {
-        GAME | UPDATE if !first.is_program => return Err(PackageError::Damaged),
-        GAME => return Ok(Holds::GameIn(number, first.place.clone())),
+        GAME | DEMO | UPDATE if !first.is_program => return Err(PackageError::Damaged),
+        GAME | DEMO => return Ok(Holds::GameIn(number, first.place.clone())),
         UPDATE => Kind::Update,
         ADD_ON => Kind::AddOn,
         _ => return Err(PackageError::NotRecognised),

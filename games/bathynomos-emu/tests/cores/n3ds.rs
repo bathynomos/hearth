@@ -9,6 +9,7 @@
 //! screen shows the touched cell in white.
 
 use std::os::unix::process::ExitStatusExt as _;
+use std::path::Path;
 
 use anyhow::{Context as _, ensure};
 use bathynomos_games::GameButton;
@@ -998,7 +999,7 @@ fn wait_for(session: &Session, game: &Game, saved: bool, two_outputs: bool) -> a
 
 /// Starts the game host on the file as the shell does, which knows nothing of the GPU.
 fn start_game(session: &Session, content: &[u8]) -> anyhow::Result<Game> {
-    start_game_with(session, content, &[], "unknown", "en")
+    start_game_with(session, content, &[], "unknown", "en", None)
 }
 
 /// The same, with `titles` beside the file.
@@ -1008,6 +1009,7 @@ fn start_game_with(
     titles: &[(&str, &[u8])],
     gpu_power: &str,
     language: &str,
+    console_saves: Option<&Path>,
 ) -> anyhow::Result<Game> {
     let mut arguments = manifest_arguments(CORE)?;
     arguments.extend(["--gpu-power", gpu_power, "--language", language].map(str::to_owned));
@@ -1018,8 +1020,178 @@ fn start_game_with(
         content,
         options: &arguments.iter().map(String::as_str).collect::<Vec<_>>(),
         cache: None,
+        console_saves,
     };
     session.start_game_with(&launch, titles)
+}
+
+/// The game, which keeps its signature in an archive that other games may write.
+fn sharing(archive: u32, place: [u32; 3]) -> Vec<u8> {
+    const ARCHIVE: usize = 0x41C;
+    const PATH: usize = 0x330;
+    const MODE: usize = 0x458;
+    const BINARY: u32 = 2;
+    let mut image = cxi();
+    let program = &mut image[FILE_SYSTEM + FILE_SYSTEM_HEADER..];
+    write_words(
+        &mut program[ARCHIVE..],
+        &[archive, BINARY, 12, 12 << 14 | 2],
+    );
+    write_words(&mut program[PATH..], &[0xE28F_1F8A]); // adr r1, 0x560
+    write_words(&mut program[PROGRAM.len() * 4..], &place);
+    write_words(&mut program[MODE..], &[0b11]); // read and write a file that exists
+    image
+}
+
+/// Starts the game beside what the other games of the console have in `others`, until it shows
+/// whether it found its signature.
+fn play_beside(
+    session: &Session,
+    content: &[u8],
+    others: &Path,
+    found: bool,
+) -> anyhow::Result<()> {
+    let mut game = start_game_with(session, content, &[], "unknown", "en", Some(others))?;
+    game.connect()?;
+    wait_for(session, &game, found, false)?;
+    game.signal(Signal::TERM)?;
+    ensure!(game.exit_code()? == 0, "log:\n{}", game.log());
+    Ok(())
+}
+
+/// Has a game keep `content` in the file of a directory that it changed `changes` times before.
+fn keep(
+    saves: &Path,
+    directory: &Path,
+    file: &str,
+    content: &[u8],
+    changes: u32,
+) -> anyhow::Result<()> {
+    let directory = saves.join("core").join(directory);
+    let file = directory.join(file);
+    std::fs::create_dir_all(file.parent().context("no directory")?)?;
+    std::fs::write(file, content)?;
+    Ok(std::fs::write(
+        directory.with_extension("shared"),
+        format!("{changes} 0\n"),
+    )?)
+}
+
+const SD_CARD: u32 = 1;
+const SAVE_DATA_OF_ANOTHER: u32 = 0x5678_90B2;
+
+/// The games of the console share its SD card: one finds there what the last one that changed
+/// it left, and writes in a copy of its own.
+#[test]
+fn a_3ds_game_reads_what_another_changed_last() -> anyhow::Result<()> {
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    const EXTRA_DATA: u32 = 6;
+    const SAVE_DATA_OF_ITS_MAKER: u32 = 0x5678_90B4;
+    const DEMO: u32 = 0x0004_0002;
+    const OTHER_TITLE: u32 = 0x0FF4_0000;
+    let game = PROGRAM_ID as u32;
+    let card = Path::new(SAVE_FILE).ancestors().nth(6).context("no card")?;
+    for (archive, place, directory, file, [other, old]) in [
+        (
+            EXTRA_DATA,
+            [SD_CARD, game, 0],
+            format!("extdata/00000000/{game:08X}"),
+            "user/save",
+            ["0", "1"],
+        ),
+        (
+            SAVE_DATA_OF_ANOTHER,
+            [SD_CARD, game, DEMO],
+            format!("title/{DEMO:08x}/{game:08x}/data"),
+            "00000001/save",
+            ["1", "0"],
+        ),
+        (
+            SAVE_DATA_OF_ITS_MAKER,
+            [SD_CARD, OTHER_TITLE >> 8, 0],
+            format!("title/00040000/{OTHER_TITLE:08x}/data"),
+            "00000001/save",
+            ["0", "1"],
+        ),
+    ] {
+        let content = sharing(archive, place);
+        let directory = &card.join(directory);
+        let others = tempfile::tempdir()?;
+        let other = others.path().join(other);
+        let session = Session::start()?;
+        let own = session.save_dir()?.join("core").join(directory);
+        let play = |found| play_beside(&session, &content, others.path(), found);
+
+        keep(&other, directory, file, SIGNATURE, 1)?;
+        // Written later, by a game that had not seen the last change.
+        keep(&others.path().join(old), directory, file, b"old.", 0)?;
+        // What an interrupted copy left.
+        let left = own.with_extension("work");
+        std::fs::create_dir_all(left.join("half"))?;
+        play(true)?;
+        ensure!(std::fs::read(own.join(file))? == SIGNATURE);
+        ensure!(!left.exists());
+
+        keep(&other, directory, file, b"new.", 2)?;
+        play(false)?;
+        ensure!(std::fs::read(own.join(file))? == SIGNATURE);
+        let others_file = other.join("core").join(directory).join(file);
+        ensure!(std::fs::read(others_file)? == b"new.");
+
+        // The game itself made the last change now.
+        play(true)?;
+
+        // A game that is killed has changed it all the same.
+        keep(&other, directory, file, b"new.", 4)?;
+        let saves = Some(others.path());
+        let mut killed = start_game_with(&session, &content, &[], "unknown", "en", saves)?;
+        killed.connect()?;
+        wait_for(&session, &killed, false, false)?;
+        wait_until(
+            || std::fs::read(own.join(file)).is_ok_and(|kept| kept == SIGNATURE),
+            "the change",
+        )?;
+        killed.signal(Signal::KILL)?;
+        killed.wait_exit()?;
+        play(true)?;
+
+        std::fs::remove_file(own.join(file))?;
+        play(false)?;
+        ensure!(!own.join(file).exists(), "what the game deleted is back");
+    }
+    Ok(())
+}
+
+/// No other game replaces the save data of the game, even one that changed a copy of it. The
+/// next change of the game is the last one for the others.
+#[test]
+fn a_3ds_game_keeps_its_own_save_data() -> anyhow::Result<()> {
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let file = "00000001/save";
+    let directory = Path::new(SAVE_FILE).ancestors().nth(2);
+    let directory = directory.context("no directory")?;
+    let others = tempfile::tempdir()?;
+    let other = others.path().join("0");
+    let session = Session::start()?;
+    let own = session.save_dir()?.join("core").join(directory);
+
+    let record = own.with_extension("shared");
+
+    keep(&other, directory, file, SIGNATURE, 8)?;
+    play_beside(&session, &cxi(), others.path(), false)?;
+    let counted = std::fs::read_to_string(&record)?;
+    ensure!(counted.starts_with("10 "), "{counted}");
+
+    // A game that saves nothing leaves its save as it was.
+    std::fs::remove_file(&record)?;
+    keep(&other, directory, file, b"new.", 9)?;
+    play_beside(&session, &cxi(), others.path(), true)?;
+    let itself = [SD_CARD, PROGRAM_ID as u32, (PROGRAM_ID >> 32) as u32];
+    let content = sharing(SAVE_DATA_OF_ANOTHER, itself);
+    play_beside(&session, &content, others.path(), true)?;
+    ensure!(std::fs::read(own.join(file))? == SIGNATURE);
+    ensure!(!record.exists());
+    Ok(())
 }
 
 /// The save is that of the game, with the update and without.
@@ -1040,7 +1212,7 @@ fn an_updated_3ds_game_finds_its_save() -> anyhow::Result<()> {
 
     let update = update();
     let titles = [(UPDATE_FILE, &update[..])];
-    let mut updated = start_game_with(&session, &cxi(), &titles, "unknown", "en")?;
+    let mut updated = start_game_with(&session, &cxi(), &titles, "unknown", "en", None)?;
     updated.connect()?;
     let (half, height) = (harness::OUTPUT_SIZE.0 / 2, harness::OUTPUT_SIZE.1);
     let top = |colour, other, height: u32| move |_, y| if y < height / 2 { colour } else { other };
@@ -1131,7 +1303,7 @@ fn a_3ds_game_is_told_the_language_of_the_player() -> anyhow::Result<()> {
     let session = Session::start()?;
     // The console does not speak Polish.
     for (code, language) in [("fr", 2), ("ru", 10), ("pl", 1)] {
-        let mut game = start_game_with(&session, &speaking(language), &[], "unknown", code)?;
+        let mut game = start_game_with(&session, &speaking(language), &[], "unknown", code, None)?;
         let status = game.wait_own_exit()?;
         ensure!(status.success(), "{code}: {status}; log:\n{}", game.log());
     }
@@ -1199,7 +1371,7 @@ fn azahar_runs_a_3ds_game_on_one_and_two_outputs() -> anyhow::Result<()> {
     first.signal(Signal::TERM)?;
     ensure!(first.exit_code()? == 0, "log:\n{}", first.log());
 
-    let mut second = start_game_with(&session, &content, &[], GPU_POWER, "en")?;
+    let mut second = start_game_with(&session, &content, &[], GPU_POWER, "en", None)?;
     second.connect()?;
     for (game, scale) in [(&first, 1.0), (&second, 2.0)] {
         ensure!(

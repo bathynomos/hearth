@@ -121,7 +121,7 @@ Some consoles install updates and add-ons as titles, each with a number. The rea
 - **For a title**, that of its update, written as its console does, such as 1.2.0. None without an update.
 
 ### Nintendo 3DS games
-- **A `.cia` is recognised by what it holds**: the high half of the number of its title says whether it is a game, an update or an add-on, and the low half is that of the game. Any other, such as a part of the console's own system, is "Not a recognised game".
+- **A `.cia` is recognised by what it holds**: the high half of the number of its title says whether it is a game, its demo, an update or an add-on, and the low half is that of the game. A demo is a game of its own, which takes no update of the full one. Any other, such as a part of the console's own system, is "Not a recognised game".
 - **One that holds a game is imported as that game**: the library keeps its program alone, which is the same file as a `.cxi`, so the same game. Its manual goes, as it does from a `.cxi`.
 - **An encrypted one is refused** as the games are ([0018](0018-game-library.md)), when its metadata or the header of one of its contents says so. BathynomOS holds no key and decrypts nothing. The scan reads the metadata and the first content; the copy is checked whole before the game changes.
 - **It is damaged** when it is shorter than it says. The digests of its contents are not checked: the tools with which an owner decrypts a title leave those of the encrypted one.

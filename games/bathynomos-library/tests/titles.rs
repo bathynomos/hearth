@@ -10,7 +10,7 @@ use bathynomos_library::{
     Candidate, DISC_READER, DriveContents, Game, GameTypes, ImportReport, Interrupt, Library,
     MoveEnd, NotImported, Place, Reason, TitleKind, Unchanged, arrange,
 };
-use bathynomos_test_n3ds::{ADD_ON, GAME, Title, UPDATE};
+use bathynomos_test_n3ds::{ADD_ON, DEMO, GAME, Title, UPDATE};
 use rusqlite::Connection;
 use tempfile::TempDir;
 use zip::write::SimpleFileOptions;
@@ -518,8 +518,24 @@ fn a_demo_of_the_game_does_not_take_its_update() -> TestResult {
     let console = Console::with_quest()?;
     let quest = console.game()?.id;
     let mut demo = content(QUEST, "a demo", false);
-    demo[0x11c..0x120].copy_from_slice(&0x0004_0002u32.to_le_bytes());
-    assert_eq!(console.bring(&[("Demo.cxi", &demo)])?.imported.len(), 1);
+    demo[0x11c..0x120].copy_from_slice(&DEMO.to_le_bytes());
+    let title = Title {
+        kind: DEMO,
+        game: QUEST,
+        version: 0,
+        contents: &[(0, &demo)],
+        absent: &[],
+        name: None,
+        encrypted: false,
+    };
+    assert_eq!(
+        console
+            .bring(&[("Demo.cia", &title.build())])?
+            .imported
+            .len(),
+        1
+    );
+    assert_eq!(console.bring(&[("Demo.cxi", &demo)])?.already_on_console, 1);
     let report = console.bring(&[("a.cia", &update(1))])?;
     assert_eq!(report.updated, [quest]);
     Ok(())
