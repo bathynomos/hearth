@@ -16,6 +16,9 @@ outputs:
   related:
     description: Whether a related file changes
     value: ${{ steps.files.outputs.related }}
+  digest:
+    description: The digest of the paths of all the files that it changes, empty for any other run
+    value: ${{ steps.files.outputs.digest }}
 
 runs:
   using: composite
@@ -41,7 +44,9 @@ runs:
           files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PULL_REQUEST/files?per_page=100" \
             --jq '.[] | .filename, .previous_filename // empty')
         fi
+        digest=
         if [ -n "$files" ]; then
+          digest=$(sort --unique <<< "$files" | sha256sum | cut --characters=1-64)
           # grep exits with 1 when no line matches, and with 2 on an error.
           candidates=$(grep --invert-match --extended-regexp "$UNRELATED" <<< "$files" || test $? = 1)
           matches=$(grep --extended-regexp "$RELATED" <<< "$candidates" || test $? = 1)
@@ -49,4 +54,4 @@ runs:
             related=false
           fi
         fi
-        echo "related=$related" | tee -a "$GITHUB_OUTPUT"
+        printf 'related=%s\ndigest=%s\n' "$related" "$digest" | tee -a "$GITHUB_OUTPUT"
