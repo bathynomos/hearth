@@ -55,6 +55,10 @@ impl Variant {
 /// disk holds two versions. The image for ARM, without what plays Windows games, is smaller.
 const MOST_SYSTEM: u64 = 1975;
 
+/// The most that the kernel image may take, in MB. The firmware reads all of it, from a disk that
+/// may be slow, before the screen can show anything (ADR 0014).
+const MOST_KERNEL_IMAGE: u64 = 110;
+
 /// Files made for the image rather than kept under `image/`, relative to the repository root.
 const GENERATED_TREE: &str = "out/mkosi/generated";
 
@@ -152,8 +156,17 @@ pub fn build(
     if variant == Variant::Prod && system > MOST_SYSTEM {
         bail!("the system takes {system} MB, over its limit of {MOST_SYSTEM}");
     }
+    let kernel_image = output_dir.join("bathynomos.efi");
+    let read = fs::metadata(&kernel_image)
+        .with_context(|| format!("failed to read {}", kernel_image.display()))?
+        .len()
+        .div_ceil(1_000_000);
+    println!("kernel image: {read} MB");
+    if variant == Variant::Prod && read > MOST_KERNEL_IMAGE {
+        bail!("the kernel image takes {read} MB, over its limit of {MOST_KERNEL_IMAGE}");
+    }
     if Arch::HOST == Arch::X86_64 {
-        check_microcode(&output_dir.join("bathynomos.efi"))?;
+        check_microcode(&kernel_image)?;
     }
     Ok(())
 }

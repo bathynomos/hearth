@@ -16,6 +16,13 @@ if [ -n "${LAPTOPS:-}" ]; then
 fi
 rm -rf /boot/*
 
+# Its modules are compressed as Arch's are: the firmware reads those of the initrd before the
+# screen can show anything. They keep their dates, from which mkosi concludes that their index
+# is up to date.
+find "$modules" -name '*.ko' -print0 |
+    xargs --null --max-args=64 --max-procs=0 zstd -19 --quiet --rm
+depmod "${modules##*/}"
+
 # Of the 593 MB of firmware for Qualcomm's chips, what the laptops ask for, and that of
 # the GPUs: the files at the top, and the one that each maker signs. And that of a
 # Snapdragon 7c's video decoder, and how the sound of each machine is wired.

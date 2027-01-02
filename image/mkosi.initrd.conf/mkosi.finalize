@@ -1,0 +1,103 @@
+#!/bin/sh
+# Keeps in the initrd the programs that a start runs, the libraries that they load, and no
+# other. Its packages are those of a whole system, and the firmware reads all of it, from a
+# disk that may be slow, before the screen can show anything.
+set -eu
+cd "$BUILDROOT/usr"
+
+lists=$(mktemp --directory)
+trap 'rm -r "$lists"' EXIT
+kept=$lists/kept
+round=$lists/round
+
+# What the units, the rules of udev and the kernel run, then what systemd loads by itself
+# when it needs it (dlopen), which no file says it links.
+ls -d >"$round" \
+    bin/dmsetup \
+    bin/fsck \
+    bin/fsck.ext4 \
+    bin/kmod \
+    bin/mkfs.ext4 \
+    bin/modprobe \
+    bin/mount \
+    bin/sh \
+    bin/systemctl \
+    bin/systemd-repart \
+    bin/systemd-sysusers \
+    bin/systemd-tmpfiles \
+    bin/udevadm \
+    bin/umount \
+    lib/systemd/system-generators/systemd-debug-generator \
+    lib/systemd/system-generators/systemd-factory-reset-generator \
+    lib/systemd/system-generators/systemd-fstab-generator \
+    lib/systemd/system-generators/systemd-gpt-auto-generator \
+    lib/systemd/system-generators/systemd-hibernate-resume-generator \
+    lib/systemd/system-generators/systemd-tpm2-generator \
+    lib/systemd/system-generators/systemd-veritysetup-generator \
+    lib/systemd/systemd \
+    lib/systemd/systemd-battery-check \
+    lib/systemd/systemd-bsod \
+    lib/systemd/systemd-executor \
+    lib/systemd/systemd-factory-reset \
+    lib/systemd/systemd-fsck \
+    lib/systemd/systemd-growfs \
+    lib/systemd/systemd-hibernate-resume \
+    lib/systemd/systemd-journald \
+    lib/systemd/systemd-makefs \
+    lib/systemd/systemd-modules-load \
+    lib/systemd/systemd-pcrextend \
+    lib/systemd/systemd-remount-fs \
+    lib/systemd/systemd-shutdown \
+    lib/systemd/systemd-sysctl \
+    lib/systemd/systemd-sysroot-fstab-check \
+    lib/systemd/systemd-tpm2-setup \
+    lib/systemd/systemd-udevd \
+    lib/systemd/systemd-validatefs \
+    lib/systemd/systemd-veritysetup \
+    lib/systemd/systemd-volatile-root \
+    lib/udev/*_id \
+    lib/udev/iocost \
+    lib/udev/mtd_probe \
+    lib/libacl.so.1 \
+    lib/libaudit.so.1 \
+    lib/libblkid.so.1 \
+    lib/libcrypto.so.4 \
+    lib/libcryptsetup.so.12 \
+    lib/libfdisk.so.1 \
+    lib/libkmod.so.2 \
+    lib/liblz4.so.1 \
+    lib/liblzma.so.5 \
+    lib/libmount.so.1 \
+    lib/libseccomp.so.2 \
+    lib/libtss2-esys.so.0 \
+    lib/libtss2-mu.so.0 \
+    lib/libtss2-rc.so.0 \
+    lib/libtss2-tcti-device.so.0 \
+    lib/libz.so.1 \
+    lib/libzstd.so.1
+
+# Then, round after round, the files that these names link to, and the libraries that they ask for.
+while [ -s "$round" ]; do
+    cat "$round" >>"$kept"
+    xargs realpath --canonicalize-existing --relative-to=. <"$round" >"$lists/found"
+    xargs readelf --dynamic <"$round" >"$lists/dynamic"
+    sed -n 's/.*(NEEDED).*\[\(.*\)\]$/\1/p' "$lists/dynamic" | sort --unique >"$lists/needed"
+    while read -r library; do
+        if [ -e "lib/$library" ]; then
+            echo "lib/$library"
+        elif [ -e "lib/systemd/$library" ]; then
+            echo "lib/systemd/$library"
+        else
+            echo "the initrd lacks $library" >&2
+            exit 1
+        fi
+    done <"$lists/needed" >>"$lists/found"
+    sort --unique "$lists/found" >"$lists/sorted"
+    # grep fails when nothing is new, which ends the rounds.
+    grep --invert-match --line-regexp --fixed-strings --file="$kept" "$lists/sorted" >"$round" || true
+done
+
+find bin lib \( -path lib/modules -o -path lib/firmware \) -prune -o \
+    \( -path 'bin/*' -o -name '*.so' -o -name '*.so.*' -o -type f -perm /111 \) ! -type d -print |
+    grep --invert-match --line-regexp --fixed-strings --file="$kept" |
+    xargs rm
