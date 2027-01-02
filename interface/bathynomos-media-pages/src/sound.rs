@@ -4,9 +4,9 @@ use std::io;
 use std::path::Path;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-use bathynomos_audio_core::book::SPEEDS;
+use bathynomos_audio_core::book::{Place, SPEEDS};
 use bathynomos_audio_core::library::Kind;
 use bathynomos_audio_core::listening::Listening;
 use bathynomos_audio_core::lyrics::Lyrics;
@@ -16,24 +16,27 @@ use bathynomos_audio_core::track::Track;
 use bathynomos_controller::buttons::{Button, Repeat};
 use bathynomos_kit::worker::Worker;
 use bathynomos_media::title::{Id, Picture, Title};
-use bathynomos_media::{Bookmarks, Heard, Podcasts, Songs};
+use bathynomos_media::{Heard, Podcasts, Songs};
 use bathynomos_player::playback::Report;
 use bathynomos_player::player::Player;
 use bathynomos_player::queue::{self, Queue};
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QList, QVariant};
+use jiff::{SignedDuration, Timestamp};
 use tracing::warn;
 
 use crate::book::{place, shown_direction};
 use crate::bridge::{MediaSpace, ffi};
 use crate::told::{List, Map, list, map, number, text};
+use crate::typing::wait;
+
+/// A book that is paused for longer may go on from another device.
+const RESTED: SignedDuration = SignedDuration::from_mins(5);
 
 /// What is listened to.
 pub struct Sounds {
     pub songs: Arc<Songs>,
     pub podcasts: Arc<Podcasts>,
-    /// Those of both.
-    pub bookmarks: Arc<Bookmarks>,
 }
 
 /// Where the music plays.
@@ -48,6 +51,28 @@ pub struct Sound {
     reader: Worker,
     /// It is over the pages.
     is_shown: bool,
+    /// Where the book that is paused was left, if it may have gone on elsewhere since: its
+    /// server is asked before it plays.
+    behind: Option<Place>,
+}
+
+impl Sound {
+    /// The book that is paused for long enough that the player may have gone on with it
+    /// elsewhere, and where it is.
+    fn rested(&self) -> Option<(String, (usize, Duration))> {
+        let listening = self
+            .stage
+            .listening()
+            .filter(|_| !self.stage.is_playing())?;
+        let last = listening.bookmark()?.place.heard;
+        let is_long = Timestamp::now().duration_since(last) > RESTED;
+        (self.behind.is_some() || is_long).then(|| (listening.id().to_owned(), listening.heard()))
+    }
+
+    fn has_paused(&self, book: &str) -> bool {
+        let listening = self.stage.listening();
+        !self.stage.is_playing() && listening.is_some_and(|it| it.id() == book)
+    }
 }
 
 impl MediaSpace {
@@ -71,6 +96,7 @@ impl MediaSpace {
             worker: Worker::new("sound")?,
             reader: Worker::new("words")?,
             is_shown: false,
+            behind: None,
         });
         Ok(())
     }
@@ -80,16 +106,24 @@ impl MediaSpace {
         let Some(sound) = &mut self.as_mut().rust_mut().stage else {
             return false;
         };
-        let stage = &mut sound.stage;
-        if stage
-            .listening()
-            .is_some_and(|it| is_read(it, stage, title))
-        {
-            if !stage.is_playing() {
-                stage.toggle();
-            }
+        let stage = &sound.stage;
+        let listening = stage.listening();
+        if listening.is_some_and(|it| is_read(it, stage, title)) {
+            self.as_mut().with_stage(|stage| {
+                if !stage.is_playing() {
+                    stage.toggle();
+                }
+            });
         } else {
-            let Some(heard) = sound.sounds.songs.heard(title) else {
+            let songs = Arc::clone(&sound.sounds.songs);
+            if let Id::Audiobook(book) = title.page()
+                && songs.has_server(book)
+            {
+                let book = book.clone();
+                self.catch_up(book);
+                return true;
+            }
+            let Some(heard) = songs.heard(title) else {
                 return false;
             };
             self.hear(heard);
@@ -99,12 +133,90 @@ impl MediaSpace {
         true
     }
 
+    /// Plays a book of a server once it is known whether the player went on with it
+    /// elsewhere.
+    fn catch_up(mut self: Pin<&mut Self>, book: String) {
+        let there = self.qt_thread();
+        let number = self.as_mut().await_answer();
+        let Some(sound) = &self.stage else {
+            return;
+        };
+        let songs = Arc::clone(&sound.sounds.songs);
+        let play = {
+            let (songs, book) = (Arc::clone(&songs), book.clone());
+            move || {
+                // The window may have closed.
+                let _ = there.queue(move |mut space| {
+                    if !space.as_mut().is_awaited(number) {
+                        return space.stay(&book);
+                    }
+                    match songs.book(&book) {
+                        Some(heard) => space.hear(heard),
+                        None => space.go_on(&book),
+                    }
+                });
+            }
+        };
+        // After the last place that was heard here. The music does not wait for a server.
+        sound.worker.run(move || {
+            let later = play.clone();
+            let is_asked = wait(move || {
+                songs.catch_up(&book);
+                later();
+            });
+            if !is_asked {
+                play();
+            }
+        });
+    }
+
+    /// The player did not wait for the server of this book: it stays where it is paused,
+    /// unless its place is another one by now.
+    fn stay(mut self: Pin<&mut Self>, book: &str) {
+        if self.awaited.is_some() {
+            return;
+        }
+        let Some(sound) = &mut self.as_mut().rust_mut().stage else {
+            return;
+        };
+        let is_same = |left| sound.sounds.songs.follow_from(book, left);
+        if sound.has_paused(book) && sound.behind.as_ref().is_some_and(is_same) {
+            sound.behind = None;
+            // The listener may have moved in it meanwhile.
+            sound.stage.keep_place();
+            self.tell_sound(false);
+        }
+    }
+
+    /// Plays a book that its server does not have any more, as far as the player can.
+    fn go_on(mut self: Pin<&mut Self>, book: &str) {
+        if let Some(sound) = &mut self.as_mut().rust_mut().stage
+            && sound.has_paused(book)
+        {
+            sound.behind = None;
+            sound.sounds.songs.follow(book);
+            sound.stage.toggle();
+            self.as_mut().tell_sound(true);
+        }
+        self.read_again();
+    }
+
     /// Plays this, and shows it.
     pub(crate) fn hear(mut self: Pin<&mut Self>, heard: Heard) {
-        self.as_mut().with_stage(|stage| match heard {
-            Heard::Album(tracks, first) => stage.play(Queue::new(tracks, first)),
-            Heard::Book(listening, tracks) => stage.listen(*listening, tracks),
-        });
+        if let Some(sound) = &mut self.as_mut().rust_mut().stage {
+            sound.behind = None;
+            match heard {
+                Heard::Album(tracks, first) => sound.stage.play(Queue::new(tracks, first)),
+                Heard::Book(listening, tracks) => sound.stage.listen(*listening, tracks),
+            }
+        }
+        self.as_mut().tell_sound(true);
+        if let Some(sound) = &self.stage {
+            let songs = Arc::clone(&sound.sounds.songs);
+            let book = sound.stage.listening().map(|it| it.id().to_owned());
+            // After the last place in the one before.
+            sound.worker.run(move || songs.follow_only(book.as_deref()));
+        }
         self.show_sound();
     }
 
@@ -213,9 +325,30 @@ impl MediaSpace {
     }
 
     fn with_stage(mut self: Pin<&mut Self>, act: impl FnOnce(&mut Stage)) {
-        if let Some(sound) = &mut self.as_mut().rust_mut().stage {
-            act(&mut sound.stage);
-            self.tell_sound(true);
+        let Some(sound) = &mut self.as_mut().rust_mut().stage else {
+            return;
+        };
+        let rested = sound.rested();
+        act(&mut sound.stage);
+        let goes_on = |(book, heard): &(String, _)| {
+            let listening = sound.stage.listening();
+            let is_same = |it: &Listening| {
+                it.id() == *book && (sound.behind.is_some() || it.heard() == *heard)
+            };
+            sound.stage.is_playing() && listening.is_some_and(is_same)
+        };
+        let rested = rested.filter(goes_on).map(|(book, _)| book);
+        let of_server = rested.filter(|book| sound.sounds.songs.has_server(book));
+        if of_server.is_some() {
+            sound.stage.toggle();
+            if sound.behind.is_none() {
+                let bookmark = sound.stage.listening().and_then(Listening::bookmark);
+                sound.behind = bookmark.map(|it| it.place);
+            }
+        }
+        self.as_mut().tell_sound(true);
+        if let Some(book) = of_server {
+            self.catch_up(book);
         }
     }
 
@@ -237,11 +370,16 @@ impl MediaSpace {
                     });
                 }
                 Errand::Keep(book, bookmark) => {
-                    let bookmarks = Arc::clone(&sound.sounds.bookmarks);
+                    let songs = Arc::clone(&sound.sounds.songs);
                     is_kept = true;
                     sound.worker.run(move || {
-                        if let Err(error) = bookmarks.keep(book, bookmark) {
+                        if let Err(error) = songs.keep_place(&book, bookmark) {
                             warn!(%error, "the place in a book is not kept");
+                        }
+                        // The music waits for no server, which takes the last place whatever
+                        // comes first.
+                        if songs.has_server(&book) {
+                            let _ = wait(move || songs.tell_place(&book));
                         }
                     });
                 }

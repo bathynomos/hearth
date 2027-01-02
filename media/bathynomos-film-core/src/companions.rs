@@ -4,11 +4,9 @@
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use bathynomos_kit::jellyfin::{Account, Error};
+use bathynomos_kit::jellyfin::{Account, Application, Error};
 use bathynomos_kit::notes::Notes;
 use tracing::warn;
-
-use crate::jellyfin::APPLICATION;
 
 /// Before the names of the companions whose session is to end.
 const LEAVING: &str = "leaving/";
@@ -61,7 +59,10 @@ impl Companions {
             .map(|(name, companion)| (name.to_owned(), companion.clone()))
             .collect();
         for (name, companion) in leaving {
-            match companion.server(APPLICATION).sign_out(&companion.session) {
+            match companion
+                .server(Application::BATHYNOMOS)
+                .sign_out(&companion.session)
+            {
                 Ok(()) | Err(Error::Refused) => self.erase(&name),
                 Err(error) => warn!(%error, "the last companion is still signed in"),
             }
@@ -82,6 +83,6 @@ impl Companions {
 /// Each companion signs in as a device of their own, where a server keeps one
 /// session for each viewer.
 fn leaving(companion: &Account) -> String {
-    let server = companion.server(APPLICATION);
+    let server = companion.server(Application::BATHYNOMOS);
     format!("{LEAVING}{}/{}", server.device(), companion.session.viewer)
 }

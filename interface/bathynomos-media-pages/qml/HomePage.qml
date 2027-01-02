@@ -36,6 +36,12 @@ Item {
     property var told: started[0] ?? fresh[0] ?? null
     readonly property var aimed: focusIndex < 0 ? null : focusLine === HomePage.Started ? started[focusIndex] : focusLine === HomePage.Fresh ? fresh[focusIndex] : null
 
+    // The title that is told may have changed, or be there no more.
+    function tellAgain(): void {
+        if (!aimed)
+            told = started.concat(fresh).find(title => title.name === told?.name) ?? started[0] ?? fresh[0] ?? null;
+    }
+
     // A finger touched a title or a medium.
     signal chosen(line: int, index: int)
 
@@ -51,6 +57,8 @@ Item {
 
     onFocusLineChanged: follow()
     onFocusIndexChanged: follow()
+    onStartedChanged: tellAgain()
+    onFreshChanged: tellAgain()
     onAimedChanged: {
         if (aimed)
             told = aimed;

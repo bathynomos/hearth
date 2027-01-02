@@ -4,7 +4,7 @@ mod answers;
 
 use bathynomos_kit::copying::Part;
 use bathynomos_kit::http;
-use bathynomos_kit::jellyfin::{Application, Session};
+use bathynomos_kit::jellyfin::Session;
 use jiff::Timestamp;
 use serde_json::{Value, json};
 use ureq::http::header::AUTHORIZATION;
@@ -18,10 +18,6 @@ use crate::lyrics::Lyrics;
 use answers::{Items, UserData, Words};
 
 pub const NAME: &str = "Jellyfin";
-pub const APPLICATION: Application = Application {
-    name: "BathynomOS Audio",
-    version: env!("CARGO_PKG_VERSION"),
-};
 
 /// The latest songs tell which albums are.
 const SONGS_PER_ROW: usize = 500;

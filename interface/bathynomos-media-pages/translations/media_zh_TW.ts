@@ -568,6 +568,18 @@
         <translation>取消追蹤</translation>
     </message>
     <message>
+        <source>Add a server</source>
+        <translation>加入伺服器</translation>
+    </message>
+    <message>
+        <source>Sign in again</source>
+        <translation>重新登入</translation>
+    </message>
+    <message>
+        <source>Remove this server</source>
+        <translation>移除這部伺服器</translation>
+    </message>
+    <message>
         <source>Listen</source>
         <translation>聆聽</translation>
     </message>
@@ -588,6 +600,19 @@
         <translation>返回</translation>
     </message>
     <message>
+        <source>Servers</source>
+        <translation>伺服器</translation>
+    </message>
+    <message>
+        <source>Sign in</source>
+        <translation>登入</translation>
+    </message>
+    <message>
+        <source>Which one of %1?</source>
+        <extracomment>%1 is the address of a machine, which has several servers.</extracomment>
+        <translation>%1 上的哪一部？</translation>
+    </message>
+    <message>
         <source>Podcasts for “%1”</source>
         <extracomment>%1 is what the player looked for.</extracomment>
         <translation>「%1」的 Podcast</translation>
@@ -597,12 +622,33 @@
         <translation>正在播放</translation>
     </message>
     <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>移除</translation>
+    </message>
+    <message>
+        <source>Remove %1?</source>
+        <extracomment>%1 is the name of a server.</extracomment>
+        <translation>移除 %1？</translation>
+    </message>
+    <message>
+        <source>What it holds stays on the server. To have it here again, you will need to sign in.</source>
+        <translation>其中的內容會留在伺服器上。要在此再次使用，你需要重新登入。</translation>
+    </message>
+    <message>
         <source>OK</source>
         <translation>好</translation>
     </message>
     <message>
         <source>Your podcasts could not be saved</source>
         <translation>無法儲存你的 Podcast</translation>
+    </message>
+    <message>
+        <source>Your servers could not be saved</source>
+        <translation>無法儲存你的伺服器</translation>
     </message>
     <message>
         <source>This book did not open</source>
@@ -656,8 +702,31 @@
         <translation>取消</translation>
     </message>
     <message>
+        <source>Where is your server?</source>
+        <translation>你的伺服器在哪裡？</translation>
+    </message>
+    <message>
+        <source>Your user name on %1</source>
+        <extracomment>%1 is the name of a program of a server, such as &quot;Jellyfin&quot;.</extracomment>
+        <translation>你在 %1 上的使用者名稱</translation>
+    </message>
+    <message>
+        <source>Your email address on %1</source>
+        <extracomment>%1 is the name of a program of a server, such as &quot;Komga&quot;.</extracomment>
+        <translation>你在 %1 上的電子郵件地址</translation>
+    </message>
+    <message>
+        <source>Your password on %1</source>
+        <extracomment>%1 is the name of a program of a server, such as &quot;Jellyfin&quot;.</extracomment>
+        <translation>你在 %1 上的密碼</translation>
+    </message>
+    <message>
         <source>Which podcast do you want to add?</source>
         <translation>要加入哪個 Podcast？</translation>
+    </message>
+    <message>
+        <source>Its address on your network, such as 192.168.1.5, or its name on the internet.</source>
+        <translation>它在你網路中的位址，例如 192.168.1.5，或它在網際網路上的名稱。</translation>
     </message>
     <message>
         <source>Searching…</source>
@@ -666,6 +735,10 @@
     <message>
         <source>Its name, or the address of its feed.</source>
         <translation>名稱或摘要的網址。</translation>
+    </message>
+    <message>
+        <source>Signing in…</source>
+        <translation>正在登入…</translation>
     </message>
     <message>
         <source>No podcast was found. Check its name, or type the address of its feed.</source>
@@ -802,6 +875,34 @@
 ----------
 %1 is a series of books, and %2 &quot;Volume 3&quot; or &quot;Chapter 12&quot;.</extracomment>
         <translation>%1 · %2</translation>
+    </message>
+    <message>
+        <source>No server that can be used here was found. Check the address.</source>
+        <translation>找不到可在此使用的伺服器。請檢查位址。</translation>
+    </message>
+    <message>
+        <source>It does not answer. Check that it is on, and on the same network.</source>
+        <translation>它沒有回應。請檢查它是否已開機，並在同一個網路中。</translation>
+    </message>
+    <message>
+        <source>Its certificate is not one that can be trusted.</source>
+        <translation>它的憑證不受信任。</translation>
+    </message>
+    <message>
+        <source>It is not ready yet. Try again in a moment.</source>
+        <translation>它還沒準備好。請稍後再試。</translation>
+    </message>
+    <message>
+        <source>It does not accept this name or this password.</source>
+        <translation>它不接受這個使用者名稱或密碼。</translation>
+    </message>
+    <message>
+        <source>It does not let applications in with this account.</source>
+        <translation>它不允許應用程式使用此帳號登入。</translation>
+    </message>
+    <message>
+        <source>It failed. Try again later.</source>
+        <translation>發生錯誤。請稍後再試。</translation>
     </message>
     <message>
         <source>Volume %1</source>

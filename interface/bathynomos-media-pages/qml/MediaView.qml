@@ -13,7 +13,7 @@ Item {
     required property Metrics metrics
 
     readonly property bool upright: height > width
-    readonly property Page page: [home, medium, title, book, sound, film, search, found][space.shown]
+    readonly property Page page: [home, medium, title, book, sound, film, search, list][space.shown]
     // What is heard goes on under the other pages.
     readonly property bool heard: space.sound.name !== undefined && page !== sound && page !== film
     readonly property var names: [qsTr("Films"), qsTr("Series"), qsTr("Music"), qsTr("Podcasts"), qsTr("Books and comics")]
@@ -80,6 +80,21 @@ Item {
                 icon: "x",
                 //: A button: to have the new episodes of a podcast no more.
                 text: qsTr("Stop following")
+            };
+        case MediaSpace.AddServer:
+            return {
+                icon: "plus",
+                text: qsTr("Add a server")
+            };
+        case MediaSpace.SignIn:
+            return {
+                icon: "user",
+                text: qsTr("Sign in again")
+            };
+        case MediaSpace.RemoveServer:
+            return {
+                icon: "trash",
+                text: qsTr("Remove this server")
             };
         default:
             return {
@@ -148,9 +163,9 @@ Item {
             started: root.shaped(home.started)
             fresh: root.shaped(home.fresh)
             media: Array.from(home.ways, way => ({
-                        name: root.names[way.medium],
-                        icon: root.icons[way.medium],
-                        covers: way.covers
+                        name: root.names[way.medium] ?? qsTr("Servers"),
+                        icon: root.icons[way.medium] ?? "network",
+                        covers: way.covers ?? []
                     }))
             focusLine: [MediaSpace.Resumed, MediaSpace.New, MediaSpace.Media].indexOf(home.focused)
             focusIndex: root.space.homeFocus.y
@@ -228,8 +243,8 @@ Item {
             anchors.fill: parent
             metrics: root.metrics
             name: Words.name(title.about)
-            facts: Words.facts(title.about)
-            summary: title.about.summary ?? ""
+            facts: title.about.isServer ? title.about.facts : Words.facts(title.about)
+            summary: title.about.trouble !== undefined ? Words.serverTrouble(title.about.trouble) : title.about.summary ?? ""
             logo: title.about.logo ?? ""
             backdrop: title.about.backdrop ?? ""
             cover: title.about.cover ?? ""
@@ -305,7 +320,11 @@ Item {
     }
 
     Page {
-        id: found
+        id: list
+
+        readonly property var focused: root.space.listed[root.space.listedFocus.x]
+
+        accept: focused?.heading === MediaSpace.Actions ? qsTr("Add a server") : root.space.listing === MediaSpace.FoundServers ? qsTr("Sign in") : qsTr("Open")
 
         MediumPage {
             id: results
@@ -313,14 +332,31 @@ Item {
             anchors.fill: parent
             metrics: root.metrics
             headHeight: root.metrics.contentTop
-            sections: Array.from(root.space.found, section => ({
+            sections: Array.from(root.space.listed, section => {
+                if (section.heading === MediaSpace.Actions)
+                    return {
+                        heading: "",
+                        kind: SectionList.Actions,
+                        entries: Array.from(section.entries, root.act)
+                    };
+                if (root.space.listing === MediaSpace.FoundPodcasts)
+                    return {
                         heading: "",
                         kind: SectionList.Grid,
                         shape: root.shapes[MediaSpace.Podcasts],
                         entries: root.shaped(section.entries)
-                    }))
-            focusSection: root.space.foundFocus.x
-            focusIndex: root.space.foundFocus.y
+                    };
+                return {
+                    heading: "",
+                    kind: SectionList.Entries,
+                    entries: Array.from(section.entries, server => ({
+                                name: server.name,
+                                by: server.trouble === undefined ? server.facts : Words.serverTrouble(server.trouble)
+                            }))
+                };
+            })
+            focusSection: root.space.listedFocus.x
+            focusIndex: root.space.listedFocus.y
             onChosen: (section, index) => root.space.touch(section, index)
         }
 
@@ -331,8 +367,18 @@ Item {
             metrics: root.metrics
             textStyle: UiText.Title
             elide: Text.ElideRight
-            //: %1 is what the player looked for.
-            text: Words.filled(qsTr("Podcasts for “%1”"), root.space.sought)
+            text: {
+                switch (root.space.listing) {
+                case MediaSpace.LinkedServers:
+                    return qsTr("Servers");
+                case MediaSpace.FoundServers:
+                    //: %1 is the address of a machine, which has several servers.
+                    return Words.filled(qsTr("Which one of %1?"), root.space.sought);
+                default:
+                    //: %1 is what the player looked for.
+                    return Words.filled(qsTr("Podcasts for “%1”"), root.space.sought);
+                }
+            }
         }
     }
 
@@ -348,7 +394,7 @@ Item {
     Waiting {
         anchors.centerIn: parent
         metrics: root.metrics
-        expected: root.space.opening || root.space.following
+        expected: root.space.opening || root.space.following || root.space.searching && root.page !== search
     }
 
     FrameAnimation {
@@ -359,13 +405,13 @@ Item {
     Binding {
         target: root.space
         property: "columns"
-        value: root.page === home ? (root.upright ? 2 : Math.max(1, home.ways.length)) : root.page === found ? results.columns : entries.columns
+        value: root.page === home ? (root.upright ? 2 : Math.max(1, home.ways.length)) : root.page === list ? results.columns : entries.columns
     }
 
     HintBar {
         id: hints
 
-        visible: !(root.page === book && pages.bare || root.page === film && cinema.bare)
+        visible: !notice.shown && !removal.shown && !(root.page === book && pages.bare || root.page === film && cinema.bare)
         anchors.right: parent.right
         anchors.rightMargin: root.metrics.marginX
         metrics: root.metrics
@@ -393,6 +439,64 @@ Item {
     }
 
     DialogLayer {
+        id: removal
+
+        metrics: root.metrics
+        buttonLabels: root.space.buttonLabels
+        confirmsRight: root.space.confirmsRight
+        shown: root.space.removalFocus >= 0
+        active: shown
+        takesTouch: true
+        hints: {
+            const leave = {
+                button: HintBar.Back,
+                label: qsTr("Cancel")
+            };
+            // The main button does the same on Cancel.
+            return root.space.removalFocus === 1 ? [leave,
+                {
+                    button: HintBar.Accept,
+                    label: qsTr("Remove")
+                }
+            ] : [leave];
+        }
+        onBackTapped: root.space.answerRemoval(false)
+
+        Column {
+            width: parent.width
+            spacing: root.metrics.space3
+
+            UiText {
+                width: parent.width
+                metrics: root.metrics
+                textStyle: UiText.Title
+                wrapMode: Text.Wrap
+                //: %1 is the name of a server.
+                text: Words.filled(qsTr("Remove %1?"), Words.name(title.about))
+            }
+
+            UiText {
+                width: parent.width
+                metrics: root.metrics
+                color: Tokens.textSecondary
+                wrapMode: Text.Wrap
+                text: qsTr("What it holds stays on the server. To have it here again, you will need to sign in.")
+            }
+        }
+
+        DialogButtons {
+            width: parent.width
+            metrics: root.metrics
+            labels: [qsTr("Cancel"), qsTr("Remove")]
+            focusIndex: root.space.removalFocus
+            takesTouch: true
+            onTapped: index => root.space.answerRemoval(index === 1)
+        }
+    }
+
+    DialogLayer {
+        id: notice
+
         readonly property int trouble: root.space.trouble
 
         metrics: root.metrics
@@ -423,6 +527,8 @@ Item {
                     return qsTr("This podcast cannot be followed now");
                 case MediaSpace.NotKept:
                     return qsTr("Your podcasts could not be saved");
+                case MediaSpace.ServersNotKept:
+                    return qsTr("Your servers could not be saved");
                 default:
                     return qsTr("This book did not open");
                 }
@@ -445,6 +551,7 @@ Item {
                 case MediaSpace.NotFollowed:
                     return qsTr("Its feed did not answer. Try again later.");
                 case MediaSpace.NotKept:
+                case MediaSpace.ServersNotKept:
                     return qsTr("There may be no room left on this device.");
                 case MediaSpace.Damaged:
                     return qsTr("Its file is damaged, or is not a book.");

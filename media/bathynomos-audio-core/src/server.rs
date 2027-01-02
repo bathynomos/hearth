@@ -166,6 +166,11 @@ pub trait Server: Send + Sync {
         Ok(Vec::new())
     }
 
+    /// The same for the book of this shelf; `None` when they have not begun it.
+    fn stop_of(&self, _: &str) -> Result<Option<Stop>> {
+        Ok(None)
+    }
+
     /// Keeps that they stopped there, unless they went on elsewhere since.
     fn stop_at(&self, _: &Stop) -> Result<()> {
         Ok(())

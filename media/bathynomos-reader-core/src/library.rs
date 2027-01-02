@@ -3,23 +3,34 @@
 
 use std::collections::HashMap;
 use std::io;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
 use bathynomos_kit::covers::Covers;
 use bathynomos_kit::downloads::{Progress, Underway};
 use bathynomos_kit::network::{self, MobileData};
+use bathynomos_kit::servers::Account as _;
 use tracing::warn;
 
 use crate::copier::{Copier, Step};
 use crate::copies::{Copies, Store};
 use crate::drive::Drives;
-use crate::server::{Guest, Tunnel};
-use crate::shelf::ShelfId;
+use crate::marks::Owed;
+use crate::server::{Account, Guest, Tunnel};
+use crate::shelf::{self, Book, Details, Key, ShelfId};
 use crate::shelves::Shelves;
 use crate::worker::Kept;
 
 /// Told as [`Copier::start`] says.
 type Report = Box<dyn Fn(&Copies, Step) + Send>;
+
+/// Works for the servers of the library, from when each is linked until it is not.
+pub(crate) trait Attendant: Send + Sync {
+    /// It may be there already.
+    fn join(&self, server: ShelfId) -> io::Result<()>;
+    fn leave(&self, server: ShelfId);
+    /// Forgets what it keeps of the books whose lasting names start like this.
+    fn forget(&self, catalogue: &str) -> io::Result<()>;
+}
 
 pub struct Library {
     pub(crate) drives: Arc<Drives>,
@@ -27,6 +38,9 @@ pub struct Library {
     mobile_data: MobileData,
     copying: Mutex<Copying>,
     report: Arc<Mutex<Option<Report>>>,
+    /// Where the reader is, until the servers know it.
+    owed: Arc<Owed>,
+    attendant: Mutex<Option<Weak<dyn Attendant>>>,
 }
 
 struct Copying {
@@ -56,17 +70,28 @@ impl Library {
         guest: Option<Arc<dyn Guest>>,
         drives: Arc<Drives>,
     ) -> io::Result<Arc<Self>> {
-        let shelves = Shelves::new(Arc::clone(&drives), store, kept.read()?);
-        let shelves = Arc::new(shelves.keeping(covers).through(tunnel).with(guest));
+        let library = Self::new(kept, store, covers, tunnel, guest, drives)?;
         let servers = kept.servers();
         for server in servers.all() {
-            shelves.link(&server.account)?;
+            library.link(&server.account)?;
         }
-        if servers.are_all()
-            && let Err(error) = shelves.forget_others()
-        {
-            warn!(%error, "books that nobody can read are left on this device");
+        if servers.are_all() {
+            library.forget_others();
         }
+        Ok(library)
+    }
+
+    /// Has no server until one is [linked](Self::link).
+    pub fn new(
+        kept: &Kept,
+        store: Store,
+        covers: Option<Arc<Covers>>,
+        tunnel: Option<Arc<dyn Tunnel>>,
+        guest: Option<Arc<dyn Guest>>,
+        drives: Arc<Drives>,
+    ) -> io::Result<Arc<Self>> {
+        let shelves = Shelves::new(Arc::clone(&drives), store, kept.read()?);
+        let shelves = Arc::new(shelves.keeping(covers).through(tunnel).with(guest));
         let mobile_data = kept.mobile_data();
         let library = Arc::new(Self {
             drives,
@@ -78,6 +103,8 @@ impl Library {
             }),
             mobile_data,
             report: Arc::default(),
+            owed: Arc::new(kept.owed()?),
+            attendant: Mutex::new(None),
         });
         let followed = Arc::downgrade(&library);
         network::follow(move |is_metered| {
@@ -85,10 +112,97 @@ impl Library {
                 library.meet_network(is_metered);
             }
         });
-        for server in library.shelves.servers() {
-            library.join(server)?;
-        }
         Ok(library)
+    }
+
+    /// Adds the server of this account, as [`Shelves::link`] does, and goes on with its
+    /// copies.
+    pub fn link(&self, account: &Account) -> io::Result<ShelfId> {
+        let before = self.shelves.of_owner(&account.owner());
+        let server = self.shelves.link(account)?;
+        if let Some(before) = before {
+            self.leave(before);
+        }
+        self.join(server)?;
+        if let Some(attendant) = self.attendant() {
+            attendant.join(server)?;
+        }
+        Ok(server)
+    }
+
+    /// Forgets the server of this account, and removes what is kept of it.
+    pub fn unlink(&self, account: &Account) -> io::Result<()> {
+        let Some(server) = self.shelves.of_owner(&account.owner()) else {
+            return Ok(());
+        };
+        self.remove(server)
+    }
+
+    /// The same, by its shelf.
+    pub(crate) fn remove(&self, server: ShelfId) -> io::Result<()> {
+        self.leave(server);
+        let catalogue = self.shelves.catalogue(server);
+        let unlinked = self.shelves.unlink(server);
+        // The server does not know them, and their names may hold its key.
+        let forgotten = catalogue.map_or(Ok(()), |catalogue| {
+            let attendant = self.attendant();
+            let by_it = attendant.map_or(Ok(()), |it| it.forget(&catalogue));
+            self.owed.forget_all(&catalogue).and(by_it)
+        });
+        unlinked.and(forgotten)
+    }
+
+    /// Has the servers worked for from now on, by this one alone.
+    pub(crate) fn employ(&self, attendant: &Arc<impl Attendant + 'static>) -> io::Result<()> {
+        let weak = Arc::downgrade(attendant);
+        *lock(&self.attendant) = Some(weak);
+        for server in self.shelves.servers() {
+            attendant.join(server)?;
+        }
+        Ok(())
+    }
+
+    fn attendant(&self) -> Option<Arc<dyn Attendant>> {
+        lock(&self.attendant).as_ref()?.upgrade()
+    }
+
+    pub(crate) fn owed(&self) -> &Arc<Owed> {
+        &self.owed
+    }
+
+    /// The books of a shelf that are under way, as the reader left them: its server may
+    /// not know it yet.
+    pub fn started(&self, shelf: ShelfId) -> shelf::Result<Vec<Book>> {
+        let mut started = self.shelves.of(shelf)?.started()?;
+        self.recall(&mut started);
+        started.retain(|book| !book.progress.finished);
+        Ok(started)
+    }
+
+    /// What a series holds, as the reader left it.
+    pub fn details(&self, series: &Key) -> shelf::Result<Details> {
+        let mut details = self.shelves.of(series.shelf)?.details(&series.id)?;
+        self.recall(&mut details.books);
+        Ok(details)
+    }
+
+    /// The server may not know yet where the reader is; and the copies are to know
+    /// what it does.
+    pub(crate) fn recall(&self, books: &mut [Book]) {
+        self.owed.recall(&self.shelves, books);
+        let shelf = books.first().map(|book| book.key.shelf);
+        if let Some(copies) = shelf.and_then(|shelf| self.shelves.copies(shelf))
+            && let Err(error) = copies.refresh(books)
+        {
+            warn!(%error, "the copies do not know where the reader is");
+        }
+    }
+
+    /// Removes what is kept of the servers that are not linked.
+    pub fn forget_others(&self) {
+        if let Err(error) = self.shelves.forget_others() {
+            warn!(%error, "books that nobody can read are left on this device");
+        }
     }
 
     pub fn shelves(&self) -> &Arc<Shelves> {
@@ -101,7 +215,7 @@ impl Library {
     }
 
     /// Starts to copy from a server.
-    pub(crate) fn join(&self, server: ShelfId) -> io::Result<()> {
+    fn join(&self, server: ShelfId) -> io::Result<()> {
         let mut copying = lock(&self.copying);
         if let Some((from, copies)) = self.shelves.copied(server) {
             copies.hold(copying.is_held());
@@ -117,8 +231,11 @@ impl Library {
         Ok(())
     }
 
-    pub(crate) fn leave(&self, server: ShelfId) {
+    fn leave(&self, server: ShelfId) {
         lock(&self.copying).copiers.remove(&server);
+        if let Some(attendant) = self.attendant() {
+            attendant.leave(server);
+        }
     }
 
     /// Other books of this server are to be copied, or fewer.

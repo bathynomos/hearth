@@ -572,6 +572,18 @@
         <translation>Отписаться</translation>
     </message>
     <message>
+        <source>Add a server</source>
+        <translation>Добавить сервер</translation>
+    </message>
+    <message>
+        <source>Sign in again</source>
+        <translation>Войти ещё раз</translation>
+    </message>
+    <message>
+        <source>Remove this server</source>
+        <translation>Убрать этот сервер</translation>
+    </message>
+    <message>
         <source>Listen</source>
         <translation>Слушать</translation>
     </message>
@@ -592,6 +604,19 @@
         <translation>Назад</translation>
     </message>
     <message>
+        <source>Servers</source>
+        <translation>Серверы</translation>
+    </message>
+    <message>
+        <source>Sign in</source>
+        <translation>Войти</translation>
+    </message>
+    <message>
+        <source>Which one of %1?</source>
+        <extracomment>%1 is the address of a machine, which has several servers.</extracomment>
+        <translation>Какой из %1?</translation>
+    </message>
+    <message>
         <source>Podcasts for “%1”</source>
         <extracomment>%1 is what the player looked for.</extracomment>
         <translation>Подкасты по запросу «%1»</translation>
@@ -601,12 +626,33 @@
         <translation>Сейчас играет</translation>
     </message>
     <message>
+        <source>Cancel</source>
+        <translation>Отмена</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Убрать</translation>
+    </message>
+    <message>
+        <source>Remove %1?</source>
+        <extracomment>%1 is the name of a server.</extracomment>
+        <translation>Убрать %1?</translation>
+    </message>
+    <message>
+        <source>What it holds stays on the server. To have it here again, you will need to sign in.</source>
+        <translation>Всё содержимое останется на сервере. Чтобы оно снова появилось здесь, нужно будет войти.</translation>
+    </message>
+    <message>
         <source>OK</source>
         <translation>ОК</translation>
     </message>
     <message>
         <source>Your podcasts could not be saved</source>
         <translation>Не удалось сохранить ваши подкасты</translation>
+    </message>
+    <message>
+        <source>Your servers could not be saved</source>
+        <translation>Не удалось сохранить ваши серверы</translation>
     </message>
     <message>
         <source>This book did not open</source>
@@ -660,8 +706,31 @@
         <translation>Отмена</translation>
     </message>
     <message>
+        <source>Where is your server?</source>
+        <translation>Где ваш сервер?</translation>
+    </message>
+    <message>
+        <source>Your user name on %1</source>
+        <extracomment>%1 is the name of a program of a server, such as &quot;Jellyfin&quot;.</extracomment>
+        <translation>Ваше имя пользователя на %1</translation>
+    </message>
+    <message>
+        <source>Your email address on %1</source>
+        <extracomment>%1 is the name of a program of a server, such as &quot;Komga&quot;.</extracomment>
+        <translation>Ваш адрес электронной почты на %1</translation>
+    </message>
+    <message>
+        <source>Your password on %1</source>
+        <extracomment>%1 is the name of a program of a server, such as &quot;Jellyfin&quot;.</extracomment>
+        <translation>Ваш пароль на %1</translation>
+    </message>
+    <message>
         <source>Which podcast do you want to add?</source>
         <translation>Какой подкаст добавить?</translation>
+    </message>
+    <message>
+        <source>Its address on your network, such as 192.168.1.5, or its name on the internet.</source>
+        <translation>Его адрес в вашей сети, например 192.168.1.5, или имя в интернете.</translation>
     </message>
     <message>
         <source>Searching…</source>
@@ -670,6 +739,10 @@
     <message>
         <source>Its name, or the address of its feed.</source>
         <translation>Название или адрес его ленты.</translation>
+    </message>
+    <message>
+        <source>Signing in…</source>
+        <translation>Вход…</translation>
     </message>
     <message>
         <source>No podcast was found. Check its name, or type the address of its feed.</source>
@@ -806,6 +879,34 @@
 ----------
 %1 is a series of books, and %2 &quot;Volume 3&quot; or &quot;Chapter 12&quot;.</extracomment>
         <translation>%1 · %2</translation>
+    </message>
+    <message>
+        <source>No server that can be used here was found. Check the address.</source>
+        <translation>Не найден сервер, который можно здесь использовать. Проверьте адрес.</translation>
+    </message>
+    <message>
+        <source>It does not answer. Check that it is on, and on the same network.</source>
+        <translation>Он не отвечает. Проверьте, что он включён и находится в той же сети.</translation>
+    </message>
+    <message>
+        <source>Its certificate is not one that can be trusted.</source>
+        <translation>Его сертификату нельзя доверять.</translation>
+    </message>
+    <message>
+        <source>It is not ready yet. Try again in a moment.</source>
+        <translation>Он ещё не готов. Повторите попытку через минуту.</translation>
+    </message>
+    <message>
+        <source>It does not accept this name or this password.</source>
+        <translation>Он не принимает это имя или этот пароль.</translation>
+    </message>
+    <message>
+        <source>It does not let applications in with this account.</source>
+        <translation>Он не пускает приложения с этой учётной записью.</translation>
+    </message>
+    <message>
+        <source>It failed. Try again later.</source>
+        <translation>Произошёл сбой. Повторите попытку позже.</translation>
     </message>
     <message>
         <source>Volume %1</source>

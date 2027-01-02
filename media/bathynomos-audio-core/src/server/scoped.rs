@@ -111,6 +111,14 @@ impl<S: Server> Server for Scoped<S> {
         Ok(stops.collect())
     }
 
+    fn stop_of(&self, shelf: &str) -> Result<Option<Stop>> {
+        let stop = self.server.stop_of(self.inside(shelf))?;
+        Ok(stop.map(|stop| Stop {
+            shelf: self.outside(&stop.shelf),
+            ..stop
+        }))
+    }
+
     fn stop_at(&self, stop: &Stop) -> Result<()> {
         self.server.stop_at(&Stop {
             shelf: self.inside(&stop.shelf).to_owned(),

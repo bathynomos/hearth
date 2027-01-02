@@ -5,10 +5,11 @@ use std::time::Duration;
 
 use bathynomos_audio_core::library::Clue;
 use bathynomos_audio_core::server::account::Account;
-use bathynomos_audio_core::server::jellyfin::{APPLICATION, Server};
+use bathynomos_audio_core::server::jellyfin::Server;
 use bathynomos_audio_core::server::keys::Keyring;
 use bathynomos_audio_core::server::{Error, Moment, Row, Server as _};
 use bathynomos_kit::http;
+use bathynomos_kit::jellyfin::Application;
 use bathynomos_kit::jellyfin::Server as Link;
 use bathynomos_kit::servers::Account as _;
 use jiff::Timestamp;
@@ -21,7 +22,7 @@ fn at(address: &str) -> Result<Server, serde_json::Error> {
     let session =
         serde_json::from_value(json!({ "viewer": "ada", "name": "ada", "token": "key" }))?;
     Ok(Server::new(
-        Link::new(APPLICATION, address, "device"),
+        Link::new(Application::BATHYNOMOS, address, "device"),
         session,
     ))
 }
@@ -227,7 +228,7 @@ fn who_signed_in_for_something_else_has_their_music() -> Outcome {
     let session =
         serde_json::from_value(json!({ "viewer": "ada", "name": "Ada", "token": "key" }))?;
     let account = bathynomos_kit::jellyfin::Account::new(
-        &Link::new(APPLICATION, &address, "device"),
+        &Link::new(Application::BATHYNOMOS, &address, "device"),
         session,
     );
     let account = Account::from(account);

@@ -86,14 +86,23 @@ impl MediaSpace {
     }
 
     /// Opens a book, or the one to go on with in a series. Tells whether it is one.
-    pub(crate) fn read(self: Pin<&mut Self>, title: &Title) -> bool {
+    pub(crate) fn read(mut self: Pin<&mut Self>, title: &Title) -> bool {
         let (series, book) = match (&title.id, &title.part_of) {
             (Id::BookSeries(series), _) => (series.clone(), None),
             (Id::Book(book), Some(Id::BookSeries(series))) => (series.clone(), Some(book.clone())),
             _ => return false,
         };
+        self.as_mut().rust_mut().last_read = Some(Id::BookSeries(series.clone()));
         self.with_lectern(|lectern| lectern.open(series, book));
         true
+    }
+
+    /// Where the reader is in the last book is written.
+    fn leave_book(self: Pin<&mut Self>) {
+        match self.last_read.clone() {
+            Some(series) => self.look_again_at(series),
+            None => self.read_again(),
+        }
     }
 
     /// Gives a press to the book that is read or on its way. Tells whether there is one.
@@ -294,7 +303,7 @@ impl MediaSpace {
                 }
                 Sign::Leap(down) => self.as_mut().leapt(down),
                 Sign::Unreadable(why) => self.as_mut().set_trouble(shown_trouble(why)),
-                Sign::Kept => self.as_mut().read_again(),
+                Sign::Kept => self.as_mut().leave_book(),
             }
         }
     }

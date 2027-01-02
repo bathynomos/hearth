@@ -287,16 +287,19 @@ impl From<Stops> for Vec<Stop> {
     fn from(stops: Stops) -> Self {
         let of_books = stops.media_progress.into_iter();
         let of_books = of_books.filter(|it| it.episode_id.is_none());
-        let stops = of_books.filter_map(|it| {
-            Some(Stop {
-                shelf: it.library_item_id,
-                at: seconds(it.current_time),
-                length: Duration::ZERO,
-                is_finished: it.is_finished,
-                heard: Timestamp::from_millisecond(it.last_update).ok()?,
-            })
-        });
-        stops.collect()
+        of_books.filter_map(Option::from).collect()
+    }
+}
+
+impl From<Progress> for Option<Stop> {
+    fn from(progress: Progress) -> Self {
+        Some(Stop {
+            shelf: progress.library_item_id,
+            at: seconds(progress.current_time),
+            length: Duration::ZERO,
+            is_finished: progress.is_finished,
+            heard: Timestamp::from_millisecond(progress.last_update).ok()?,
+        })
     }
 }
 

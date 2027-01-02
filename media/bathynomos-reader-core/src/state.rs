@@ -194,7 +194,10 @@ pub enum News {
     Pages(Request, shelf::Key, shelf::Result<Opened>),
     /// What came of the layout of a novel.
     Laid(Request, novel::Told),
+    /// All that was asked before of this shelf is written.
     Settled(ShelfId),
+    /// A server took a place that it did not know.
+    Heard(ShelfId),
     Found(Request, server::Result<Found>),
     SignedIn(Request, server::Result<Account>),
     /// What the reader signed in to could not be kept.
@@ -921,7 +924,7 @@ impl State {
                     novel.learn(layout, told);
                 }
             }
-            News::Settled(shelf) => {
+            News::Settled(shelf) | News::Heard(shelf) => {
                 if self.page() != Page::Reading && self.shelves().contains(&shelf) {
                     self.load_row(shelf);
                     if shelf == DRIVES {

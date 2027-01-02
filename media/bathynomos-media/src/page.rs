@@ -5,6 +5,7 @@ use std::sync::Arc;
 use bathynomos_controller::buttons::Button;
 use bathynomos_kit::grid::{self, Step};
 
+use crate::servers::Line;
 use crate::title::{Id, Medium, Title};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -54,6 +55,11 @@ pub enum Action {
     Find,
     Follow,
     Unfollow,
+    /// Look for a server, to link it.
+    AddServer,
+    /// Enter a server again, which does not let the player in any more.
+    SignIn,
+    RemoveServer,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -61,6 +67,11 @@ pub enum Entry {
     Title(Box<Title>),
     Medium(Medium),
     Action(Action),
+    /// The way to the page of the servers.
+    Servers,
+    Server(Box<Line>),
+    /// A server that was just found, by its name.
+    Found(String),
 }
 
 impl Entry {
@@ -68,6 +79,7 @@ impl Entry {
     fn is_like(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::Title(one), Self::Title(other)) => one.id == other.id,
+            (Self::Server(one), Self::Server(other)) => one.owner == other.owner,
             _ => self == other,
         }
     }
@@ -119,6 +131,11 @@ pub enum About {
     /// What these words found.
     Found(String),
     Title(Box<Title>),
+    /// Those that are linked.
+    Servers,
+    Server(Box<Line>),
+    /// The servers that are at an address, where there are several.
+    Address(String),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -175,7 +192,7 @@ impl Page {
     /// The section that has the focus at first: what can be done comes before the titles
     /// only on the page of one.
     fn start(&self) -> usize {
-        if matches!(self.about, About::Title(_)) {
+        if matches!(self.about, About::Title(_) | About::Server(_)) {
             return 0;
         }
         let mut sections = self.sections.iter();
