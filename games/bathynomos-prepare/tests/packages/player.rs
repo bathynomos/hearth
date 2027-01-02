@@ -160,7 +160,7 @@ impl Player {
 
 /// What the tool finds at `path`.
 pub fn find(path: &Path) -> TestResult<Found> {
-    Ok(search(path, Path::new(DISC_READER), &Interrupt::new())?.ok_or("stopped")?)
+    Ok(search(path, &[], Path::new(DISC_READER), &Interrupt::new())?.ok_or("stopped")?)
 }
 
 /// An order for `game` as it is.

@@ -1,6 +1,9 @@
 //! What the tool finds where the player points.
 
-use bathynomos_prepare::{Found, FoundGame};
+use std::path::Path;
+use std::{fs, io};
+
+use bathynomos_prepare::{Found, FoundGame, Interrupt, search};
 
 use crate::player::discs::zip;
 use crate::player::programs::program;
@@ -93,5 +96,28 @@ fn a_folder_with_a_console_game_beside_a_program_is_not_one_game() -> TestResult
     let found = find(&player.at("games"))?;
     assert_eq!(titles(&found.games), ["bonus"]);
     assert!(!found.is_one_game);
+    Ok(())
+}
+
+#[test]
+fn files_for_plugins_are_told_but_not_those_of_a_game() -> TestResult {
+    let player = Player::with(&[
+        ("Quest.gba", b"cartridge"),
+        ("Star.old", b"an old archive"),
+        ("notes.txt", b"the player's"),
+    ])?;
+    let listed = |path: &str| {
+        let found = search(
+            &player.at(path),
+            &["old", "gba"],
+            Path::new("none"),
+            &Interrupt::new(),
+        )?;
+        Ok::<_, io::Error>(found.unwrap_or_default().listed)
+    };
+    let star = vec![fs::canonicalize(player.at("games/Star.old"))?];
+    assert_eq!(listed("games")?, star);
+    assert_eq!(listed("games/Star.old")?, star);
+    assert!(listed("games/Quest.gba")?.is_empty());
     Ok(())
 }

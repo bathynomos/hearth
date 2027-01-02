@@ -40,6 +40,7 @@ jobs:
     outputs:
       code: ${{ steps.changes.outputs.related }}
       computer: ${{ steps.computer.outputs.related }}
+      app: ${{ steps.app.outputs.related }}
       media: ${{ steps.media.outputs.related }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -57,6 +58,18 @@ jobs:
             ^games/bathynomos-library/tests/(image|program)/
             ^media/bathynomos-kit/
             ^interface/bathynomos-(controller|design)/
+            ^Cargo\.(toml|lock)$
+            ^rust-toolchain\.toml$
+            ^\.github/workflows/ci\.yml$
+            ^\.github/actions/(toolchain|rust-cache)/
+      # The app for the player's computer, and what it is made of.
+      - id: app
+        uses: ./.github/actions/changes
+        with:
+          related: |
+            ^[a-z]+/bathynomos-(companion|gnome-style|language|linguist|qt-build)/
+            ^games/bathynomos-(game-files|id|library|prepare)/
+            ^(tests/app|tools/qt)/
             ^Cargo\.(toml|lock)$
             ^rust-toolchain\.toml$
             ^\.github/workflows/ci\.yml$
@@ -229,6 +242,62 @@ jobs:
       - run: cargo clippy $PACKAGES --all-targets --locked -- -D warnings
       - run: cargo test $PACKAGES --locked
 
+  app:
+    name: The app for a computer, on Windows
+    needs: scope
+    if: ${{ needs.scope.outputs.app == 'true' }}
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      PACKAGES: >-
+        --package bathynomos-companion --package bathynomos-gnome-style --package bathynomos-language
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Test files keep the ends of lines they were written with.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/toolchain
+      - name: Restore Qt
+        id: qt
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: qt
+          key: qt-6.12.1-windows-${{ hashFiles('tools/qt/windows.sh') }}
+      - name: Install Qt
+        if: ${{ steps.qt.outputs.cache-hit != 'true' }}
+        run: tools/qt/windows.sh qt
+      # Saved on main only, where every branch finds it.
+      - name: Save Qt
+        if: ${{ steps.qt.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: qt
+          key: ${{ steps.qt.outputs.cache-primary-key }}
+      - name: Point the build and the programs at Qt
+        run: |
+          qt=$(cygpath --mixed "$PWD/qt")
+          echo "QMAKE=$qt/bin/qmake.exe" >> "$GITHUB_ENV"
+          cygpath --windows "$qt/bin" >> "$GITHUB_PATH"
+      - uses: ./.github/actions/rust-cache
+        with:
+          name: windows-app
+          save: true
+      - run: cargo clippy $PACKAGES --all-targets --locked -- -D warnings
+      - run: cargo test $PACKAGES --locked
+      - run: cargo build --package bathynomos-companion --locked
+      - name: The window opens and finds a game
+        shell: pwsh
+        run: tests/app/window.ps1 target/debug/bathynomos-companion.exe $env:RUNNER_TEMP/window.png
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: app-windows-window
+          path: ${{ runner.temp }}/window.png
+          if-no-files-found: ignore
+          retention-days: 7
+
   media-servers:
     name: Books from a Komga, a Kavita and a Jellyfin
     needs: scope
@@ -345,7 +414,7 @@ jobs:
     name: Checks
     # A cancelled run fails the check too, without waiting for a runner to say so.
     if: ${{ !cancelled() }}
-    needs: [scope, reuse, navigation, lint, tests, home-service, computer, media-servers, games-systemd, dependencies]
+    needs: [scope, reuse, navigation, lint, tests, home-service, computer, app, media-servers, games-systemd, dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -360,6 +429,6 @@ jobs:
             | all(
                 .value.result == "success"
                 or (.value.result == "skipped" and
-                  ({"computer": $changes.computer, "media-servers": $changes.media}[.key] // $changes.code) == "false")
+                  ({"computer": $changes.computer, "app": $changes.app, "media-servers": $changes.media}[.key] // $changes.code) == "false")
               )
           ' <<< "$NEEDS"

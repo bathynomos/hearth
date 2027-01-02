@@ -4,7 +4,7 @@
 
 #include "rust/cxx.h"
 
-namespace bathynomos::media {
+namespace bathynomos::language {
 
 // The languages that the system prefers, the first the best, as BCP 47 writes them.
 ::rust::Vec<::rust::String> languages();
@@ -15,4 +15,4 @@ namespace bathynomos::media {
 // Has the application speak a translation, whose data must outlive it.
 void installTranslation(::rust::Slice<const std::uint8_t> translation);
 
-} // namespace bathynomos::media
+} // namespace bathynomos::language

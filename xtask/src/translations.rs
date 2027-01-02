@@ -7,11 +7,13 @@ use clap::Subcommand;
 use crate::repo_root;
 
 const SHELL: &str = "bathynomos-shell";
-/// Those that take the shell's place, and the pages that it shares with the application.
-const OTHERS: [(&str, &str); 3] = [
+/// Those that take the shell's place, the pages that it shares with the application, and the
+/// app for a computer.
+const OTHERS: [(&str, &str); 4] = [
     ("system", "bathynomos-recovery"),
     ("system", "bathynomos-self-test"),
     ("interface", "bathynomos-media-pages"),
+    ("app", "bathynomos-companion"),
 ];
 
 #[derive(clap::Args)]

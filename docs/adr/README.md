@@ -82,7 +82,7 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0085](0085-the-home-service.md) | The home service: one static program that keeps saves and games as files | accepted, amended by 0106 |
 | [0087](0087-a-theme-for-each-profile.md) | A theme for each profile: light, or a picture behind Home | accepted |
 | [0090](0090-achievements.md) | Achievements: a record of BathynomOS's own, filled by RetroAchievements in its casual mode | accepted |
-| [0091](0091-the-preparation-tool.md) | The preparation tool: packages made on a computer, with the console's own readers | accepted, amended by 0106; sending waits for 0070 |
+| [0091](0091-the-preparation-tool.md) | The preparation tool: packages made on a computer, with the console's own readers | accepted, amended by 0106, completed by 0117; sending waits for 0070 |
 | [0093](0093-the-protocol-between-devices.md) | The devices of a home speak QUIC with raw keys, and meet by six digits | accepted |
 | [0095](0095-boot-loaders-of-single-board-computers.md) | The boot loaders of single-board computers come from a table | accepted, not tried on a board |
 | [0096](0096-arm-laptops-with-uefi.md) | The kernel image gives an ARM laptop its device tree | accepted, not tried on a machine |
@@ -98,3 +98,5 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0109](0109-each-session-of-a-profile.md) | The console keeps each session of each profile | accepted, built in part |
 | [0110](0110-recipes-on-64-bit-arm.md) | Recipes on 64-bit ARM | accepted |
 | [0111](0111-what-plays-films-and-music.md) | What plays films and music is a program apart from the pages | accepted, built for an application |
+| [0117](0117-plugins-of-the-preparation-tool.md) | Plugins of the preparation tool | accepted |
+| [0118](0118-the-window-of-the-app.md) | The window of the app is Qt Quick Controls, with the style of each system | accepted, built for preparing games |

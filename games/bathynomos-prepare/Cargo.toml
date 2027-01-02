@@ -16,16 +16,28 @@ ctrlc = "3"
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 bathynomos-id = { path = "../bathynomos-id" }
 bathynomos-game-files = { path = "../bathynomos-game-files" }
+bathynomos-toml = { path = "../bathynomos-toml" }
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
 lzma-rust2 = { version = "0.22", default-features = false, features = ["std", "xz"] }
+process-wrap = { version = "11.1", default-features = false, features = ["kill-on-drop", "std"] }
 serde.workspace = true
+serde_json.workspace = true
 sha1 = "0.11"
 sha2 = "0.11"
 tempfile.workspace = true
 thiserror.workspace = true
 toml.workspace = true
+tracing.workspace = true
 tracing-subscriber.workspace = true
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[target.'cfg(unix)'.dependencies]
+process-wrap = { version = "11.1", default-features = false, features = ["process-group"] }
+rustix = { version = "1", default-features = false, features = ["process", "std"] }
+
+[target.'cfg(windows)'.dependencies]
+process-wrap = { version = "11.1", default-features = false, features = ["creation-flags", "job-object"] }
+windows-sys = { version = "0.61", features = ["Win32_System_Threading"] }
 
 [dev-dependencies]
 bathynomos-test-n3ds = { path = "../../tests/bathynomos-test-n3ds" }

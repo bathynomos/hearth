@@ -14,6 +14,7 @@ bathynomos-controller = { path = "../bathynomos-controller", default-features = 
 bathynomos-design = { path = "../bathynomos-design" }
 bathynomos-film-core = { path = "../../media/bathynomos-film-core" }
 bathynomos-kit = { path = "../../media/bathynomos-kit" }
+bathynomos-language = { path = "../bathynomos-language" }
 bathynomos-media = { path = "../../media/bathynomos-media" }
 bathynomos-player = { path = "../../media/bathynomos-player" }
 bathynomos-reader-core = { path = "../../media/bathynomos-reader-core" }

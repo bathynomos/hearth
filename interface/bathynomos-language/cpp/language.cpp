@@ -1,10 +1,10 @@
-#include "bathynomos-media-pages/language.h"
+#include "bathynomos-language/language.h"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QLocale>
 #include <QtCore/QTranslator>
 
-namespace bathynomos::media {
+namespace bathynomos::language {
 
 ::rust::Vec<::rust::String> languages()
 {
@@ -31,4 +31,4 @@ void installTranslation(::rust::Slice<const std::uint8_t> translation)
     }
 }
 
-} // namespace bathynomos::media
+} // namespace bathynomos::language

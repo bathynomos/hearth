@@ -1,0 +1,18 @@
+[package]
+name = "bathynomos-language"
+description = "Has a program of Qt speak the language of its system, among those it is translated to."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+links = "bathynomos-language"
+
+[dependencies]
+cxx = "1"
+
+[build-dependencies]
+cxx-qt-build = "0.10"
+
+[lints]
+workspace = true

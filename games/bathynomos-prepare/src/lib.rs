@@ -10,11 +10,14 @@
 
 mod copy;
 mod cover;
+mod names;
 mod pack;
 mod patch;
+pub mod plugin;
 mod search;
 
 pub use bathynomos_game_files::interrupt::Interrupt;
+pub use bathynomos_game_files::package::PackageError;
 pub use bathynomos_game_files::scan::{FoundGame, Refused};
 pub use bathynomos_id::{GameId, SystemId};
 pub use cover::CoverError;

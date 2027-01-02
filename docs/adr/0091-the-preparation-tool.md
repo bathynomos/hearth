@@ -1,6 +1,6 @@
 # 0091: The preparation tool: packages made on a computer, with the console's own readers
 
-Status: accepted (2026-12-25), its window amended by [0106](0106-the-app-of-the-home-service-and-its-books.md); what is not built yet is at the [end](#order). Completes format 1 of the packages of [0018](0018-game-library.md) with the key `folder`, and gives [0070](0070-one-home-of-paired-devices.md) the member that a computer is.
+Status: accepted (2026-12-25), its window amended by [0106](0106-the-app-of-the-home-service-and-its-books.md), completed by the plugins of [0117](0117-plugins-of-the-preparation-tool.md) and the window of [0118](0118-the-window-of-the-app.md); what is not built yet is at the [end](#order). Completes format 1 of the packages of [0018](0018-game-library.md) with the key `folder`, and gives [0070](0070-one-home-of-paired-devices.md) the member that a computer is.
 
 ## Context
 Games reach the console from a USB drive as they are: files, archives, folders of Windows games ([0018](0018-game-library.md), [0031](0031-games-of-several-files.md), [0037](0037-the-engine-for-windows-games.md)). A `.bathynomos` package adds a title, a cover and a check of integrity, but it is written by hand today, with a ZIP program and a text editor. Some things are easier with a keyboard and the player's files at hand: naming games, giving them covers, gathering the discs of a set, applying a translation that players made ([#272](https://github.com/bathynomos/bathynomos/issues/272)).
@@ -104,7 +104,7 @@ A command comes first: it is what the tests drive, and what the window calls. Th
 
 ## Order
 1. Packages, covers, titles and patches, as a command. Built.
-2. The window, with its own record.
+2. The window ([0118](0118-the-window-of-the-app.md)). Built for preparing games on Linux; not released yet.
 3. Sending and sharing, after "Local sync".
 4. Perhaps one more page, designed by "Games of a computer": whether Sunshine is there, and which games of the computer it lists.
 

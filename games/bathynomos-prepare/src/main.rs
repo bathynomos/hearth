@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use anyhow::{Context as _, Result, ensure};
+use anyhow::{Context as _, Result, bail, ensure};
+use bathynomos_prepare::plugin::{Chain, Plugin};
 use bathynomos_prepare::{
     FoundGame, Interrupt, Order, PackError, Packer, Verified, reason, search,
 };
@@ -35,6 +36,8 @@ enum Command {
     },
     /// Makes a package of each game found in these folders and files.
     Pack(Pack),
+    /// Makes a package of one game that only plugins can read.
+    Convert(Convert),
 }
 
 #[derive(Args)]
@@ -65,6 +68,36 @@ struct Pack {
     replace: bool,
     #[command(flatten)]
     places: Places,
+}
+
+#[derive(Args)]
+struct Convert {
+    /// The folder where the package goes.
+    #[arg(long, short)]
+    output: PathBuf,
+    /// The folder of a plugin. It runs with your rights: use only those whose author you know.
+    #[arg(long = "plugin", required = true, value_name = "FOLDER")]
+    plugins: Vec<PathBuf>,
+    /// A file that a plugin asks for, by its id.
+    #[arg(long = "give", value_name = "ID=PATH", value_parser = given)]
+    given: Vec<(String, PathBuf)>,
+    /// The title of the game.
+    #[arg(long)]
+    title: Option<String>,
+    /// The language of what the plugins say, such as fr.
+    #[arg(long, default_value = "en")]
+    language: String,
+    /// Replace the package that is already there.
+    #[arg(long)]
+    replace: bool,
+    /// The files of the game.
+    #[arg(required = true)]
+    files: Vec<PathBuf>,
+}
+
+fn given(text: &str) -> Result<(String, PathBuf), String> {
+    let (id, path) = text.split_once('=').ok_or("it is not ID=PATH")?;
+    Ok((id.to_owned(), path.into()))
 }
 
 fn main() -> Result<ExitCode> {
@@ -114,6 +147,10 @@ fn main() -> Result<ExitCode> {
                     &interrupt,
                 )?
         }
+        Command::Convert(convert) => {
+            self::convert(&convert, &disc_reader, &beside.join(CATALOG), &interrupt)?;
+            true
+        }
     };
     Ok(if is_whole {
         ExitCode::SUCCESS
@@ -131,7 +168,7 @@ fn find(
     let mut games = Vec::new();
     let mut is_whole = true;
     for path in &places.paths {
-        let found = search(path, disc_reader, interrupt)
+        let found = search(path, &[], disc_reader, interrupt)
             .with_context(|| format!("cannot read {}", path.display()))?
             .context("stopped")?;
         for refused in &found.refused {
@@ -225,6 +262,90 @@ fn make(
         ensure!(interrupt.get().is_none(), "stopped");
     }
     Ok(is_whole)
+}
+
+/// Makes the package of the game that plugins read, and copies its updates and add-ons.
+fn convert(
+    convert: &Convert,
+    disc_reader: &Path,
+    catalog: &Path,
+    interrupt: &Interrupt,
+) -> Result<()> {
+    for (id, path) in &convert.given {
+        ensure!(path.is_file(), "{id}: {} is not a file", path.display());
+    }
+    let mut plugins = Vec::new();
+    for folder in &convert.plugins {
+        let mut plugin = Plugin::in_folder(folder).with_context(|| folder.display().to_string())?;
+        for asked in plugin.manifest.files.clone() {
+            let given = convert.given.iter().find(|(id, _)| *id == asked.id);
+            if let Some((_, path)) = given {
+                plugin.give(&asked, Some(std::path::absolute(path)?));
+            }
+        }
+        plugins.push(plugin);
+    }
+    for (id, _) in &convert.given {
+        let mut asked = plugins.iter().flat_map(|plugin| &plugin.manifest.files);
+        ensure!(
+            asked.any(|asked| asked.id == *id),
+            "no plugin asks for {id}"
+        );
+    }
+    let chains = Chain::all(&plugins, &convert.files)?;
+    let [chain] = &chains[..] else {
+        bail!("these plugins lead to a game in several ways: give only those to use");
+    };
+    for plugin in chain.plugins() {
+        if let Some(asked) = plugin.missing() {
+            bail!(
+                "{} needs a file, {}: give it with --give {}=PATH",
+                plugin.manifest.name,
+                plugin.manifest.translated(&asked.label, &convert.language),
+                asked.id
+            );
+        }
+    }
+    std::fs::create_dir_all(&convert.output)?;
+    let mut meter = Meter::default();
+    let made = chain.run(
+        &convert.files,
+        &convert.output,
+        &convert.language,
+        disc_reader,
+        interrupt,
+        &mut |done| meter.show((done * 100.0) as u64, 100),
+    );
+    meter.clear();
+    let made = made?;
+    let mut packer = Packer::new(
+        &convert.output,
+        disc_reader,
+        catalog,
+        convert.replace,
+        made.game.as_slice(),
+    );
+    packer.spare(&convert.files);
+    if let Some(game) = &made.game {
+        let order = Order {
+            game,
+            title: convert.title.as_deref().or(made.proposal.title.as_deref()),
+            cover: made.proposal.cover.as_deref(),
+            patch: None,
+        };
+        let packed = packer.pack(order, interrupt, &mut |done, total| meter.show(done, total));
+        meter.clear();
+        let packed = packed?;
+        tell(&format!("{}: {}", packed.title, packed.path.display()))?;
+    }
+    for addition in &made.additions {
+        let copied = packer.copy(addition, interrupt, &mut |done, total| {
+            meter.show(done, total)
+        });
+        meter.clear();
+        tell(&format!("{}: {}", addition.title(), copied?.display()))?;
+    }
+    Ok(())
 }
 
 /// Names of files can hold what commands a terminal.

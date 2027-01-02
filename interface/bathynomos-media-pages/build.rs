@@ -57,13 +57,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         .crate_include_root(Some("cpp".to_owned()))
         .qt_module("Quick")
         .file("src/bridge.rs")
-        .file("src/language.rs")
         .file("src/pictures.rs")
         .file("src/screen.rs")
         .cpp_file("cpp/chip.cpp")
         .cpp_file("cpp/film_screen.h")
         .cpp_file("cpp/film_screen.cpp")
-        .cpp_file("cpp/language.cpp")
         .cpp_file("cpp/pictures.cpp")
         .build()
         .export();

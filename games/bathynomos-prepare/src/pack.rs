@@ -20,13 +20,14 @@ use bathynomos_id::{GameId, SystemId};
 use flate2::Compression;
 use flate2::write::DeflateEncoder;
 use serde::Serialize;
-use tempfile::{TempDir, TempPath};
+use tempfile::{NamedTempFile, TempDir, TempPath};
 use zip::result::ZipError;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, DateTime, System, ZipWriter};
 
 use crate::copy::{Digests, copy, read};
 use crate::cover::{self, CoverError};
+use crate::names::is_device;
 use crate::patch::{Patch, PatchError, Verified};
 use crate::search::{reason, search};
 
@@ -124,7 +125,7 @@ pub struct Packer {
     replaces: bool,
     /// Where the games to pack are, which only their own package may replace.
     sources: HashSet<PathBuf>,
-    /// The names it gave, lowercase, since many drives do not tell case apart.
+    /// The files it made, lowercase, since many drives do not tell case apart.
     names: HashSet<String>,
     /// The packages it made, by the game and its title.
     made: HashMap<(GameId, String), PathBuf>,
@@ -174,6 +175,12 @@ impl Packer {
             names: HashSet::new(),
             made: HashMap::new(),
         }
+    }
+
+    /// Never replaces these files of the player either.
+    pub fn spare(&mut self, files: &[PathBuf]) {
+        let files = files.iter().filter_map(|file| fs::canonicalize(file).ok());
+        self.sources.extend(files);
     }
 
     /// Makes one package, which appears in the folder once it was read back. `progress` gets
@@ -275,6 +282,62 @@ impl Packer {
         })
     }
 
+    /// Copies an update or an add-on to the folder, which is all that it needs: under its own
+    /// name, with a number if another has it. `progress` gets how many bytes of how many are done.
+    pub fn copy(
+        &mut self,
+        addition: &FoundGame,
+        interrupt: &Interrupt,
+        progress: &mut dyn FnMut(u64, u64),
+    ) -> Result<PathBuf, PackError> {
+        let source = addition.path();
+        let name = source.file_name().ok_or(PackError::Changed)?;
+        let own = Path::new(name);
+        let (stem, extension) = (own.file_stem(), own.extension());
+        let mut source = File::open(source).map_err(PackError::Game)?;
+        let size = source.metadata().map_err(PackError::Game)?.len();
+        fs::create_dir_all(&self.output).map_err(PackError::Output)?;
+        let mut written = NamedTempFile::with_prefix_in(".bathynomos-prepare-", &self.output)
+            .map_err(PackError::Output)?;
+        let mut done = 0;
+        copy(&mut source, &mut written, size, interrupt, &mut |bytes| {
+            done += bytes;
+            progress(done, size);
+        })?;
+        written.as_file().sync_all().map_err(PackError::Output)?;
+        let mut path = self.output.join(name);
+        let mut number = 2;
+        while self.names.contains(&lowercase(&path))
+            || self.replaces && self.is_another(&path, addition)
+        {
+            let mut name = stem.unwrap_or_default().to_owned();
+            name.push(format!(" ({number})"));
+            if let Some(extension) = extension {
+                name.push(".");
+                name.push(extension);
+            }
+            path.set_file_name(name);
+            number += 1;
+        }
+        self.place(written.into_temp_path(), &path)?;
+        self.names.insert(lowercase(&path));
+        Ok(path)
+    }
+
+    /// Gives a file that was written its name, which another one keeps unless it is to be
+    /// replaced.
+    fn place(&self, written: TempPath, path: &Path) -> Result<(), PackError> {
+        let placed = if self.replaces {
+            written.persist(path)
+        } else {
+            written.persist_noclobber(path)
+        };
+        placed.map_err(|error| match error.error.kind() {
+            io::ErrorKind::AlreadyExists => PackError::AlreadyThere(path.to_owned()),
+            _ => PackError::Output(error.error),
+        })
+    }
+
     /// The title of the package: what the player wrote, what the package at the source says,
     /// that of the catalog, or that of the file.
     fn title(
@@ -314,7 +377,7 @@ impl Packer {
         progress: &mut dyn FnMut(u64),
     ) -> Result<(), PackError> {
         let Some(written) =
-            search(package, &self.disc_reader, interrupt).map_err(PackError::Output)?
+            search(package, &[], &self.disc_reader, interrupt).map_err(PackError::Output)?
         else {
             return Err(PackError::Stopped);
         };
@@ -368,7 +431,7 @@ impl Packer {
         let title = file_name(title);
         let mut name = title.clone();
         let mut number = 1;
-        while self.names.contains(&name.to_lowercase())
+        while self.names.contains(&lowercase(&self.path_of(&name)))
             || self.replaces && self.is_another(&self.path_of(&name), game)
         {
             name = match number {
@@ -379,21 +442,9 @@ impl Packer {
         }
         let path = self.path_of(&name);
         let written = TempPath::try_from_path(written).map_err(PackError::Output)?;
-        let placed = if self.replaces {
-            written.persist(&path)
-        } else {
-            written.persist_noclobber(&path)
-        };
-        match placed {
-            Ok(()) => {
-                self.names.insert(name.to_lowercase());
-                Ok(path)
-            }
-            Err(error) if error.error.kind() == io::ErrorKind::AlreadyExists => {
-                Err(PackError::AlreadyThere(path))
-            }
-            Err(error) => Err(PackError::Output(error.error)),
-        }
+        self.place(written, &path)?;
+        self.names.insert(lowercase(&path));
+        Ok(path)
     }
 
     fn path_of(&self, name: &str) -> PathBuf {
@@ -404,6 +455,10 @@ impl Packer {
     fn is_another(&self, path: &Path, game: &FoundGame) -> bool {
         fs::canonicalize(path).is_ok_and(|path| path != game.path() && self.sources.contains(&path))
     }
+}
+
+fn lowercase(path: &Path) -> String {
+    path.to_string_lossy().to_lowercase()
 }
 
 /// Whether the path `inner`, which may not exist yet, is in the folder `outer`.
@@ -541,8 +596,6 @@ fn shrinks(sample: &[u8]) -> Result<bool, PackError> {
 
 /// A file name that every file system of a drive keeps, for a game called `title`.
 fn file_name(title: &str) -> String {
-    /// Names that Windows gives to devices, whatever their extension.
-    const DEVICES: [&str; 4] = ["con", "prn", "aux", "nul"];
     let mut name = String::new();
     for c in title.chars() {
         if name.len() + c.len_utf8() > NAME_LIMIT {
@@ -558,13 +611,7 @@ fn file_name(title: &str) -> String {
     let name = name
         .trim_start_matches(['.', ' '])
         .trim_end_matches(['.', ' ']);
-    let first = name.split('.').next().unwrap_or_default().to_lowercase();
-    let is_port = ["com", "lpt"].iter().any(|port| {
-        first
-            .strip_prefix(port)
-            .is_some_and(|number| number.chars().count() == 1)
-    });
-    if name.is_empty() || DEVICES.contains(&first.as_str()) || is_port {
+    if name.is_empty() || is_device(name) {
         return format!("Game {name}").trim_end().to_owned();
     }
     name.to_owned()
