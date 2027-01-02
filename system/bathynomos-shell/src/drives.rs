@@ -134,6 +134,7 @@ struct Block {
     /// Of its file system.
     uuid: String,
     ignored: bool,
+    size: u64,
     /// The other names of its device, in `/dev`.
     symlinks: Vec<PathBuf>,
 }
@@ -190,6 +191,7 @@ impl Block {
         read(properties, "IdLabel", &mut self.label);
         read(properties, "IdUUID", &mut self.uuid);
         read(properties, "HintIgnore", &mut self.ignored);
+        read(properties, "Size", &mut self.size);
         read_paths(properties, "Symlinks", &mut self.symlinks);
     }
 }
@@ -463,6 +465,8 @@ impl Devices {
     }
 
     /// Each disk that may be erased, with its drive. A reader without a card has none.
+    /// The size is that of the block device: a drive may have several, as an eMMC has its boot
+    /// areas.
     fn erasable(&self) -> impl Iterator<Item = (Disk, &DriveFacts)> {
         self.objects.values().filter_map(|object| {
             let block = object.block.as_ref()?;
@@ -470,11 +474,11 @@ impl Devices {
                 link.parent()
                     .is_some_and(|parent| parent == Path::new(ERASABLE))
             })?;
-            let drive = self.drive(&block.drive).filter(|drive| drive.size > 0)?;
+            let drive = self.drive(&block.drive).filter(|_| block.size > 0)?;
             let disk = Disk {
                 name: link.file_name()?.to_str()?.to_owned(),
                 model: Some(drive.model.trim().to_owned()).filter(|model| !model.is_empty()),
-                size: drive.size,
+                size: block.size,
                 drive: block.drive.clone(),
             };
             Some((disk, drive))
@@ -485,7 +489,7 @@ impl Devices {
     /// runs from.
     fn installable(&self) -> Vec<Disk> {
         self.erasable()
-            .filter(|(_, drive)| !drive.is_removable() && drive.size >= MINIMUM_INSTALLABLE)
+            .filter(|(disk, drive)| !drive.is_removable() && disk.size >= MINIMUM_INSTALLABLE)
             .map(|(disk, _)| disk)
             .collect()
     }
@@ -1159,6 +1163,10 @@ mod tests {
             drive: "/org/freedesktop/UDisks2/drives/console".into(),
         };
         assert_eq!(disks.recv_timeout(TIMEOUT)?, std::slice::from_ref(&console));
+        // The boot areas of an eMMC are block devices of its drive.
+        for area in ["mmcblk1boot0", "mmcblk1boot1"] {
+            udisks.add_area("unnamed", area, 4_194_304, &link(area))?;
+        }
         udisks.connect("unnamed", "", 31_268_536_320, &link("mmcblk1"))?;
         let unnamed = Disk {
             name: "mmcblk1".into(),
@@ -1198,6 +1206,7 @@ mod tests {
                     label: String::new(),
                     uuid: String::new(),
                     ignored,
+                    size: 0,
                     symlinks: Vec::new(),
                 }),
                 drive: None,
@@ -1218,10 +1227,11 @@ mod tests {
         let link = Path::new(ERASABLE).join("sda");
         for (path, size) in [("/drive", 64), ("/empty", 0)] {
             let drive = devices.objects.entry(path.into()).or_default();
-            drive.drive.get_or_insert_default().size = size;
+            drive.drive.get_or_insert_default();
             let disk = devices.objects.entry(format!("{path}_disk")).or_default();
             disk.block = Some(Block {
                 drive: path.into(),
+                size,
                 symlinks: vec![link.with_file_name(if size > 0 { "sda" } else { "sdb" })],
                 ..Block::default()
             });

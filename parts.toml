@@ -209,6 +209,13 @@ follow = { days = 30 }
 test = "Every scenario, then the fast checks with the Qt of the new snapshot"
 
 [[part]]
+name = "libnvme, newer than the snapshot"
+version = { files = ["image/fetch-packages.sh"], text = "/libnvme-{}-x86_64.pkg.tar.zst" }
+digests = { "image/fetch-packages.sh" = ["{} libnvme-"] }
+follow = { nothing = "it leaves with the next snapshot, without which the build fails" }
+test = "The scenario `install`, on an NVMe disk with an EUI-64"
+
+[[part]]
 name = "Packages of Arch Linux ARM"
 version = { files = ["image/mkosi.conf.d/arm64/mkosi.conf"], text = "LocalMirror=file:///srv/packages/{}" }
 patches = "image/arm64/alsa-ucm-conf"

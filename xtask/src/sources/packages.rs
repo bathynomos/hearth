@@ -9,7 +9,7 @@ use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
 use crate::pacman::Entry;
-use crate::{output, recreate_dir, run_command};
+use crate::{image, output, recreate_dir, run_command};
 
 /// What several packages may be built from together, at a version.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug, Serialize, Deserialize)]
@@ -68,7 +68,7 @@ pub fn list(root: &Path, file: &Path) -> Result<()> {
         },
         (None, Some(snapshot)) => List {
             distribution: Distribution::Arch,
-            packages: of_images(&images, snapshot)?,
+            packages: of_images(root, &images, snapshot)?,
         },
         (None, None) => bail!("image/mkosi.conf names no snapshot"),
     };
@@ -90,16 +90,26 @@ fn of_container(mirror: &str) -> Result<BTreeSet<Built>> {
     Ok(packages.into_iter().map(|(_, package)| package).collect())
 }
 
-/// The packages of `images`, from the snapshot of Arch Linux.
-fn of_images(images: &[Image], snapshot: &str) -> Result<BTreeSet<Built>> {
+/// The packages of `images`, from the snapshot of Arch Linux, but for those that are newer.
+fn of_images(root: &Path, images: &[Image], snapshot: &str) -> Result<BTreeSet<Built>> {
     let work = tempfile::tempdir()?;
+    let newer = work.path().join("newer");
+    image::fetch_newer_packages(root, &newer)?;
+    let mut repo_add = Command::new("repo-add");
+    repo_add.arg(newer.join("newer.db.tar.gz"));
+    for package in fs::read_dir(&newer)? {
+        repo_add.arg(package?.path());
+    }
+    run_command(&mut repo_add)?;
     let config = work.path().join("pacman.conf");
     let server = format!("https://archive.archlinux.org/repos/{snapshot}/$repo/os/$arch");
     fs::write(
         &config,
         format!(
             "[options]\nArchitecture = auto\nSigLevel = Never\n\
-             [core]\nServer = {server}\n[extra]\nServer = {server}\n"
+             [newer]\nServer = file://{}\n\
+             [core]\nServer = {server}\n[extra]\nServer = {server}\n",
+            newer.display()
         ),
     )?;
     let databases = work.path().join("databases");
@@ -117,12 +127,14 @@ fn of_images(images: &[Image], snapshot: &str) -> Result<BTreeSet<Built>> {
     };
     run_command(&mut pacman(&["--refresh"]))?;
 
-    let entries = work.path().join("entries");
-    fs::create_dir(&entries)?;
-    for repository in ["core", "extra"] {
+    let mut described = BTreeMap::new();
+    // The last one that describes a package is the first that pacman looks in.
+    for repository in ["extra", "core", "newer"] {
+        let entries = work.path().join(repository).join("entries");
+        fs::create_dir_all(&entries)?;
         extract(&databases.join(format!("sync/{repository}.db")), &entries)?;
+        described.extend(describe(&entries)?);
     }
-    let described: BTreeMap<String, Built> = describe(&entries)?.into_iter().collect();
     let mut packages = BTreeSet::new();
     // Each image is resolved alone, as mkosi does. The initrd is an image too.
     for image in images {

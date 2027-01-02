@@ -370,7 +370,7 @@ const LABELS_FIELD: &str = "F_LABELS";
 const GAMEPAD_LABELS: &str = "Xbox";
 
 /// System unit that installs the system on the internal disk, as the guest names it.
-const INSTALLER_UNIT: &str = "bathynomos-install@vda.service";
+const INSTALLER_UNIT: &str = "bathynomos-install@nvme0n1.service";
 
 /// User units of the install scenario: on the medium, checks that the installer
 /// refuses it; on the installed system, checks what the installation brought from there.
@@ -827,6 +827,11 @@ impl Scenario {
     /// Whether the firmware starts the USB drive, as the internal disk has no boot files.
     pub fn starts_usb_drive(self) -> bool {
         matches!(self, Self::Install | Self::SelfTest)
+    }
+
+    /// Whether the console's disk is an NVMe one, which the installer must offer.
+    pub fn has_an_nvme_disk(self) -> bool {
+        self == Self::Install
     }
 
     /// Whether the gamepad restarts the console, and a game is played after that.

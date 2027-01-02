@@ -75,15 +75,11 @@ impl FakeUdisks {
             drive: path.clone(),
             label: drive.label.into(),
             uuid: drive.for_games.map_or("", |games| games.uuid).into(),
+            size: drive.size,
             symlinks: Vec::new(),
         };
         let games = drive.for_games.map(|games| {
-            let disk = Block {
-                drive: path.clone(),
-                label: String::new(),
-                uuid: String::new(),
-                symlinks: vec![games.link.to_owned()],
-            };
+            let disk = Block::disk(path.clone(), drive.size, games.link);
             (disk, games.partition.to_owned())
         });
         let server = self.bus.object_server();
@@ -107,18 +103,23 @@ impl FakeUdisks {
             model: model.into(),
             size,
         };
-        let device = Block {
-            drive: path.clone(),
-            label: String::new(),
-            uuid: String::new(),
-            symlinks: vec![link.to_owned()],
-        };
+        let device = Block::disk(path.clone(), size, link);
         let server = self.bus.object_server();
         block_on(async {
             server.at(&path, facts).await?;
             server.at(&block, device).await?;
             Ok(())
         })
+    }
+
+    /// Adds another block device, `area`, to the drive `name`, as the boot areas of an eMMC
+    /// are. `/dev` also names it `link`.
+    pub fn add_area(&self, name: &str, area: &str, size: u64, link: &Path) -> zbus::Result<()> {
+        let (drive, _) = paths(name)?;
+        let (_, block) = paths(area)?;
+        let server = self.bus.object_server();
+        block_on(server.at(&block, Block::disk(drive, size, link)))?;
+        Ok(())
     }
 
     pub fn unplug(&self, name: &str) -> zbus::Result<()> {
@@ -190,7 +191,21 @@ struct Block {
     drive: OwnedObjectPath,
     label: String,
     uuid: String,
+    size: u64,
     symlinks: Vec<PathBuf>,
+}
+
+impl Block {
+    /// One without a file system, which `/dev` also names `link`.
+    fn disk(drive: OwnedObjectPath, size: u64, link: &Path) -> Self {
+        Self {
+            drive,
+            label: String::new(),
+            uuid: String::new(),
+            size,
+            symlinks: vec![link.to_owned()],
+        }
+    }
 }
 
 #[zbus::interface(name = "org.freedesktop.UDisks2.Block")]
@@ -208,6 +223,11 @@ impl Block {
     #[zbus(property, name = "IdUUID")]
     fn id_uuid(&self) -> &str {
         &self.uuid
+    }
+
+    #[zbus(property)]
+    fn size(&self) -> u64 {
+        self.size
     }
 
     #[zbus(property)]

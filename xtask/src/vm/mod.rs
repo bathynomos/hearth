@@ -895,6 +895,7 @@ fn run_once(
         firmware_code: &firmware_code,
         results,
         payload: payload.as_deref(),
+        nvme: args.scenario.has_an_nvme_disk(),
         usb_drive: usb_drive.as_deref(),
         bluetooth: bluetooth.as_ref().map(|devices| devices.adapter.as_path()),
         cable: args.scenario.has_a_cable() || server.is_some(),

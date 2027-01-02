@@ -65,6 +65,10 @@ const MKOSI_DIRS: [&str; 2] = ["out/mkosi/packages", "out/mkosi/build"];
 /// the repository root.
 const KERNEL_DIR: &str = "out/linux";
 
+/// What `image/fetch-packages.sh` fetched, newer than the snapshot, relative to the repository
+/// root.
+const NEWER_PACKAGES_DIR: &str = "out/packages";
+
 /// Package databases of the pinned snapshot, relative to the repository root.
 const DATABASES_DIR: &str = "out/mkosi/databases";
 
@@ -116,10 +120,14 @@ pub fn build(
     if let Some(family) = family {
         Family::open(root, family)?.build(&databases.distribution)?;
     }
-    let kernel = (Arch::HOST == Arch::X86_64).then(|| root.join(KERNEL_DIR));
-    if let Some(kernel) = &kernel {
+    let mut packages = Vec::new();
+    if Arch::HOST == Arch::X86_64 {
         // Without it, mkosi would take Arch's.
-        check_kernel(kernel)?;
+        let kernel = root.join(KERNEL_DIR);
+        check_kernel(&kernel)?;
+        let newer = root.join(NEWER_PACKAGES_DIR);
+        fetch_newer_packages(root, &newer)?;
+        packages.extend([kernel, newer]);
     }
     let generated = root.join(GENERATED_TREE);
     update::install_keyring(root, &generated, update_keyring)?;
@@ -132,7 +140,7 @@ pub fn build(
             generated: &generated,
             boot_key: &boot_key,
             databases: &databases,
-            kernel: kernel.as_deref(),
+            packages: &packages,
         },
         output_dir,
         workspace_dir,
@@ -156,6 +164,12 @@ pub fn build(
         check_microcode(&output_dir.join("bathynomos.efi"))?;
     }
     Ok(())
+}
+
+/// Leaves in `dir` only the packages that the image takes newer than the snapshot.
+pub fn fetch_newer_packages(root: &Path, dir: &Path) -> Result<()> {
+    recreate_dir(dir)?;
+    run_command(Command::new(root.join("image/fetch-packages.sh")).arg(dir))
 }
 
 /// Fails unless `dir` holds one kernel, as a package.
@@ -293,8 +307,8 @@ struct Inputs<'a> {
     generated: &'a Path,
     boot_key: &'a BootKey,
     databases: &'a Databases,
-    /// Directory of the package that replaces the kernel of the distribution, if there is one.
-    kernel: Option<&'a Path>,
+    /// Directories of the packages that replace those of the distribution.
+    packages: &'a [PathBuf],
 }
 
 fn mkosi_args(
@@ -319,7 +333,7 @@ fn mkosi_args(
         "--cache-directory".to_owned(),
         inputs.databases.dir.display().to_string(),
     ];
-    if let Some(dir) = inputs.kernel {
+    for dir in inputs.packages {
         args.extend(["--package-directory".to_owned(), dir.display().to_string()]);
     }
     if inputs.databases.complete {
@@ -370,7 +384,7 @@ mod tests {
                 generated: Path::new("/r/generated"),
                 boot_key: &boot_key(),
                 databases: &databases,
-                kernel: None,
+                packages: &[],
             },
             Path::new("/r/o"),
             workspace_dir.map(Path::new),
@@ -404,7 +418,7 @@ mod tests {
     }
 
     #[test]
-    fn the_kernel_comes_before_that_of_the_distribution() {
+    fn packages_of_directories_come_before_those_of_the_distribution() {
         let databases = Databases {
             dir: PathBuf::from("/r/databases"),
             distribution: String::new(),
@@ -416,7 +430,7 @@ mod tests {
                 generated: Path::new("/r/generated"),
                 boot_key: &boot_key(),
                 databases: &databases,
-                kernel: Some(Path::new("/r/linux")),
+                packages: &["/r/linux", "/r/packages"].map(PathBuf::from),
             },
             Path::new("/r/o"),
             None,
@@ -426,7 +440,14 @@ mod tests {
         );
         assert_eq!(
             args[12..],
-            ["--package-directory", "/r/linux", "--force", "build"]
+            [
+                "--package-directory",
+                "/r/linux",
+                "--package-directory",
+                "/r/packages",
+                "--force",
+                "build"
+            ]
         );
     }
 
@@ -599,7 +620,7 @@ mod tests {
                 generated: Path::new("/r/generated"),
                 boot_key: &boot_key(),
                 databases: &databases,
-                kernel: None,
+                packages: &[],
             },
             Path::new("/r/o"),
             None,

@@ -36,6 +36,9 @@ pub const GPU_ID: &str = "gpu0";
 /// Id of the console's disk, by which QMP reports its statistics.
 pub const DISK_ID: &str = "disk0";
 
+/// The EUI-64 of the NVMe disk. Any will do, but QEMU gives none by itself.
+const NVME_EUI64: &str = "0x525400fffe000001";
+
 /// The server on the network of the cable, as `tests/program` knows it.
 const SERVER: &str = "10.0.2.100:80";
 const GREETING: &str = "reached";
@@ -205,6 +208,8 @@ pub struct Config<'a> {
     pub results: &'a ResultsDir,
     /// Directory shared read-only with the guest as its test payload.
     pub payload: Option<&'a Path>,
+    /// Whether the console's disk is an NVMe one, with an EUI-64 as most have.
+    pub nvme: bool,
     /// Disk image plugged in as a removable USB drive.
     pub usb_drive: Option<&'a Path>,
     /// Socket of an emulated Bluetooth adapter, plugged in behind a USB serial converter.
@@ -356,10 +361,21 @@ pub fn args(config: &Config<'_>) -> Vec<String> {
         ),
     );
     // The firmware starts the internal disk, and a USB drive only if the disk cannot start.
-    push(
-        "-device",
-        format!("virtio-blk-pci,drive={DISK_ID},bootindex=0"),
-    );
+    if config.nvme {
+        push(
+            "-device",
+            "nvme,id=nvme,serial=disk0,bootindex=0".to_owned(),
+        );
+        push(
+            "-device",
+            format!("nvme-ns,bus=nvme,drive={DISK_ID},eui64={NVME_EUI64}"),
+        );
+    } else {
+        push(
+            "-device",
+            format!("virtio-blk-pci,drive={DISK_ID},bootindex=0"),
+        );
+    }
     push("-vga", "none".to_owned());
     let gpu = if config.late_graphics {
         standard_vga(config.outputs)
@@ -627,6 +643,7 @@ mod tests {
             firmware_code: Path::new("/fw/OVMF_CODE.fd"),
             results: &results,
             payload: Some(Path::new("/out/payload")),
+            nvme: false,
             usb_drive: None,
             bluetooth: None,
             cable: false,
@@ -736,6 +753,7 @@ mod tests {
             firmware_code: Path::new("/fw"),
             results: &results,
             payload: None,
+            nvme: false,
             usb_drive: None,
             bluetooth: Some(Path::new("/r/bluetooth.sock")),
             cable: true,
@@ -812,6 +830,7 @@ mod tests {
             firmware_code: Path::new("/fw"),
             results: &results,
             payload: None,
+            nvme: false,
             usb_drive: None,
             bluetooth: None,
             cable: false,
@@ -845,6 +864,47 @@ mod tests {
                 "virtio-keyboard-pci",
                 "vhost-vsock-pci,guest-cid=3",
                 "virtio-9p-pci,fsdev=results,mount_tag=bathynomos-results",
+            ]
+        );
+    }
+
+    /// QEMU gives the firmware no place for a namespace, only for its controller.
+    #[test]
+    fn the_firmware_starts_an_nvme_disk_by_its_controller() {
+        let results = ResultsDir::new("/r".into());
+        let args = args(&Config {
+            arch: Arch::X86_64,
+            accel: Accel::Tcg,
+            cpu_model: None,
+            memory_mib: 1024,
+            cpus: 1,
+            firmware_code: Path::new("/fw"),
+            results: &results,
+            payload: None,
+            nvme: true,
+            usb_drive: None,
+            bluetooth: None,
+            cable: false,
+            server: None,
+            shared: None,
+            keyboard: false,
+            touch_screen: false,
+            dmi: None,
+            guest_cid: 3,
+            outputs: &[parse("Virtual-1=1280x800")],
+            late_graphics: false,
+            credentials: &[],
+            kernel_cmdline: "",
+            television: None,
+            films: false,
+            restarts: false,
+            sleeps: false,
+        });
+        assert_eq!(
+            option_values(&args, "-device")[..2],
+            [
+                "nvme,id=nvme,serial=disk0,bootindex=0",
+                "nvme-ns,bus=nvme,drive=disk0,eui64=0x525400fffe000001",
             ]
         );
     }

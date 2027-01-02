@@ -24,6 +24,7 @@ The image is designed like console firmware: immutable, verified, two slots, aut
 - The partition layout is in [0019](0019-usr-image-and-state-partition.md): the image carries `/usr`, and the root partition holding all state is created at first boot.
 - No in-house signature check around the transfer. sysupdate's `Verify=` applies only to downloaded sources, not to a file read from a USB drive ([sysupdate.d(5)](https://www.freedesktop.org/software/systemd/man/latest/sysupdate.d.html)). Trust comes from the boot chain on every boot; an early signature check is only a convenience to reject a corrupt file sooner.
 - Build tools (mkosi, QEMU, OVMF) come from the same Arch snapshot as the image, inside the CI container.
+- A package newer than the snapshot is taken alone only for a fault that cannot wait for the next one, with the same library version and its sum in `image/fetch-packages.sh`. The build fails at the next snapshot until it is taken out. (2027-01-02: libnvme, whose version in the snapshot hides NVMe disks that have an EUI-64.)
 - A libretro core comes from the pinned official repositories, otherwise from a build recipe in this repository pinned to an upstream commit. Never the AUR, never a checked-in binary. (2026-12-22: [0022](0022-libretro-cores.md) replaced the first source; every core comes from a recipe.)
 
 [KDE Linux](https://linux.kde.org/) is built from Arch packages with atomic, image-based updates; that it uses the same combination of mkosi, an erofs `/usr` and unified kernel images is unverified.
