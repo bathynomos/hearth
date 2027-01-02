@@ -1,0 +1,2376 @@
+Keep the draws of known command lists
+
+A game sends nearly the same command lists at each picture, and every draw in
+them was translated again from the registers of the graphics chip. The lists are
+now learnt as they come: a block of words that led from one draw to the next is
+recognized when it comes again, by the words that decide how the draw is made.
+The draw is then the one that the renderer kept, with the vertices, indices,
+uniforms and colors of now. Whatever is not recognized takes the usual way.
+
+Kept draws that follow each other in the same state are sent to the driver as
+one, each with its own slot of vertex uniforms. This takes OpenGL ES with
+GL_EXT_multi_draw_indirect and GL_EXT_base_instance; without these two, kept
+draws are made one by one. OpenGL, Vulkan and the software renderer draw the
+same as before.
+
+The option "Keep Draws" holds all of it, and is off by default.
+
+diff --git a/CMakeModules/GenerateSettingKeys.cmake b/CMakeModules/GenerateSettingKeys.cmake
+index e0462f1..20b8d60 100644
+--- a/CMakeModules/GenerateSettingKeys.cmake
++++ b/CMakeModules/GenerateSettingKeys.cmake
+@@ -44,6 +44,7 @@ foreach(KEY IN ITEMS
+     "async_presentation"
+     "use_hw_shader"
+     "use_disk_shader_cache"
++    "keep_draws"
+     "shaders_accurate_mul"
+     "shaders_fast_precision"
+     "use_vsync"
+diff --git a/src/citra_libretro/citra_libretro.cpp b/src/citra_libretro/citra_libretro.cpp
+index aec5c06..22b9045 100644
+--- a/src/citra_libretro/citra_libretro.cpp
++++ b/src/citra_libretro/citra_libretro.cpp
+@@ -546,6 +546,17 @@ static void context_reset() {
+                               ? gladLoadGLES2Loader((GLADloadproc)load_opengl_func)
+                               : gladLoadGLLoader((GLADloadproc)load_opengl_func);
+ 
++            if (loaded && Settings::values.use_gles) {
++                // GL_EXT_multi_draw_indirect and GL_EXT_base_instance, which the loader of
++                // OpenGL ES leaves out.
++                glad_glDrawElementsInstancedBaseVertexBaseInstance =
++                    reinterpret_cast<PFNGLDRAWELEMENTSINSTANCEDBASEVERTEXBASEINSTANCEPROC>(
++                        load_opengl_func("glDrawElementsInstancedBaseVertexBaseInstanceEXT"));
++                glad_glMultiDrawElementsIndirect =
++                    reinterpret_cast<PFNGLMULTIDRAWELEMENTSINDIRECTPROC>(
++                        load_opengl_func("glMultiDrawElementsIndirectEXT"));
++            }
++
+             if (!loaded) {
+                 LOG_CRITICAL(Frontend, "Glad failed to load (frontend-provided symbols)!");
+                 return;
+diff --git a/src/citra_libretro/core_settings.cpp b/src/citra_libretro/core_settings.cpp
+index 8a08302..eb94b90 100644
+--- a/src/citra_libretro/core_settings.cpp
++++ b/src/citra_libretro/core_settings.cpp
+@@ -63,6 +63,7 @@ static constexpr const char* shaders_accurate_mul = citra_setting(BaseKeys::shad
+ static constexpr const char* shaders_fast_precision =
+     citra_setting(BaseKeys::shaders_fast_precision);
+ static constexpr const char* use_disk_shader_cache = citra_setting(BaseKeys::use_disk_shader_cache);
++static constexpr const char* keep_draws = citra_setting(BaseKeys::keep_draws);
+ static constexpr const char* resolution_factor = citra_setting(BaseKeys::resolution_factor);
+ static constexpr const char* texture_filter = citra_setting(BaseKeys::texture_filter);
+ static constexpr const char* texture_sampling = citra_setting(BaseKeys::texture_sampling);
+@@ -396,6 +397,20 @@ static constexpr retro_core_option_v2_definition option_definitions[] = {
+         },
+         config::enabled
+     },
++    {
++        config::graphics::keep_draws,
++        "Keep Draws",
++        "Keep Draws",
++        "Recognize the command lists that a game sends again, and keep their draws. OpenGL ES only. Takes effect when the game starts.",
++        nullptr,
++        config::category::graphics,
++        {
++            { config::enabled, "Enabled" },
++            { config::disabled, "Disabled" },
++            { nullptr, nullptr }
++        },
++        config::disabled
++    },
+     {
+         config::graphics::resolution_factor,
+         "Internal Resolution",
+@@ -1103,6 +1118,9 @@ static void ParseGraphicsOptions(void) {
+         LibRetro::FetchVariable(config::graphics::use_disk_shader_cache, config::enabled) ==
+         config::enabled;
+ 
++    Settings::values.keep_draws =
++        LibRetro::FetchVariable(config::graphics::keep_draws, config::disabled) == config::enabled;
++
+     auto resolution = LibRetro::FetchVariable(config::graphics::resolution_factor, "1");
+     Settings::values.resolution_factor = std::stoi(resolution);
+ 
+diff --git a/src/common/settings.cpp b/src/common/settings.cpp
+index 5cce8b5..311398e 100644
+--- a/src/common/settings.cpp
++++ b/src/common/settings.cpp
+@@ -99,6 +99,7 @@ void LogSettings() {
+     log_setting("Renderer_Debug", values.renderer_debug.GetValue());
+     log_setting("Renderer_PicaDebugging", values.pica_debugging.GetValue());
+     log_setting("Renderer_UseHwShader", values.use_hw_shader.GetValue());
++    log_setting("Renderer_KeepDraws", values.keep_draws.GetValue());
+     log_setting("Renderer_ShadersAccurateMul", values.shaders_accurate_mul.GetValue());
+     log_setting("Renderer_ShadersFastPrecision", values.shaders_fast_precision.GetValue());
+     log_setting("Renderer_UseShaderJit", values.use_shader_jit.GetValue());
+@@ -226,6 +227,7 @@ void RestoreGlobalState(bool is_powered_on) {
+     values.async_presentation.SetGlobal(true);
+     values.use_hw_shader.SetGlobal(true);
+     values.use_disk_shader_cache.SetGlobal(true);
++    values.keep_draws.SetGlobal(true);
+     values.shaders_accurate_mul.SetGlobal(true);
+     values.shaders_fast_precision.SetGlobal(true);
+     values.use_vsync.SetGlobal(true);
+diff --git a/src/common/settings.h b/src/common/settings.h
+index 76f1e27..b6f7610 100644
+--- a/src/common/settings.h
++++ b/src/common/settings.h
+@@ -571,6 +571,7 @@ struct Values {
+     SwitchableSetting<bool> async_presentation{true, Keys::async_presentation};
+     SwitchableSetting<bool> use_hw_shader{true, Keys::use_hw_shader};
+     SwitchableSetting<bool> use_disk_shader_cache{true, Keys::use_disk_shader_cache};
++    SwitchableSetting<bool> keep_draws{false, Keys::keep_draws};
+     SwitchableSetting<bool> use_limit_frames_ahead_of_gpu{false,
+                                                           Keys::use_limit_frames_ahead_of_gpu};
+     SwitchableSetting<bool> use_skip_duplicate_frames{false, Keys::use_skip_duplicate_frames};
+diff --git a/src/video_core/CMakeLists.txt b/src/video_core/CMakeLists.txt
+index 1eafa2d..99986ab 100644
+--- a/src/video_core/CMakeLists.txt
++++ b/src/video_core/CMakeLists.txt
+@@ -20,6 +20,9 @@ add_library(video_core STATIC EXCLUDE_FROM_ALL
+     rasterizer_interface.h
+     renderer_base.cpp
+     renderer_base.h
++    pica/command_header.h
++    pica/command_trace.cpp
++    pica/command_trace.h
+     pica/dirty_regs.h
+     pica/geometry_pipeline.cpp
+     pica/geometry_pipeline.h
+@@ -135,6 +138,7 @@ if (ENABLE_OPENGL)
+         renderer_opengl/gl_rasterizer.cpp
+         renderer_opengl/gl_rasterizer.h
+         renderer_opengl/gl_rasterizer_cache.cpp
++        renderer_opengl/gl_ready_draws.cpp
+         renderer_opengl/gl_resource_manager.cpp
+         renderer_opengl/gl_resource_manager.h
+         renderer_opengl/gl_shader_disk_cache.cpp
+diff --git a/src/video_core/pica/command_header.h b/src/video_core/pica/command_header.h
+new file mode 100644
+index 0000000..17402a7
+--- /dev/null
++++ b/src/video_core/pica/command_header.h
+@@ -0,0 +1,22 @@
++// Copyright 2026 Citra Emulator Project / Azahar Emulator Project
++// Licensed under GPLv3 or any later version
++// Refer to the LICENSE.txt file included.
++
++#pragma once
++
++#include "common/bit_field.h"
++#include "common/common_types.h"
++
++namespace Pica {
++
++/// The second word of each command of a list.
++union CommandHeader {
++    u32 hex;
++    BitField<0, 16, u32> cmd_id;
++    BitField<16, 4, u32> parameter_mask;
++    BitField<20, 8, u32> extra_data_length;
++    BitField<31, 1, u32> group_commands;
++};
++static_assert(sizeof(CommandHeader) == sizeof(u32), "CommandHeader has incorrect size!");
++
++} // namespace Pica
+diff --git a/src/video_core/pica/command_trace.cpp b/src/video_core/pica/command_trace.cpp
+new file mode 100644
+index 0000000..d2bf6a8
+--- /dev/null
++++ b/src/video_core/pica/command_trace.cpp
+@@ -0,0 +1,278 @@
++// Copyright 2026 Citra Emulator Project / Azahar Emulator Project
++// Licensed under GPLv3 or any later version
++// Refer to the LICENSE.txt file included.
++
++#include <algorithm>
++#include <cstddef>
++#include <cstring>
++#include "common/hash.h"
++#include "video_core/pica/command_header.h"
++#include "video_core/pica/command_trace.h"
++
++namespace Pica {
++
++namespace {
++
++/// A node takes about 5 KiB with its draw. Games stay far below this, save for those that make new
++/// states without end.
++constexpr std::size_t MaxNodes = 8192;
++constexpr std::size_t MaxBlocks = 4 * MaxNodes;
++constexpr std::size_t MaxEdges = 32;
++
++enum Kind : u8 {
++    Compared = 1, ///< Decides how a draw is made.
++    Written = 2,  ///< Read when a kept draw is made.
++    Special = 4,  ///< Has an effect of its own.
++    Breaks = 8,   ///< Cannot be learnt.
++};
++
++/// Registers without a line here are compared only.
++constexpr std::array<u8, RegsInternal::NUM_REGS> Kinds = [] {
++    std::array<u8, RegsInternal::NUM_REGS> kinds{};
++    kinds.fill(Compared);
++    const auto set = [&kinds](std::size_t first, std::size_t count, u32 kind) {
++        std::fill_n(kinds.begin() + first, count, static_cast<u8>(kind));
++    };
++    set(PICA_REG_INDEX(irq_request), 16, Breaks);
++
++    set(PICA_REG_INDEX(rasterizer.clip_enable), 5, Compared | Written);
++    set(PICA_REG_INDEX(rasterizer.viewport_depth_range), 2, Written);
++
++    for (const std::size_t unit :
++         {PICA_REG_INDEX(texturing.texture0), PICA_REG_INDEX(texturing.texture1),
++          PICA_REG_INDEX(texturing.texture2)}) {
++        using TextureConfig = TexturingRegs::TextureConfig;
++        set(unit + offsetof(TextureConfig, border_color) / sizeof(u32), 1, Compared | Written);
++        set(unit + offsetof(TextureConfig, lod) / sizeof(u32), 1, Compared | Written);
++    }
++    set(PICA_REG_INDEX(texturing.shadow), 1, Compared | Written);
++    set(PICA_REG_INDEX(texturing.proctex), 6, Compared | Written);
++    set(PICA_REG_INDEX(texturing.proctex_lut_config), 9, Special);
++    for (const std::size_t stage :
++         {PICA_REG_INDEX(texturing.tev_stage0), PICA_REG_INDEX(texturing.tev_stage1),
++          PICA_REG_INDEX(texturing.tev_stage2), PICA_REG_INDEX(texturing.tev_stage3),
++          PICA_REG_INDEX(texturing.tev_stage4), PICA_REG_INDEX(texturing.tev_stage5)}) {
++        using TevStageConfig = TexturingRegs::TevStageConfig;
++        set(stage + offsetof(TevStageConfig, const_color) / sizeof(u32), 1, Written);
++        set(stage + offsetof(TevStageConfig, scales_raw) / sizeof(u32), 1, Compared | Written);
++    }
++    set(PICA_REG_INDEX(texturing.fog_color), 1, Written);
++    set(PICA_REG_INDEX(texturing.fog_lut_offset), 1, Special);
++    set(PICA_REG_INDEX(texturing.fog_lut_data), 8, Special);
++    set(PICA_REG_INDEX(texturing.tev_combiner_buffer_color), 1, Written);
++
++    set(PICA_REG_INDEX(framebuffer.output_merger.blend_const), 2, Compared | Written);
++    set(PICA_REG_INDEX(framebuffer.framebuffer.width), 1, Compared | Written);
++    set(PICA_REG_INDEX(framebuffer.shadow), 1, Compared | Written);
++
++    using LightSrc = LightingRegs::LightSrc;
++    constexpr std::size_t light_size = sizeof(LightSrc) / sizeof(u32);
++    for (std::size_t light = 0; light < 8; light++) {
++        const std::size_t first = PICA_REG_INDEX(lighting.light) + light * light_size;
++        set(first, light_size, Written);
++        set(first + offsetof(LightSrc, config) / sizeof(u32), 1, Compared | Written);
++    }
++    set(PICA_REG_INDEX(lighting.global_ambient), 1, Written);
++    set(PICA_REG_INDEX(lighting.config0), 2, Compared | Written);
++    set(PICA_REG_INDEX(lighting.lut_config), 1, Special);
++    set(PICA_REG_INDEX(lighting.lut_data), 8, Special);
++    set(PICA_REG_INDEX(lighting.lut_scale), 1, Compared | Written);
++
++    // Where the vertices are, but not their format.
++    set(PICA_REG_INDEX(pipeline.vertex_attributes.base_address), 1, Written);
++    for (std::size_t loader = 0; loader < 12; loader++) {
++        set(PICA_REG_INDEX(pipeline.vertex_attributes.attribute_loaders) + loader * 3, 1, Written);
++    }
++    set(PICA_REG_INDEX(pipeline.index_array), 1, Written);
++    set(PICA_REG_INDEX(pipeline.num_vertices), 1, Written);
++    set(PICA_REG_INDEX(pipeline.use_gs), 1, Compared | Written);
++    set(PICA_REG_INDEX(pipeline.vertex_offset), 1, Written);
++    set(PICA_REG_INDEX(pipeline.vs_default_attributes_setup.index), 1, Compared | Special);
++    set(PICA_REG_INDEX(pipeline.vs_default_attributes_setup.set_value), 3, Special);
++    set(PICA_REG_INDEX(pipeline.command_buffer), 6, Breaks);
++    set(PICA_REG_INDEX(pipeline.gs_unit_exclusive_configuration), 1, Compared | Written);
++
++    for (const std::size_t unit : {PICA_REG_INDEX(gs), PICA_REG_INDEX(vs)}) {
++        const auto at = [unit](std::size_t offset) { return unit + offset / sizeof(u32); };
++        set(at(offsetof(ShaderRegs, bool_uniforms)), 5, Compared | Special);
++        set(at(offsetof(ShaderRegs, uniform_setup)), 9, Special);
++        set(at(offsetof(ShaderRegs, program.offset)), 1, Compared | Written);
++        set(at(offsetof(ShaderRegs, program.set_word)), 8, Compared | Special);
++        set(at(offsetof(ShaderRegs, swizzle_patterns.offset)), 1, Compared | Written);
++        set(at(offsetof(ShaderRegs, swizzle_patterns.set_word)), 8, Compared | Special);
++    }
++    return kinds;
++}();
++
++/// Whether the value of a register belongs to the node. The registers through which a program is
++/// sent hold its last words only: the hashes of the program stand for them.
++constexpr bool InNode(std::size_t reg) {
++    const auto is_word_of = [reg](std::size_t first) { return reg >= first && reg < first + 8; };
++    return (Kinds[reg] & Compared) != 0 && !is_word_of(PICA_REG_INDEX(gs.program.set_word)) &&
++           !is_word_of(PICA_REG_INDEX(gs.swizzle_patterns.set_word)) &&
++           !is_word_of(PICA_REG_INDEX(vs.program.set_word)) &&
++           !is_word_of(PICA_REG_INDEX(vs.swizzle_patterns.set_word));
++}
++
++bool IsSame(const CommandTrace::Block& block, std::span<const u32> words) {
++    return words.size() >= block.words.size() &&
++           std::ranges::all_of(block.compared, [&](const auto& run) {
++               return std::memcmp(words.data() + run.at, block.words.data() + run.at,
++                                  run.count * sizeof(u32)) == 0;
++           });
++}
++
++/// Finds in the words of a block what to compare and what to write.
++class BlockReader {
++public:
++    BlockReader(CommandTrace::Block& block_, std::vector<bool>& compared_)
++        : block{block_}, compared{compared_} {}
++
++    /// Returns false if the block cannot be learnt.
++    bool Read() {
++        const std::vector<u32>& words = block.words;
++        for (u32 at = 0; at + 1 < words.size();) {
++            const CommandHeader header{words[at + 1]};
++            const u32 reg = header.cmd_id;
++            const u32 extra = header.extra_data_length;
++            const bool consecutive = header.group_commands != 0;
++            mask = static_cast<u8>(header.parameter_mask);
++            if (at + 2 + extra > words.size() || !Add(reg, at, 1, true)) {
++                return false;
++            }
++            for (u32 i = 0; consecutive && i < extra; i++) {
++                if (!Add(reg + 1 + i, at + 2 + i, 1, true)) {
++                    return false;
++                }
++            }
++            if (!consecutive && extra != 0 && !Add(reg, at + 2, extra, false)) {
++                return false;
++            }
++            at += 2 + extra;
++            if (at % 2 != 0) {
++                // A command takes an even number of words. The last one may hold anything.
++                if (at < words.size()) {
++                    compared[at] = false;
++                }
++                at++;
++            }
++        }
++        return true;
++    }
++
++private:
++    bool Add(u32 reg, u32 at, u32 count, bool first) {
++        if (drawn) {
++            // What a command writes after it drew does not belong to the draw.
++            return false;
++        }
++        if (reg >= Kinds.size()) {
++            return true;
++        }
++        drawn = reg == PICA_REG_INDEX(pipeline.trigger_draw) ||
++                reg == PICA_REG_INDEX(pipeline.trigger_draw_indexed);
++        const u8 kind = Kinds[reg];
++        if (!(kind & Compared)) {
++            std::fill_n(compared.begin() + at, count, false);
++        }
++        if (kind & (Written | Special)) {
++            block.writes.push_back({.at = at,
++                                    .count = static_cast<u16>(count),
++                                    .reg = static_cast<u16>(reg),
++                                    .mask = mask,
++                                    .special = (kind & Special) != 0,
++                                    .first = first});
++        }
++        if (!(kind & Special)) {
++            block.commands += count;
++        }
++        return !(kind & Breaks);
++    }
++
++    CommandTrace::Block& block;
++    std::vector<bool>& compared;
++    u8 mask{};
++    bool drawn{};
++};
++
++} // Anonymous namespace
++
++void CommandTrace::Clear() {
++    nodes.clear();
++    blocks.clear();
++}
++
++void CommandTrace::Trim() {
++    if (nodes.size() > MaxNodes || blocks.size() > MaxBlocks) {
++        Clear();
++    }
++}
++
++CommandTrace::Node& CommandTrace::Find(const RegsInternal& regs, u64 program_hash,
++                                       u64 swizzle_hash) {
++    std::array<u32, RegsInternal::NUM_REGS> key;
++    for (u32 i = 0; i < key.size(); i++) {
++        key[i] = InNode(i) ? regs.reg_array[i] : 0;
++    }
++    const u64 hash = Common::HashCombine(Common::ComputeHash64(key.data(), sizeof(key)),
++                                         program_hash, swizzle_hash);
++    auto& node = nodes[hash];
++    if (!node) {
++        node = std::make_unique<Node>();
++        node->regs = regs.reg_array;
++        node->topology = regs.pipeline.triangle_topology;
++    }
++    return *node;
++}
++
++const CommandTrace::Edge* CommandTrace::Match(const Node& node, std::span<const u32> words) {
++    const auto edge = std::ranges::find_if(
++        node.edges, [&](const Edge& candidate) { return IsSame(*candidate.block, words); });
++    return edge != node.edges.end() ? &*edge : nullptr;
++}
++
++void CommandTrace::Learn(Node& from, Node& to, std::span<const u32> words, bool indexed) {
++    if (Match(from, words)) {
++        return;
++    }
++    auto block = std::make_unique<Block>();
++    block->words.assign(words.begin(), words.end());
++    block->indexed = indexed;
++    std::vector<bool> compared(words.size(), true);
++    if (!BlockReader{*block, compared}.Read()) {
++        return;
++    }
++    u64 hash = Common::HashCombine(words.size(), indexed);
++    for (u32 at = 0; at < words.size(); at++) {
++        if (!compared[at]) {
++            continue;
++        }
++        if (at == 0 || !compared[at - 1]) {
++            block->compared.push_back({at, 0});
++        }
++        block->compared.back().count++;
++    }
++    for (const auto& run : block->compared) {
++        hash = Common::HashCombine(
++            hash, run.at, Common::ComputeHash64(words.data() + run.at, run.count * sizeof(u32)));
++    }
++    auto& known = blocks[hash];
++    if (!known) {
++        known = std::move(block);
++    }
++    if (from.edges.size() == MaxEdges) {
++        from.edges.erase(from.edges.begin());
++    }
++    from.edges.push_back({known.get(), &to});
++}
++
++void CommandTrace::Restore(const Node& node, RegsInternal& regs, DirtyRegs& dirty_regs) {
++    for (u32 i = 0; i < Kinds.size(); i++) {
++        if (Kinds[i] == Compared && regs.reg_array[i] != node.regs[i]) {
++            regs.reg_array[i] = node.regs[i];
++            dirty_regs.Set(i);
++        }
++    }
++}
++
++} // namespace Pica
+diff --git a/src/video_core/pica/command_trace.h b/src/video_core/pica/command_trace.h
+new file mode 100644
+index 0000000..e31cc91
+--- /dev/null
++++ b/src/video_core/pica/command_trace.h
+@@ -0,0 +1,85 @@
++// Copyright 2026 Citra Emulator Project / Azahar Emulator Project
++// Licensed under GPLv3 or any later version
++// Refer to the LICENSE.txt file included.
++
++#pragma once
++
++#include <array>
++#include <memory>
++#include <span>
++#include <unordered_map>
++#include <vector>
++#include "common/common_types.h"
++#include "video_core/pica/dirty_regs.h"
++#include "video_core/pica/regs_internal.h"
++#include "video_core/rasterizer_interface.h"
++
++namespace Pica {
++
++/// Learns the command lists of a game and recognizes them when they come again.
++///
++/// A list is cut in blocks, each of which ends with a draw. What a block leaves in the registers
++/// depends only on its words and on the registers before it, so lists are walks in a graph: its
++/// nodes are the states of the registers at a draw, its edges the blocks that lead from one to the
++/// next. On a known edge, the registers that decide how the draw is made need not be written, and
++/// the draw can be the one that the renderer kept for the node. Blocks that differ only in the
++/// values that change at each picture (uniforms, colors, where the vertices are) are the same.
++class CommandTrace {
++public:
++    /// Words of a block to carry out even when the block is known.
++    struct Write {
++        u32 at;    ///< Place of the first word in the block.
++        u16 count; ///< Words, all for the same register.
++        u16 reg;
++        u8 mask;
++        bool special; ///< The register has an effect of its own, besides its value.
++        bool first;   ///< The first word of a command.
++    };
++
++    struct Block {
++        struct Run {
++            u32 at, count;
++        };
++        std::vector<u32> words;
++        std::vector<Run> compared; ///< The words that make the block what it is.
++        std::vector<Write> writes;
++        u32 commands{}; ///< Words for registers without an effect of their own.
++        bool indexed{}; ///< The draw takes indices.
++    };
++
++    struct Node;
++    struct Edge {
++        const Block* block;
++        Node* to;
++    };
++    struct Node {
++        std::array<u32, RegsInternal::NUM_REGS> regs;
++        PipelineRegs::TriangleTopology topology;
++        std::vector<Edge> edges;
++        std::unique_ptr<VideoCore::ReadyDraw> draw;
++    };
++
++    /// Forgets everything. No node may be in use.
++    void Clear();
++
++    /// Forgets everything once too much is known. No node may be in use.
++    void Trim();
++
++    /// Returns the node of these registers and of the vertex program with these hashes.
++    Node& Find(const RegsInternal& regs, u64 program_hash, u64 swizzle_hash);
++
++    /// Returns the edge that the next words follow, or null.
++    static const Edge* Match(const Node& node, std::span<const u32> words);
++
++    /// Learns the words that led from one node to the next.
++    void Learn(Node& from, Node& to, std::span<const u32> words, bool indexed);
++
++    /// Writes the registers that known blocks leave aside.
++    static void Restore(const Node& node, RegsInternal& regs, DirtyRegs& dirty_regs);
++
++private:
++    std::unordered_map<u64, std::unique_ptr<Node>> nodes;
++    std::unordered_map<u64, std::unique_ptr<Block>> blocks;
++};
++
++} // namespace Pica
+diff --git a/src/video_core/pica/pica_core.cpp b/src/video_core/pica/pica_core.cpp
+index 60d8f4a..2dfb4be 100644
+--- a/src/video_core/pica/pica_core.cpp
++++ b/src/video_core/pica/pica_core.cpp
+@@ -10,6 +10,7 @@
+ #include "core/core.h"
+ #include "core/memory.h"
+ #include "video_core/debug_utils/debug_utils.h"
++#include "video_core/pica/command_header.h"
+ #include "video_core/pica/pica_core.h"
+ #include "video_core/pica/vertex_loader.h"
+ #include "video_core/rasterizer_interface.h"
+@@ -58,15 +59,6 @@ public:
+     }
+ };
+ 
+-union CommandHeader {
+-    u32 hex;
+-    BitField<0, 16, u32> cmd_id;
+-    BitField<16, 4, u32> parameter_mask;
+-    BitField<20, 8, u32> extra_data_length;
+-    BitField<31, 1, u32> group_commands;
+-};
+-static_assert(sizeof(CommandHeader) == sizeof(u32), "CommandHeader has incorrect size!");
+-
+ PicaCore::PicaCore(Memory::MemorySystem& memory_, std::shared_ptr<DebugContext> debug_context_)
+     : memory{memory_}, debug_context{std::move(debug_context_)},
+       geometry_pipeline{regs.internal, gs_unit, gs_setup},
+@@ -130,6 +122,8 @@ void PicaCore::InitializeRegs() {
+ 
+ void PicaCore::BindRasterizer(VideoCore::RasterizerInterface* rasterizer) {
+     this->rasterizer = rasterizer;
++    // The draws that the last one kept are of no use to this one.
++    trace.Clear();
+ }
+ 
+ void PicaCore::SetInterruptHandler(Service::GSP::InterruptHandler& signal_interrupt) {
+@@ -258,12 +252,32 @@ void PicaCore::ProcessCmdList(PAddr list, u32 size) [[hot]] {
+     const u8* head = memory.GetPhysicalPointer(list);
+     cmd_list.Reset(list, head, size);
+ 
++    trace.Trim();
++    is_learning = rasterizer->KeepsDraws() && Settings::values.use_hw_shader && !debug_context &&
++                  !track_drawn_targets;
++    node = is_learning ? &CurrentNode() : nullptr;
++    block_start = 0;
++    drew = false;
++    bool at_block = is_learning;
++    SCOPE_EXIT({ LeaveKnownBlocks(); });
++
+     bool stop_requested = false;
+     bool skip_fast_path = false;
+     while (cmd_list.current_index < cmd_list.length) {
+         if (stop_requested) [[unlikely]] {
+             break;
+         }
++        if (is_learning && std::exchange(drew, false)) {
++            LearnBlock();
++            at_block = true;
++        }
++        if (at_block) {
++            at_block = false;
++            while (DrawKnownBlock()) {
++            }
++            LeaveKnownBlocks();
++            continue;
++        }
+         if (cmd_list.current_index % 2 != 0) {
+             cmd_list.current_index++;
+         }
+@@ -614,6 +628,8 @@ void PicaCore::HandleSpecialReg(u32 id, u32 value, bool& stop_requested) {
+         const u32 size = regs.internal.pipeline.command_buffer.GetSize(index);
+         const u8* head = memory.GetPhysicalPointer(addr);
+         cmd_list.Reset(addr, head, size);
++        // A block is learnt from one list only.
++        block_start.reset();
+         break;
+     }
+ 
+@@ -993,7 +1009,9 @@ void PicaCore::SubmitImmediate(u32 value) {
+         return;
+     }
+ 
+-    // When index is 0xF the attribute is used for immediate mode drawing.
++    // When index is 0xF the attribute is used for immediate mode drawing. What draws this way does
++    // not end a block, so it cannot be learnt.
++    block_start.reset();
+     immediate.input_vertex[immediate.current_attribute] = attribute;
+     if (immediate.current_attribute < regs.internal.pipeline.max_input_attrib_index) {
+         immediate.current_attribute++;
+@@ -1042,6 +1060,12 @@ void PicaCore::DrawImmediate() {
+     }
+ }
+ 
++/// Returns true if a draw leaves no vertices for the next one.
++static bool MakesWholeTriangles(PipelineRegs::TriangleTopology topology, u32 num_vertices) {
++    return topology == PipelineRegs::TriangleTopology::Strip ||
++           topology == PipelineRegs::TriangleTopology::Fan || num_vertices % 3 == 0;
++}
++
+ void PicaCore::DrawArrays(bool is_indexed) {
+     MICROPROFILE_SCOPE(GPU_Drawing);
+ 
+@@ -1063,21 +1087,23 @@ void PicaCore::DrawArrays(bool is_indexed) {
+         // this, so this is left unimplemented for now. Revisit this when an issue is found in
+         // games.
+ 
+-        bool accelerate_draw = Settings::values.use_hw_shader && primitive_assembler.IsEmpty();
+-        const auto topology = primitive_assembler.GetTopology();
+-        if (topology == PipelineRegs::TriangleTopology::Shader ||
+-            topology == PipelineRegs::TriangleTopology::List) {
+-            accelerate_draw = accelerate_draw && (regs.internal.pipeline.num_vertices % 3) == 0;
+-        }
+-        return accelerate_draw;
++        return Settings::values.use_hw_shader && primitive_assembler.IsEmpty() &&
++               MakesWholeTriangles(primitive_assembler.GetTopology(),
++                                   regs.internal.pipeline.num_vertices);
+     }();
+ 
+     // Add vertices to the delay generator.
+     delay_generator.AddVertices(regs.internal.pipeline.num_vertices,
+                                 regs.internal.pipeline.triangle_topology);
++    drew = true;
++    drew_indexed = is_indexed;
++    ready_draw.reset();
+ 
+     // Attempt to use hardware vertex shaders if possible.
+     if (accelerate_draw && rasterizer->AccelerateDrawBatch(is_indexed)) {
++        if (is_learning) {
++            ready_draw = rasterizer->KeepDraw();
++        }
+         return;
+     }
+ 
+@@ -1092,6 +1118,74 @@ void PicaCore::DrawArrays(bool is_indexed) {
+     }
+ }
+ 
++CommandTrace::Node& PicaCore::CurrentNode() {
++    return trace.Find(regs.internal, vs_setup.GetProgramCodeHash(), vs_setup.GetSwizzleDataHash());
++}
++
++bool PicaCore::DrawKnownBlock() {
++    const u32 start = (cmd_list.current_index + 1) & ~1u;
++    block_start = start;
++    if (start >= cmd_list.length || !primitive_assembler.IsEmpty()) {
++        return false;
++    }
++    const std::span words{cmd_list.head + start, cmd_list.length - start};
++    const CommandTrace::Edge* const edge = CommandTrace::Match(*node, words);
++    if (!edge || !edge->to->draw || !rasterizer->IsReady(*edge->to->draw)) {
++        return false;
++    }
++
++    const CommandTrace::Block& block = *edge->block;
++    bool stop_requested = false;
++    for (const CommandTrace::Write& write : block.writes) {
++        const u32* const values = words.data() + write.at;
++        if (!write.special) {
++            const u32 mask = ExpandBitsToBytes[write.mask];
++            u32& reg = regs.internal.reg_array[write.reg];
++            reg = (reg & ~mask) | (values[write.count - 1] & mask);
++            dirty_regs.Set(write.reg);
++        } else if (write.first) {
++            WriteInternalReg(write.reg, values[0], write.mask, stop_requested);
++        } else {
++            WriteInternalRegBatch(write.reg, values, write.count, write.mask, stop_requested);
++        }
++    }
++    delay_generator.AddCommands(block.commands);
++    node = edge->to;
++    in_known_blocks = true;
++    cmd_list.current_index = start + static_cast<u32>(block.words.size());
++
++    const u32 num_vertices = regs.internal.pipeline.num_vertices;
++    if (MakesWholeTriangles(node->topology, num_vertices) &&
++        rasterizer->DrawReady(*node->draw, block.indexed)) {
++        delay_generator.AddVertices(num_vertices, node->topology);
++        return true;
++    }
++    // The registers are the same, but what they point at cannot be drawn this way.
++    LeaveKnownBlocks();
++    node = nullptr;
++    DrawArrays(block.indexed);
++    return false;
++}
++
++void PicaCore::LearnBlock() {
++    CommandTrace::Node* const before = std::exchange(node, &CurrentNode());
++    node->draw = std::move(ready_draw);
++    if (before && block_start) {
++        trace.Learn(*before, *node,
++                    {cmd_list.head + *block_start, cmd_list.current_index - *block_start},
++                    drew_indexed);
++    }
++}
++
++void PicaCore::LeaveKnownBlocks() {
++    if (!std::exchange(in_known_blocks, false)) {
++        return;
++    }
++    CommandTrace::Restore(*node, regs.internal, dirty_regs);
++    primitive_assembler.Reconfigure(regs.internal.pipeline.triangle_topology);
++    rasterizer->LeaveReady();
++}
++
+ void PicaCore::LoadVertices(bool is_indexed) {
+     // Read and validate vertex information from the loaders
+     const auto& pipeline = regs.internal.pipeline;
+diff --git a/src/video_core/pica/pica_core.h b/src/video_core/pica/pica_core.h
+index 6f564c7..a131bb3 100644
+--- a/src/video_core/pica/pica_core.h
++++ b/src/video_core/pica/pica_core.h
+@@ -8,6 +8,7 @@
+ #include <optional>
+ #include "common/common_types.h"
+ #include "core/hle/service/gsp/gsp_interrupt.h"
++#include "video_core/pica/command_trace.h"
+ #include "video_core/pica/dirty_regs.h"
+ #include "video_core/pica/geometry_pipeline.h"
+ #include "video_core/pica/packed_attribute.h"
+@@ -177,6 +178,19 @@ private:
+ 
+     void LoadVertices(bool is_indexed);
+ 
++    /// The node of the registers as they are.
++    CommandTrace::Node& CurrentNode();
++
++    /// Carries out the next words of the list up to a draw, if they are known. Returns false if the
++    /// usual way must go on.
++    bool DrawKnownBlock();
++
++    /// Learns the words that led to the draw that was just made.
++    void LearnBlock();
++
++    /// Writes the registers that known blocks left aside.
++    void LeaveKnownBlocks();
++
+ public:
+     union Regs {
+         static constexpr std::size_t NUM_REGS = 0x732;
+@@ -407,6 +421,16 @@ public:
+     std::array<DrawnTarget, 8> drawn_targets{};
+     u32 last_drawn_target = 0;
+ 
++private:
++    CommandTrace trace;
++    CommandTrace::Node* node{};     ///< The last draw of this list, if lists are learnt.
++    std::optional<u32> block_start; ///< Where the words after it start, if they can be learnt.
++    bool in_known_blocks{};         ///< Some registers are those of the node, not written yet.
++    bool is_learning{};             ///< The draws of this list are to be kept.
++    bool drew{};                    ///< The last command drew,
++    bool drew_indexed{};            ///< with indices.
++    std::unique_ptr<VideoCore::ReadyDraw> ready_draw; ///< What the renderer kept of that draw.
++
+ private:
+     friend class boost::serialization::access;
+     template <class Archive>
+diff --git a/src/video_core/rasterizer_cache/rasterizer_cache.h b/src/video_core/rasterizer_cache/rasterizer_cache.h
+index 643911a..20cdc4e 100644
+--- a/src/video_core/rasterizer_cache/rasterizer_cache.h
++++ b/src/video_core/rasterizer_cache/rasterizer_cache.h
+@@ -655,6 +655,21 @@ typename T::Surface& RasterizerCache<T>::GetTextureSurface(
+     return slot_surfaces[surface_id];
+ }
+ 
++template <class T>
++SurfaceParams RasterizerCache<T>::TextureParams(const Pica::Texture::TextureInfo& info,
++                                                u32 max_level) const {
++    SurfaceParams params;
++    params.addr = info.physical_address;
++    params.width = info.width;
++    params.height = info.height;
++    params.levels = max_level + 1;
++    params.is_tiled = true;
++    params.pixel_format = PixelFormatFromTextureFormat(info.format);
++    params.res_scale = filter != Settings::TextureFilter::NoFilter ? resolution_scale_factor : 1;
++    params.UpdateParams();
++    return params;
++}
++
+ template <class T>
+ SurfaceId RasterizerCache<T>::GetTextureSurface(const Pica::Texture::TextureInfo& info,
+                                                 u32 max_level) {
+@@ -669,19 +684,11 @@ SurfaceId RasterizerCache<T>::GetTextureSurface(const Pica::Texture::TextureInfo
+         return NULL_SURFACE_ID;
+     }
+ 
+-    SurfaceParams params;
+-    params.addr = info.physical_address;
+-    params.width = info.width;
+-    params.height = info.height;
+-    params.levels = max_level + 1;
+-    params.is_tiled = true;
+-    params.pixel_format = PixelFormatFromTextureFormat(info.format);
+-    params.res_scale = filter != Settings::TextureFilter::NoFilter ? resolution_scale_factor : 1;
++    SurfaceParams params = TextureParams(info, max_level);
+     SurfaceFlagBits initial_flags{};
+     if (info.is_shadow_source) {
+         initial_flags |= SurfaceFlagBits::ShadowSource;
+     }
+-    params.UpdateParams();
+ 
+     const u32 min_width = info.width >> max_level;
+     const u32 min_height = info.height >> max_level;
+@@ -1579,6 +1586,11 @@ void RasterizerCache<T>::ClearAll(bool flush) {
+     memory.RasterizerClearSurfaces();
+ }
+ 
++template <class T>
++bool RasterizerCache<T>::IsDirty(PAddr addr, u32 size) const {
++    return boost::icl::intersects(dirty_regions, SurfaceInterval(addr, addr + size));
++}
++
+ template <class T>
+ void RasterizerCache<T>::FlushRegion(PAddr addr, u32 size, SurfaceId flush_surface_id) {
+     if (size == 0) [[unlikely]] {
+@@ -1782,6 +1794,7 @@ void RasterizerCache<T>::UnregisterSurface(SurfaceId surface_id) {
+     ASSERT_MSG(True(surface.flags & SurfaceFlagBits::Registered),
+                "Trying to unregister an already unregistered surface");
+ 
++    removed_surfaces++;
+     surface.flags &= ~SurfaceFlagBits::Registered;
+     RecordDebugOp(SurfaceOp::Unregister, surface.addr, surface.end, &surface);
+     UpdatePagesCachedCount(surface.addr, surface.size, -1);
+diff --git a/src/video_core/rasterizer_cache/rasterizer_cache_base.h b/src/video_core/rasterizer_cache/rasterizer_cache_base.h
+index 9f062de..366ba8d 100644
+--- a/src/video_core/rasterizer_cache/rasterizer_cache_base.h
++++ b/src/video_core/rasterizer_cache/rasterizer_cache_base.h
+@@ -97,6 +97,17 @@ public:
+     /// Perform hardware accelerated memory fill according to the provided configuration
+     bool AccelerateFill(const Pica::MemoryFillConfig& config);
+ 
++    /// Returns how many surfaces were removed so far, to tell if the known ids can be outdated
++    u64 RemovedSurfaces() const noexcept {
++        return removed_surfaces;
++    }
++
++    /// Returns true if some of this memory is newer on the GPU, so that to flush it does something
++    bool IsDirty(PAddr addr, u32 size) const;
++
++    /// Returns what the surface of a texture covers in memory
++    SurfaceParams TextureParams(const Pica::Texture::TextureInfo& info, u32 max_level) const;
++
+     /// Returns a reference to the surface object assigned to surface_id
+     Surface& GetSurface(SurfaceId surface_id);
+ 
+@@ -414,6 +425,7 @@ private:
+     std::unordered_map<SamplerParams, SamplerId> samplers;
+     std::list<SentencedSurface> sentenced;
+     Common::SlotVector<Surface> slot_surfaces;
++    u64 removed_surfaces{};
+     Common::SlotVector<Sampler> slot_samplers;
+     Common::SlotVector<Framebuffer> slot_framebuffers;
+     SurfaceMap dirty_regions;
+diff --git a/src/video_core/rasterizer_interface.h b/src/video_core/rasterizer_interface.h
+index a70a7c5..79faacf 100644
+--- a/src/video_core/rasterizer_interface.h
++++ b/src/video_core/rasterizer_interface.h
+@@ -32,6 +32,11 @@ enum class LoadCallbackStage {
+ using DiskResourceLoadCallback =
+     std::function<void(LoadCallbackStage, std::size_t, std::size_t, const std::string&)>;
+ 
++/// A draw that the renderer kept, to make it again without reading the registers that decide how.
++struct ReadyDraw {
++    virtual ~ReadyDraw() = default;
++};
++
+ class RasterizerInterface {
+ public:
+     virtual ~RasterizerInterface() = default;
+@@ -79,6 +84,30 @@ public:
+         return false;
+     }
+ 
++    /// Returns true if the rasterizer can keep draws
++    virtual bool KeepsDraws() const {
++        return false;
++    }
++
++    /// Keeps the draw that AccelerateDrawBatch just made, if it can be made again
++    virtual std::unique_ptr<ReadyDraw> KeepDraw() {
++        return nullptr;
++    }
++
++    /// Returns true if a kept draw still stands for its registers, and goes where the last one went
++    virtual bool IsReady([[maybe_unused]] ReadyDraw& draw) {
++        return false;
++    }
++
++    /// Makes a draw that is ready, with the vertices and uniforms of now. Returns false if only
++    /// AccelerateDrawBatch or the software path can make it.
++    virtual bool DrawReady([[maybe_unused]] ReadyDraw& draw, [[maybe_unused]] bool is_indexed) {
++        return false;
++    }
++
++    /// Must be called between ready draws and anything else that is asked of the rasterizer
++    virtual void LeaveReady() {}
++
+     virtual void LoadDefaultDiskResources(
+         [[maybe_unused]] const std::atomic_bool& stop_loading,
+         [[maybe_unused]] const DiskResourceLoadCallback& callback) {}
+diff --git a/src/video_core/renderer_opengl/gl_driver.cpp b/src/video_core/renderer_opengl/gl_driver.cpp
+index 0c02521..b6fedf3 100644
+--- a/src/video_core/renderer_opengl/gl_driver.cpp
++++ b/src/video_core/renderer_opengl/gl_driver.cpp
+@@ -8,6 +8,7 @@
+ #include "video_core/custom_textures/custom_format.h"
+ #include "video_core/renderer_opengl/gl_driver.h"
+ #include "video_core/renderer_opengl/gl_vars.h"
++#include "video_core/shader/generator/shader_uniforms.h"
+ 
+ namespace OpenGL {
+ 
+@@ -94,11 +95,14 @@ bool Driver::HasBug(DriverBug bug) const {
+ }
+ 
+ bool Driver::HasDebugTool() {
++    return HasExtension("GL_EXT_debug_tool");
++}
++
++bool Driver::HasExtension(std::string_view name) const {
+     GLint num_extensions;
+     glGetIntegerv(GL_NUM_EXTENSIONS, &num_extensions);
+     for (GLuint index = 0; index < static_cast<GLuint>(num_extensions); ++index) {
+-        const auto name = reinterpret_cast<const char*>(glGetStringi(GL_EXTENSIONS, index));
+-        if (!std::strcmp(name, "GL_EXT_debug_tool")) {
++        if (name == reinterpret_cast<const char*>(glGetStringi(GL_EXTENSIONS, index))) {
+             return true;
+         }
+     }
+@@ -177,6 +181,18 @@ void Driver::CheckExtensionSupport() {
+     nv_fragment_shader_interlock = GLAD_GL_NV_fragment_shader_interlock;
+     intel_fragment_shader_ordering = GLAD_GL_INTEL_fragment_shader_ordering;
+     blend_minmax_factor = GLAD_GL_AMD_blend_minmax_factor || GLAD_GL_NV_blend_minmax_factor;
++
++    // The frontend loads the functions of these two, which the loader of OpenGL ES leaves out. With
++    // OpenGL the shaders are separable, and draws are not kept.
++    GLint max_uniform_block_size;
++    glGetIntegerv(GL_MAX_UNIFORM_BLOCK_SIZE, &max_uniform_block_size);
++    grouped_draws = Settings::values.keep_draws && is_gles && glMultiDrawElementsIndirect &&
++                    glDrawElementsInstancedBaseVertexBaseInstance &&
++                    HasExtension("GL_EXT_multi_draw_indirect") &&
++                    HasExtension("GL_EXT_base_instance") &&
++                    max_uniform_block_size >=
++                        static_cast<GLint>(sizeof(Pica::Shader::Generator::VSPicaUniformSlots));
++
+     is_suitable = GLAD_GL_VERSION_4_3 || GLAD_GL_ES_VERSION_3_2;
+ }
+ 
+diff --git a/src/video_core/renderer_opengl/gl_driver.h b/src/video_core/renderer_opengl/gl_driver.h
+index 542d6a5..1474ccf 100644
+--- a/src/video_core/renderer_opengl/gl_driver.h
++++ b/src/video_core/renderer_opengl/gl_driver.h
+@@ -134,7 +134,13 @@ public:
+         return blend_minmax_factor;
+     }
+ 
++    /// Returns true if several draws can be sent as one, each with its own vertex uniforms
++    bool HasGroupedDraws() const {
++        return grouped_draws;
++    }
++
+ private:
++    bool HasExtension(std::string_view name) const;
+     void ReportDriverInfo();
+     void DeduceGLES();
+     void DeduceVendor();
+@@ -152,6 +158,7 @@ private:
+     bool arb_clear_texture{};
+     bool arb_get_texture_sub_image{};
+     bool clip_cull_distance{};
++    bool grouped_draws{};
+     bool ext_texture_compression_s3tc{};
+     bool arb_texture_compression_bptc{};
+     bool arm_shader_framebuffer_fetch{};
+diff --git a/src/video_core/renderer_opengl/gl_rasterizer.cpp b/src/video_core/renderer_opengl/gl_rasterizer.cpp
+index d6eb0bb..590e06d 100644
+--- a/src/video_core/renderer_opengl/gl_rasterizer.cpp
++++ b/src/video_core/renderer_opengl/gl_rasterizer.cpp
+@@ -2,6 +2,8 @@
+ // Licensed under GPLv3 or any later version
+ // Refer to the LICENSE.txt file included.
+ 
++#include <algorithm>
++#include <numeric>
+ #include "common/alignment.h"
+ #include "common/assert.h"
+ #include "common/literals.h"
+@@ -34,35 +36,8 @@ constexpr std::size_t VERTEX_BUFFER_SIZE = 16_MiB;
+ constexpr std::size_t INDEX_BUFFER_SIZE = 2_MiB;
+ constexpr std::size_t UNIFORM_BUFFER_SIZE = 8_MiB;
+ constexpr std::size_t TEXTURE_BUFFER_SIZE = 2_MiB;
+-
+-GLenum MakePrimitiveMode(Pica::PipelineRegs::TriangleTopology topology) {
+-    switch (topology) {
+-    case Pica::PipelineRegs::TriangleTopology::Shader:
+-    case Pica::PipelineRegs::TriangleTopology::List:
+-        return GL_TRIANGLES;
+-    case Pica::PipelineRegs::TriangleTopology::Fan:
+-        return GL_TRIANGLE_FAN;
+-    case Pica::PipelineRegs::TriangleTopology::Strip:
+-        return GL_TRIANGLE_STRIP;
+-    default:
+-        UNREACHABLE();
+-    }
+-    return GL_TRIANGLES;
+-}
+-
+-GLenum MakeAttributeType(Pica::PipelineRegs::VertexAttributeFormat format) {
+-    switch (format) {
+-    case Pica::PipelineRegs::VertexAttributeFormat::BYTE:
+-        return GL_BYTE;
+-    case Pica::PipelineRegs::VertexAttributeFormat::UBYTE:
+-        return GL_UNSIGNED_BYTE;
+-    case Pica::PipelineRegs::VertexAttributeFormat::SHORT:
+-        return GL_SHORT;
+-    case Pica::PipelineRegs::VertexAttributeFormat::FLOAT:
+-        return GL_FLOAT;
+-    }
+-    return GL_UNSIGNED_BYTE;
+-}
++constexpr std::size_t SLOT_BUFFER_SIZE = 16_MiB;
++constexpr std::size_t COMMAND_BUFFER_SIZE = 1_MiB;
+ 
+ [[nodiscard]] GLsizeiptr TextureBufferSize(const Driver& driver, bool is_lf) {
+     // Use the smallest texel size from the texel views
+@@ -101,6 +76,9 @@ RasterizerOpenGL::RasterizerOpenGL(Memory::MemorySystem& memory, Pica::PicaCore&
+     hw_vao.Create();
+ 
+     glGetIntegerv(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, &uniform_buffer_alignment);
++    // A draw alone uses the first slot, but the whole block must be there.
++    uniform_size_vs_pica =
++        driver.HasGroupedDraws() ? sizeof(VSPicaUniformSlots) : sizeof(VSPicaUniformData);
+     uniform_size_aligned_vs_pica =
+         Common::AlignUp<std::size_t>(sizeof(VSPicaUniformData), uniform_buffer_alignment);
+     uniform_size_aligned_vs =
+@@ -163,6 +141,16 @@ RasterizerOpenGL::RasterizerOpenGL(Memory::MemorySystem& memory, Pica::PicaCore&
+     state.Apply();
+     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, index_buffer.GetHandle());
+ 
++    if (driver.HasGroupedDraws()) {
++        slot_buffer.emplace(driver, GL_COPY_WRITE_BUFFER, SLOT_BUFFER_SIZE);
++        command_buffer.emplace(driver, GL_DRAW_INDIRECT_BUFFER, COMMAND_BUFFER_SIZE);
++        std::array<u32, MaxUniformSlots> slots;
++        std::iota(slots.begin(), slots.end(), 0);
++        slot_numbers.Create();
++        glBindBuffer(GL_COPY_WRITE_BUFFER, slot_numbers.handle);
++        glBufferData(GL_COPY_WRITE_BUFFER, sizeof(slots), slots.data(), GL_STATIC_DRAW);
++    }
++
+     glEnable(GL_BLEND);
+ 
+     // GL_MULTISAMPLE is enabled by default by the OpenGL spec
+@@ -174,6 +162,7 @@ RasterizerOpenGL::RasterizerOpenGL(Memory::MemorySystem& memory, Pica::PicaCore&
+ RasterizerOpenGL::~RasterizerOpenGL() = default;
+ 
+ void RasterizerOpenGL::TickFrame() {
++    target.reset();
+     res_cache.TickFrame();
+ }
+ 
+@@ -189,6 +178,7 @@ void RasterizerOpenGL::LoadDefaultDiskResources(
+     shader_managers.clear();
+     curr_shader_manager = shader_managers.emplace_back(std::make_shared<ShaderProgramManager>(
+         render_window, driver, program_id, !driver.IsOpenGLES(), accurate_color_truncation));
++    programs_serial++;
+ 
+     curr_shader_manager->LoadDiskCache(stop_loading, callback, accurate_mul);
+ }
+@@ -235,6 +225,7 @@ void RasterizerOpenGL::SwitchDiskResources(u64 title_id) {
+     bool prev_applet = curr_shader_manager ? is_applet(curr_shader_manager->GetProgramID()) : false;
+     bool new_applet = is_applet(shader_managers[new_pos]->GetProgramID());
+     curr_shader_manager = shader_managers[new_pos];
++    programs_serial++;
+ 
+     if (prev_applet) {
+         // If we came from an applet, clean up all other applets
+@@ -379,52 +370,31 @@ void RasterizerOpenGL::SetupVertexArray(u8* array_ptr, GLintptr buffer_offset,
+     state.draw.vertex_buffer = vertex_buffer.GetHandle();
+     state.Apply();
+ 
+-    std::array<bool, 16> enable_attributes{};
+-
+-    for (const auto& loader : vertex_attributes.attribute_loaders) {
+-        if (loader.component_count == 0 || loader.byte_count == 0) {
+-            continue;
+-        }
+-
+-        u32 offset = 0;
+-        for (u32 comp = 0; comp < loader.component_count && comp < 12; ++comp) {
+-            u32 attribute_index = loader.GetComponent(comp);
+-            if (attribute_index < 12) {
+-                if (vertex_attributes.GetNumElements(attribute_index) != 0) {
+-                    offset = Common::AlignUp(
+-                        offset, vertex_attributes.GetElementSizeInBytes(attribute_index));
+-
+-                    u32 input_reg = regs.vs.GetRegisterForAttribute(attribute_index);
+-                    GLint size = vertex_attributes.GetNumElements(attribute_index);
+-                    GLenum type = MakeAttributeType(vertex_attributes.GetFormat(attribute_index));
+-                    GLsizei stride = loader.byte_count;
+-                    glVertexAttribPointer(input_reg, size, type, GL_FALSE, stride,
+-                                          reinterpret_cast<GLvoid*>(buffer_offset + offset));
+-                    enable_attributes[input_reg] = true;
+-
+-                    offset += vertex_attributes.GetStride(attribute_index);
+-                }
+-            } else {
+-                // Attribute ids 12, 13, 14 and 15 signify 4, 8, 12 and 16-byte paddings,
+-                // respectively
+-                offset = Common::AlignUp(offset, 4);
+-                offset += (attribute_index - 11) * 4;
+-            }
+-        }
+-
+-        const PAddr data_addr =
+-            base_address + loader.data_offset + (vs_input_index_min * loader.byte_count);
+-
+-        const u32 vertex_num = vs_input_index_max - vs_input_index_min + 1;
+-        const u32 data_size = loader.byte_count * vertex_num;
++    const VertexLayout layout = CurrentVertexLayout();
++    std::array<GLintptr, 12> stream_offsets;
++    for (std::size_t i = 0; i < layout.streams.size(); ++i) {
++        const auto& [loader, stride] = layout.streams[i];
++        const PAddr data_addr = base_address +
++                                vertex_attributes.attribute_loaders[loader].data_offset +
++                                vs_input_index_min * stride;
++        const u32 data_size = stride * (vs_input_index_max - vs_input_index_min + 1);
+ 
+         res_cache.FlushRegion(data_addr, data_size);
+         std::memcpy(array_ptr, memory.GetPhysicalPointer(data_addr), data_size);
+ 
++        stream_offsets[i] = buffer_offset;
+         array_ptr += data_size;
+         buffer_offset += data_size;
+     }
+ 
++    std::array<bool, 16> enable_attributes{};
++    for (const auto& attribute : layout.format) {
++        glVertexAttribPointer(
++            attribute.reg, attribute.size, attribute.type, GL_FALSE,
++            layout.streams[attribute.binding].stride,
++            reinterpret_cast<GLvoid*>(stream_offsets[attribute.binding] + attribute.offset));
++        enable_attributes[attribute.reg] = true;
++    }
+     for (std::size_t i = 0; i < enable_attributes.size(); ++i) {
+         if (enable_attributes[i] != hw_vao_enabled_attributes[i]) {
+             if (enable_attributes[i]) {
+@@ -434,15 +404,15 @@ void RasterizerOpenGL::SetupVertexArray(u8* array_ptr, GLintptr buffer_offset,
+             }
+             hw_vao_enabled_attributes[i] = enable_attributes[i];
+         }
++    }
+ 
+-        if (vertex_attributes.IsDefaultAttribute(i)) {
+-            const u32 reg = regs.vs.GetRegisterForAttribute(i);
+-            if (!enable_attributes[reg]) {
+-                const auto& attr = pica.input_default_attributes[i];
+-                glVertexAttrib4f(reg, attr.x.ToFloat32(), attr.y.ToFloat32(), attr.z.ToFloat32(),
+-                                 attr.w.ToFloat32());
+-            }
+-        }
++    for (const auto& [attribute, reg] : layout.fixed) {
++        const auto& attr = pica.input_default_attributes[attribute];
++        glVertexAttrib4f(reg, attr.x.ToFloat32(), attr.y.ToFloat32(), attr.z.ToFloat32(),
++                         attr.w.ToFloat32());
++    }
++    if (curr_shader_manager->HasUniformSlots()) {
++        glVertexAttribI4ui(UniformSlotRegister, 0, 0, 0, 0);
+     }
+ }
+ 
+@@ -493,7 +463,7 @@ bool RasterizerOpenGL::AccelerateDrawBatch(bool is_indexed) {
+ }
+ 
+ bool RasterizerOpenGL::AccelerateDrawBatchInternal(bool is_indexed) {
+-    const GLenum primitive_mode = MakePrimitiveMode(regs.pipeline.triangle_topology);
++    const GLenum primitive_mode = PicaToGL::PrimitiveMode(regs.pipeline.triangle_topology);
+     const auto vertex_array_info = AnalyzeVertexArray(is_indexed);
+ 
+     if (vertex_array_info.Invalid()) {
+@@ -507,6 +477,7 @@ bool RasterizerOpenGL::AccelerateDrawBatchInternal(bool is_indexed) {
+         return false;
+     }
+ 
++    curr_shader_manager->ApplyTo(state, accurate_mul);
+     state.draw.vertex_buffer = vertex_buffer.GetHandle();
+     state.Apply();
+ 
+@@ -518,7 +489,7 @@ bool RasterizerOpenGL::AccelerateDrawBatchInternal(bool is_indexed) {
+                      vertex_array_info.vs_input_index_max);
+     vertex_buffer.Unmap(vertex_array_info.vs_input_size);
+ 
+-    curr_shader_manager->ApplyTo(state, accurate_mul);
++    // To read back what the GPU wrote can change the state.
+     state.Apply();
+ 
+     if (is_indexed) {
+@@ -558,6 +529,7 @@ void RasterizerOpenGL::DrawTriangles() {
+ bool RasterizerOpenGL::Draw(bool accelerate, bool is_indexed) {
+     MICROPROFILE_SCOPE(OpenGL_Drawing);
+     const DebugScope scope(runtime, Common::Vec4f{}, "RasterizerOpenGL::Draw");
++    target.reset();
+ 
+     SyncDrawState();
+ 
+@@ -687,6 +659,14 @@ bool RasterizerOpenGL::Draw(bool accelerate, bool is_indexed) {
+         }
+     }
+ 
++    if (succeeded && KeepsDraws()) {
++        target = CurrentTarget(*framebuffer, using_color_fb, using_depth_fb);
++        const bool multisampled = framebuffer->color_id &&
++                                  res_cache.GetSurface(framebuffer->color_id).GetSampleCount() > 1;
++        can_keep_draw = accelerate && !shadow_rendering && !emulate_minmax_blend && !multisampled &&
++                        fb_helper.Placements().size() == 1;
++    }
++
+     vertex_batch.clear();
+ 
+     if (shadow_rendering) {
+@@ -849,23 +829,28 @@ void RasterizerOpenGL::UnbindSpecial() {
+ }
+ 
+ void RasterizerOpenGL::FlushAll() {
++    target.reset();
+     res_cache.FlushAll();
+ }
+ 
+ void RasterizerOpenGL::FlushRegion(PAddr addr, u32 size) {
++    target.reset();
+     res_cache.FlushRegion(addr, size);
+ }
+ 
+ void RasterizerOpenGL::InvalidateRegion(PAddr addr, u32 size) {
++    target.reset();
+     res_cache.InvalidateRegion(addr, size);
+ }
+ 
+ void RasterizerOpenGL::FlushAndInvalidateRegion(PAddr addr, u32 size) {
++    target.reset();
+     res_cache.FlushRegion(addr, size);
+     res_cache.InvalidateRegion(addr, size);
+ }
+ 
+ void RasterizerOpenGL::ClearAll(bool flush) {
++    target.reset();
+     res_cache.ClearAll(flush);
+ }
+ 
+@@ -900,14 +885,17 @@ VideoCore::SurfaceDebugResult RasterizerOpenGL::SaveSurfaceToPackForDebug(
+ #endif
+ 
+ bool RasterizerOpenGL::AccelerateDisplayTransfer(const Pica::DisplayTransferConfig& config) {
++    target.reset();
+     return res_cache.AccelerateDisplayTransfer(config);
+ }
+ 
+ bool RasterizerOpenGL::AccelerateTextureCopy(const Pica::DisplayTransferConfig& config) {
++    target.reset();
+     return res_cache.AccelerateTextureCopy(config);
+ }
+ 
+ bool RasterizerOpenGL::AccelerateFill(const Pica::MemoryFillConfig& config) {
++    target.reset();
+     return res_cache.AccelerateFill(config);
+ }
+ 
+@@ -1090,8 +1078,8 @@ void RasterizerOpenGL::UploadUniforms(bool accelerate_draw) {
+         return;
+     }
+ 
+-    std::size_t uniform_size =
+-        uniform_size_aligned_vs_pica + uniform_size_aligned_vs + uniform_size_aligned_fs;
++    std::size_t uniform_size = uniform_size_aligned_vs + uniform_size_aligned_fs +
++                               std::max(uniform_size_vs_pica, uniform_size_aligned_vs_pica);
+     std::size_t used_bytes = 0;
+ 
+     const auto [uniforms, offset, invalidate] =
+@@ -1102,6 +1090,7 @@ void RasterizerOpenGL::UploadUniforms(bool accelerate_draw) {
+         glBindBufferRange(GL_UNIFORM_BUFFER, UniformBindings::VSData, uniform_buffer.GetHandle(),
+                           offset + used_bytes, sizeof(vs_data));
+         vs_data_dirty = false;
++        vs_sent = vs_data;
+         used_bytes += uniform_size_aligned_vs;
+     }
+ 
+@@ -1110,15 +1099,18 @@ void RasterizerOpenGL::UploadUniforms(bool accelerate_draw) {
+         glBindBufferRange(GL_UNIFORM_BUFFER, UniformBindings::FSData, uniform_buffer.GetHandle(),
+                           offset + used_bytes, sizeof(fs_data));
+         fs_data_dirty = false;
++        fs_sent = fs_data;
+         used_bytes += uniform_size_aligned_fs;
+     }
+ 
+-    if (sync_vs_pica || invalidate) {
++    // The draws that do not read these leave them to the next one that does.
++    pica.vs_setup.uniforms_dirty |= invalidate;
++    if (accelerate_draw && pica.vs_setup.uniforms_dirty) {
+         VSPicaUniformData vs_uniforms;
+         vs_uniforms.SetFromRegs(pica.vs_setup);
+         std::memcpy(uniforms + used_bytes, &vs_uniforms, sizeof(vs_uniforms));
+         glBindBufferRange(GL_UNIFORM_BUFFER, UniformBindings::VSPicaData,
+-                          uniform_buffer.GetHandle(), offset + used_bytes, sizeof(vs_uniforms));
++                          uniform_buffer.GetHandle(), offset + used_bytes, uniform_size_vs_pica);
+         pica.vs_setup.uniforms_dirty = false;
+         used_bytes += uniform_size_aligned_vs_pica;
+     }
+diff --git a/src/video_core/renderer_opengl/gl_rasterizer.h b/src/video_core/renderer_opengl/gl_rasterizer.h
+index 17d3367..902a7ee 100644
+--- a/src/video_core/renderer_opengl/gl_rasterizer.h
++++ b/src/video_core/renderer_opengl/gl_rasterizer.h
+@@ -4,12 +4,20 @@
+ 
+ #pragma once
+ 
++#include <array>
++#include <memory>
++#include <optional>
++#include <span>
++#include <unordered_map>
++#include <vector>
++#include <boost/container/static_vector.hpp>
+ #include "video_core/rasterizer_accelerated.h"
+ #include "video_core/rasterizer_interface.h"
+ #include "video_core/renderer_opengl/gl_shader_manager.h"
+ #include "video_core/renderer_opengl/gl_state.h"
+ #include "video_core/renderer_opengl/gl_stream_buffer.h"
+ #include "video_core/renderer_opengl/gl_texture_runtime.h"
++#include "video_core/shader/generator/shader_uniforms.h"
+ 
+ namespace VideoCore {
+ class RendererBase;
+@@ -72,8 +80,140 @@ public:
+     bool AccelerateDisplay(const Pica::FramebufferConfig& config, PAddr framebuffer_addr,
+                            u32 pixel_stride, ScreenInfo& screen_info);
+     bool AccelerateDrawBatch(bool is_indexed) override;
++    bool KeepsDraws() const override;
++    std::unique_ptr<VideoCore::ReadyDraw> KeepDraw() override;
++    bool IsReady(VideoCore::ReadyDraw& ready_draw) override;
++    bool DrawReady(VideoCore::ReadyDraw& ready_draw, bool is_indexed) override;
++    void LeaveReady() override;
+ 
+ private:
++    struct KeptDraw;
++
++    /// Where a draw goes, and the registers that decide it.
++    struct DrawTarget {
++        std::array<u32, 17> regs;
++        bool color, depth;
++        VideoCore::SurfaceId color_id, depth_id;
++        GLuint framebuffer;
++        std::array<GLint, 4> viewport;
++
++        bool operator==(const DrawTarget&) const = default;
++    };
++
++    struct VertexAttribute {
++        u32 reg, size, binding, offset;
++        GLenum type;
++
++        bool operator==(const VertexAttribute&) const = default;
++    };
++    using VertexFormat = boost::container::static_vector<VertexAttribute, 16>;
++
++    /// How the registers say to read the vertices, without where they are.
++    struct VertexLayout {
++        struct Stream {
++            u32 loader, stride;
++        };
++        struct FixedAttribute {
++            u32 attribute, reg;
++        };
++        VertexFormat format;
++        boost::container::static_vector<Stream, 12> streams;
++        boost::container::static_vector<FixedAttribute, 16> fixed; ///< One value for all vertices.
++    };
++
++    struct FormatArray {
++        VertexFormat format;
++        bool with_slots;
++        OGLVertexArray array;
++    };
++
++    struct AttributeValue {
++        u32 reg;
++        std::array<float, 4> value;
++
++        bool operator==(const AttributeValue&) const = default;
++    };
++    using AttributeValues = std::vector<AttributeValue>;
++
++    /// What a kept draw reads each time that it is made.
++    struct DrawData {
++        AttributeValues attributes; ///< Those with one value for all vertices.
++        std::span<const u8> indices;
++        u32 first_vertex; ///< The vertices start there.
++        u32 count;
++        GLenum mode;
++        GLenum index_type;
++    };
++
++    struct GroupedDraw {
++        DrawData data;
++        u32 state; ///< Place in group_states.
++        u32 stride;
++        std::span<const u8> vertices;
++    };
++
++    /// Draws of the same state, sent to the driver as one.
++    struct DrawGroup {
++        struct Command {
++            u32 count, instances, first_index;
++            s32 base_vertex;
++            u32 slot;
++        };
++        static constexpr u32 MaxCommands = 256;
++
++        std::array<Command, MaxCommands> commands;
++        u32 count{};
++        u32 state{}; ///< Place in group_states.
++        GLenum mode{}, index_type{};
++        AttributeValues attributes;
++
++        Pica::Shader::Generator::VSPicaUniformData uniforms; ///< Of the next draw.
++        bool uniforms_known{};                               ///< They are up to date,
++        bool uniforms_written{};                             ///< and in the last slot.
++        u32 slots{Pica::Shader::Generator::MaxUniformSlots}; ///< Written in the bound block.
++    };
++
++    /// Returns the layout of the registers, without what the current program uses for itself
++    VertexLayout CurrentVertexLayout() const;
++
++    DrawTarget CurrentTarget(const Framebuffer& framebuffer, bool color, bool depth) const;
++
++    /// Returns a vertex array that reads the vertex and index buffers with this format
++    GLuint VertexArrayFor(const VertexFormat& format, bool with_slots);
++
++    /// Returns true if the textures that a kept draw uses still hold what its registers name
++    bool HasItsTextures(KeptDraw& draw);
++
++    /// Returns true if the last draw can have written this memory
++    bool IsInTarget(PAddr address, u32 size);
++
++    /// Returns the memory that a kept draw reads, once the GPU wrote it back, or nothing if that
++    /// takes the usual way
++    const u8* ReadForDraw(PAddr address, u32 size);
++
++    /// Uploads the tables that changed, for kept draws
++    void SyncTables();
++
++    void DrawAlone(const KeptDraw& draw, const DrawData& data,
++                   std::span<const std::span<const u8>> vertices);
++
++    /// Makes group.uniforms those of now
++    void SyncGroupUniforms();
++    void AddToGroup(const GroupedDraw& draw);
++    void StartGroup(const GroupedDraw& draw);
++
++    /// Writes the uniforms of the next draw in a slot, of a new block if the bound one is full
++    void WriteSlot();
++
++    /// Sends the draws of the group, if any
++    void SendGroup();
++
++    /// Sends the group, and gives the vertex uniforms back to the draws that are made alone
++    void LeaveGroup();
++
++    /// Leaves out of the next upload the uniforms that the GPU already has
++    void KeepSameUniforms();
++
+     /// Syncs pipeline state from PICA registers
+     void SyncDrawState();
+ 
+@@ -137,6 +277,7 @@ private:
+     OGLStreamBuffer texture_buffer;
+     OGLStreamBuffer texture_lf_buffer;
+     GLint uniform_buffer_alignment;
++    std::size_t uniform_size_vs_pica;
+     std::size_t uniform_size_aligned_vs_pica;
+     std::size_t uniform_size_aligned_vs;
+     std::size_t uniform_size_aligned_fs;
+@@ -145,6 +286,22 @@ private:
+     OGLTexture texture_buffer_lut_rg;
+     OGLTexture texture_buffer_lut_rgba;
+     bool emulate_minmax_blend{};
++
++    std::optional<DrawTarget> target; ///< Where the last draw went, if nothing came since.
++    u32 programs_serial{};            ///< Changes with the shader manager.
++    bool can_keep_draw{};             ///< That draw can be made again from its state alone.
++    std::optional<Pica::Shader::Generator::VSUniformData> vs_sent; ///< What the GPU has.
++    std::optional<Pica::Shader::Generator::FSUniformData> fs_sent;
++    std::vector<FormatArray> vertex_arrays;
++
++    DrawGroup group;
++    std::vector<OpenGLState> group_states;
++    std::unordered_map<u64, u32> known_group_states; ///< Places in group_states, by hash.
++    u32 group_states_serial{};                       ///< Changes when these are cleared.
++    // Only where draws are grouped.
++    std::optional<OGLStreamBuffer> slot_buffer;
++    std::optional<OGLStreamBuffer> command_buffer;
++    OGLBuffer slot_numbers; ///< What a draw reads to know its slot, by instance.
+ };
+ 
+ } // namespace OpenGL
+diff --git a/src/video_core/renderer_opengl/gl_ready_draws.cpp b/src/video_core/renderer_opengl/gl_ready_draws.cpp
+new file mode 100644
+index 0000000..c3b8c9b
+--- /dev/null
++++ b/src/video_core/renderer_opengl/gl_ready_draws.cpp
+@@ -0,0 +1,560 @@
++// Copyright 2026 Citra Emulator Project / Azahar Emulator Project
++// Licensed under GPLv3 or any later version
++// Refer to the LICENSE.txt file included.
++
++#include <algorithm>
++#include <cstring>
++#include <limits>
++#include <numeric>
++#include "common/alignment.h"
++#include "common/hash.h"
++#include "common/math_util.h"
++#include "common/settings.h"
++#include "video_core/pica/pica_core.h"
++#include "video_core/renderer_opengl/gl_driver.h"
++#include "video_core/renderer_opengl/gl_rasterizer.h"
++#include "video_core/renderer_opengl/pica_to_gl.h"
++#include "video_core/shader/generator/shader_gen.h"
++#include "video_core/texture/texture_decode.h"
++
++namespace OpenGL {
++
++using namespace Pica::Shader::Generator;
++
++namespace {
++
++constexpr std::size_t MaxGroupStates = 4096;
++
++/// The indices that stand for draws without any, as only draws with indices are grouped.
++std::span<const u16> SequentialIndices() {
++    static const std::vector<u16> indices = [] {
++        std::vector<u16> result(std::size_t{std::numeric_limits<u16>::max()} + 1);
++        std::iota(result.begin(), result.end(), 0);
++        return result;
++    }();
++    return indices;
++}
++
++/// The room to upload data at an offset that is a multiple of the given one.
++GLsizeiptr UploadRoom(std::span<const u8> data, u32 multiple) {
++    return Common::AlignUp<u64>(data.size() + multiple, 4);
++}
++
++GLintptr Upload(OGLStreamBuffer& buffer, std::span<const u8> data, u32 multiple) {
++    const auto [mapped, offset, _] = buffer.Map(UploadRoom(data, multiple), 4);
++    const u64 skipped = Common::AlignUp<u64>(offset, multiple) - offset;
++    std::memcpy(mapped + skipped, data.data(), data.size());
++    buffer.Unmap(Common::AlignUp<u64>(data.size() + skipped, 4));
++    return offset + skipped;
++}
++
++} // Anonymous namespace
++
++struct RasterizerOpenGL::KeptDraw : VideoCore::ReadyDraw {
++    struct Texture {
++        VideoCore::SurfaceId surface;
++        GLuint handle;
++        Pica::Texture::TextureInfo info;
++        u32 max_level;
++        u32 size; ///< In memory.
++    };
++
++    OpenGLState state;
++    DrawTarget target;
++    u32 programs_serial;
++    Settings::TextureSampling sampling;
++    std::array<Texture, 3> textures;
++    u32 texture_count{};
++    u64 removed_surfaces;
++    std::array<int, 4> scissor;
++    VertexLayout layout;
++    bool has_slots; ///< Its program reads its vertex uniforms from a slot.
++    GLenum mode;
++    std::optional<u32> group_state; ///< Place in group_states, if it can be drawn in a group.
++    u32 group_states_serial{};
++};
++
++RasterizerOpenGL::DrawTarget RasterizerOpenGL::CurrentTarget(const Framebuffer& framebuffer,
++                                                             bool color, bool depth) const {
++    DrawTarget now{.color = color, .depth = depth};
++    now.regs[0] = regs.reg_array[PICA_REG_INDEX(rasterizer.viewport_size_x)];
++    now.regs[1] = regs.reg_array[PICA_REG_INDEX(rasterizer.viewport_size_y)];
++    now.regs[2] = regs.reg_array[PICA_REG_INDEX(rasterizer.viewport_corner)];
++    std::copy_n(regs.reg_array.begin() + PICA_REG_INDEX(framebuffer.framebuffer.allow_color_write),
++                now.regs.size() - 3, now.regs.begin() + 3);
++    now.color_id = framebuffer.color_id;
++    now.depth_id = framebuffer.depth_id;
++    now.framebuffer = framebuffer.Handle();
++    now.viewport = {state.viewport.x, state.viewport.y, state.viewport.width,
++                    state.viewport.height};
++    return now;
++}
++
++RasterizerOpenGL::VertexLayout RasterizerOpenGL::CurrentVertexLayout() const {
++    VertexLayout layout;
++    // The last attribute of a register is the one that counts.
++    const auto add = [](auto& list, const auto& attribute) {
++        const auto known = std::ranges::find_if(
++            list, [&](const auto& other) { return other.reg == attribute.reg; });
++        if (known != list.end()) {
++            *known = attribute;
++        } else {
++            list.push_back(attribute);
++        }
++    };
++    // A game can fill an input that its program does not read, such as the one of the slot.
++    const bool has_slots = curr_shader_manager->HasUniformSlots();
++    const auto is_read = [has_slots](u32 reg) { return !has_slots || reg != UniformSlotRegister; };
++
++    const auto& attributes = regs.pipeline.vertex_attributes;
++    std::array<bool, 16> in_stream{};
++    for (u32 index = 0; index < 12; index++) {
++        const auto& loader = attributes.attribute_loaders[index];
++        if (loader.component_count == 0 || loader.byte_count == 0) {
++            continue;
++        }
++        u32 offset = 0;
++        for (u32 component = 0; component < loader.component_count && component < 12; component++) {
++            const u32 attribute = loader.GetComponent(component);
++            if (attribute >= 12) {
++                // A gap of 4, 8, 12 or 16 bytes.
++                offset = Common::AlignUp(offset, 4) + (attribute - 11) * 4;
++                continue;
++            }
++            offset = Common::AlignUp(offset, attributes.GetElementSizeInBytes(attribute));
++            const u32 reg = regs.vs.GetRegisterForAttribute(attribute);
++            if (is_read(reg)) {
++                add(layout.format,
++                    VertexAttribute{.reg = reg,
++                                    .size = attributes.GetNumElements(attribute),
++                                    .binding = static_cast<u32>(layout.streams.size()),
++                                    .offset = offset,
++                                    .type =
++                                        PicaToGL::AttributeType(attributes.GetFormat(attribute))});
++                in_stream[reg] = true;
++            }
++            offset += attributes.GetStride(attribute);
++        }
++        layout.streams.push_back({.loader = index, .stride = loader.byte_count});
++    }
++
++    for (u32 attribute = 0; attribute < 16; attribute++) {
++        const u32 reg = regs.vs.GetRegisterForAttribute(attribute);
++        if (attributes.IsDefaultAttribute(attribute) && !in_stream[reg] && is_read(reg)) {
++            add(layout.fixed, VertexLayout::FixedAttribute{attribute, reg});
++        }
++    }
++    return layout;
++}
++
++bool RasterizerOpenGL::KeepsDraws() const {
++    // Separable shaders have no program that a state could hold.
++    return driver.IsOpenGLES() && Settings::values.keep_draws;
++}
++
++std::unique_ptr<VideoCore::ReadyDraw> RasterizerOpenGL::KeepDraw() {
++    using TextureType = Pica::TexturingRegs::TextureConfig::TextureType;
++    if (!target || !can_keep_draw) {
++        return nullptr;
++    }
++    auto draw = std::make_unique<KeptDraw>();
++    draw->target = *target;
++    draw->programs_serial = programs_serial;
++    draw->sampling = Settings::values.texture_sampling.GetValue();
++    draw->removed_surfaces = res_cache.RemovedSurfaces();
++    draw->scissor = {fs_data.scissor_x1, fs_data.scissor_y1, fs_data.scissor_x2,
++                     fs_data.scissor_y2};
++    draw->mode = PicaToGL::PrimitiveMode(regs.pipeline.triangle_topology);
++
++    const auto textures = regs.texturing.GetTextures();
++    for (u32 i = 0; i < textures.size(); i++) {
++        const auto& texture = textures[i];
++        if (!texture.enabled) {
++            continue;
++        }
++        if (i == 0 && texture.config.type != TextureType::Texture2D &&
++            texture.config.type != TextureType::Projection2D) {
++            return nullptr;
++        }
++        const auto info =
++            Pica::Texture::TextureInfo::FromPicaRegister(texture.config, texture.format);
++        const u32 max_level =
++            VideoCore::MipLevels(info.width, info.height, texture.config.lod.max_level) - 1;
++        const u32 size = res_cache.TextureParams(info, max_level).size;
++        // Ready draws do not tell the cache that what shares the memory of their target changes.
++        if (IsInTarget(info.physical_address, size)) {
++            return nullptr;
++        }
++        const auto id = res_cache.GetTextureSurface(info, max_level);
++        const Surface& surface = res_cache.GetSurface(id);
++        // The draw used something else than the surface: a copy of it, or a custom material.
++        if (surface.IsCustom() || surface.Handle() != state.texture_units[i].texture_2d) {
++            return nullptr;
++        }
++        draw->textures[draw->texture_count++] = {id, surface.Handle(), info, max_level, size};
++    }
++
++    draw->layout = CurrentVertexLayout();
++    draw->has_slots = curr_shader_manager->HasUniformSlots();
++    const bool can_group = draw->layout.streams.size() == 1 && draw->has_slots;
++    draw->state = state;
++    draw->state.draw.vertex_array = VertexArrayFor(draw->layout.format, can_group);
++    if (can_group) {
++        if (group_states.size() == MaxGroupStates) {
++            group_states.clear();
++            known_group_states.clear();
++            group_states_serial++;
++        }
++        static_assert(std::is_trivially_copyable_v<OpenGLState>);
++        const auto [known, is_new] =
++            known_group_states.try_emplace(Common::ComputeHash64(&draw->state, sizeof(draw->state)),
++                                           static_cast<u32>(group_states.size()));
++        if (is_new) {
++            group_states.push_back(draw->state);
++        }
++        draw->group_state = known->second;
++        draw->group_states_serial = group_states_serial;
++    }
++    return draw;
++}
++
++GLuint RasterizerOpenGL::VertexArrayFor(const VertexFormat& format, bool with_slots) {
++    const auto known = std::ranges::find_if(vertex_arrays, [&](const auto& candidate) {
++        return candidate.with_slots == with_slots && candidate.format == format;
++    });
++    if (known != vertex_arrays.end()) {
++        return known->array.handle;
++    }
++    auto& added = vertex_arrays.emplace_back();
++    added.format = format;
++    added.with_slots = with_slots;
++    added.array.Create();
++    OpenGLState with_array = state;
++    with_array.draw.vertex_array = added.array.handle;
++    with_array.Apply();
++    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, index_buffer.GetHandle());
++    for (const auto& attribute : format) {
++        glVertexAttribFormat(attribute.reg, attribute.size, attribute.type, GL_FALSE,
++                             attribute.offset);
++        glVertexAttribBinding(attribute.reg, attribute.binding);
++        glEnableVertexAttribArray(attribute.reg);
++    }
++    if (with_slots) {
++        glVertexAttribIFormat(UniformSlotRegister, 1, GL_UNSIGNED_INT, 0);
++        glVertexAttribBinding(UniformSlotRegister, UniformSlotRegister);
++        glVertexBindingDivisor(UniformSlotRegister, 1);
++        glBindVertexBuffer(UniformSlotRegister, slot_numbers.handle, 0, sizeof(u32));
++        glEnableVertexAttribArray(UniformSlotRegister);
++    }
++    state.Apply();
++    return added.array.handle;
++}
++
++bool RasterizerOpenGL::IsReady(VideoCore::ReadyDraw& ready_draw) {
++    auto& draw = static_cast<KeptDraw&>(ready_draw);
++    if (!target || *target != draw.target || draw.programs_serial != programs_serial ||
++        draw.sampling != Settings::values.texture_sampling.GetValue() ||
++        (draw.group_state && draw.group_states_serial != group_states_serial)) {
++        return false;
++    }
++    return HasItsTextures(draw);
++}
++
++bool RasterizerOpenGL::HasItsTextures(KeptDraw& draw) {
++    const std::span textures{draw.textures.data(), draw.texture_count};
++    const bool has_all = draw.removed_surfaces == res_cache.RemovedSurfaces();
++    const auto is_valid = [&](const auto& texture) {
++        return res_cache.GetSurface(texture.surface).invalid_regions.empty();
++    };
++    if (!has_all || !std::ranges::all_of(textures, is_valid)) {
++        // To look for the textures again can draw.
++        SendGroup();
++        for (const auto& texture : textures) {
++            if (IsInTarget(texture.info.physical_address, texture.size) ||
++                res_cache.GetTextureSurface(texture.info, texture.max_level) != texture.surface) {
++                return false;
++            }
++        }
++        draw.removed_surfaces = res_cache.RemovedSurfaces();
++    }
++    return std::ranges::all_of(textures, [&](const auto& texture) {
++        const Surface& surface = res_cache.GetSurface(texture.surface);
++        return surface.Handle() == texture.handle && !surface.IsCustom();
++    });
++}
++
++bool RasterizerOpenGL::IsInTarget(PAddr address, u32 size) {
++    const auto overlaps = [&](VideoCore::SurfaceId id) {
++        return id && res_cache.GetSurface(id).Overlaps(address, size);
++    };
++    return target && (overlaps(target->color_id) || overlaps(target->depth_id));
++}
++
++const u8* RasterizerOpenGL::ReadForDraw(PAddr address, u32 size) {
++    // To write the target back would hide from the cache what is drawn there next.
++    if (IsInTarget(address, size)) {
++        return nullptr;
++    }
++    if (res_cache.IsDirty(address, size)) {
++        // To read it back can change the state of the group.
++        SendGroup();
++        res_cache.FlushRegion(address, size);
++    }
++    return memory.GetPhysicalPointer(address);
++}
++
++bool RasterizerOpenGL::DrawReady(VideoCore::ReadyDraw& ready_draw, bool is_indexed) {
++    const auto& draw = static_cast<const KeptDraw&>(ready_draw);
++    const auto& pipeline = regs.pipeline;
++    const PAddr base = pipeline.vertex_attributes.GetPhysicalBaseAddress();
++    const u32 count = pipeline.num_vertices;
++    if (count == 0) {
++        return true;
++    }
++
++    std::span<const u8> indices;
++    u32 first = pipeline.vertex_offset;
++    u32 last = first + count - 1;
++    bool wide_indices = pipeline.index_array.format != 0;
++    if (is_indexed) {
++        const u32 size = count * (wide_indices ? sizeof(u16) : sizeof(u8));
++        const u8* const data = ReadForDraw(base + pipeline.index_array.offset, size);
++        indices = {data, size};
++        if (!data || UploadRoom(indices, 4) > index_buffer.GetSize()) {
++            return false;
++        }
++        if (wide_indices) {
++            std::tie(first, last) =
++                Common::FindMinMax(std::span{reinterpret_cast<const u16*>(data), count});
++        } else {
++            std::tie(first, last) = Common::FindMinMax(indices);
++        }
++    } else if (draw.group_state && first <= last && last < SequentialIndices().size()) {
++        const auto sequence = std::as_bytes(SequentialIndices().subspan(first, count));
++        indices = {reinterpret_cast<const u8*>(sequence.data()), sequence.size()};
++        wide_indices = true;
++    }
++
++    std::array<std::span<const u8>, 12> vertices;
++    GLsizeiptr room = 0;
++    for (std::size_t i = 0; i < draw.layout.streams.size(); i++) {
++        const auto& [loader, stride] = draw.layout.streams[i];
++        const auto& attribute_loader = pipeline.vertex_attributes.attribute_loaders[loader];
++        const u32 size = stride * (last - first + 1);
++        const u8* const data =
++            ReadForDraw(base + attribute_loader.data_offset + first * stride, size);
++        vertices[i] = {data, size};
++        room += UploadRoom(vertices[i], stride);
++        if (!data || room > vertex_buffer.GetSize()) {
++            return false;
++        }
++    }
++
++    SyncDrawUniforms();
++    const std::array<int, 4> scissor{fs_data.scissor_x1, fs_data.scissor_y1, fs_data.scissor_x2,
++                                     fs_data.scissor_y2};
++    if (scissor != draw.scissor) {
++        fs_data.scissor_x1 = draw.scissor[0];
++        fs_data.scissor_y1 = draw.scissor[1];
++        fs_data.scissor_x2 = draw.scissor[2];
++        fs_data.scissor_y2 = draw.scissor[3];
++        fs_data_dirty = true;
++    }
++    SyncTables();
++    KeepSameUniforms();
++
++    AttributeValues attributes(draw.layout.fixed.size());
++    std::ranges::transform(draw.layout.fixed, attributes.begin(), [&](const auto& fixed) {
++        const auto& value = pica.input_default_attributes[fixed.attribute];
++        return AttributeValue{
++            fixed.reg,
++            {value.x.ToFloat32(), value.y.ToFloat32(), value.z.ToFloat32(), value.w.ToFloat32()}};
++    });
++    DrawData data{.attributes = std::move(attributes),
++                  .indices = indices,
++                  .first_vertex = first,
++                  .count = count,
++                  .mode = draw.mode,
++                  .index_type =
++                      static_cast<GLenum>(wide_indices ? GL_UNSIGNED_SHORT : GL_UNSIGNED_BYTE)};
++    if (draw.group_state && !indices.empty()) {
++        SyncGroupUniforms();
++        AddToGroup({.data = std::move(data),
++                    .state = *draw.group_state,
++                    .stride = draw.layout.streams[0].stride,
++                    .vertices = vertices[0]});
++    } else {
++        DrawAlone(draw, data, {vertices.data(), draw.layout.streams.size()});
++    }
++    return true;
++}
++
++void RasterizerOpenGL::SyncTables() {
++    if (pica.proctex.table_dirty || pica.lighting.lut_dirty || pica.fog.lut_dirty) {
++        // New tables can take the place of those that the group uses.
++        SendGroup();
++        SyncAndUploadLUTs();
++        SyncAndUploadLUTsLF();
++    }
++}
++
++void RasterizerOpenGL::DrawAlone(const KeptDraw& draw, const DrawData& data,
++                                 std::span<const std::span<const u8>> vertices) {
++    LeaveGroup();
++    state = draw.state;
++    UploadUniforms(true);
++
++    GLintptr index_offset{};
++    if (!data.indices.empty()) {
++        index_offset = Upload(index_buffer, data.indices, 4);
++    }
++    // All at once, as a second chunk could take the place of the first.
++    std::size_t size = 0;
++    for (const auto& stream : vertices) {
++        size += Common::AlignUp(stream.size(), 4);
++    }
++    const auto [mapped, offset, _] = vertex_buffer.Map(size, 4);
++    std::size_t at = 0;
++    for (std::size_t i = 0; i < vertices.size(); i++) {
++        std::memcpy(mapped + at, vertices[i].data(), vertices[i].size());
++        glBindVertexBuffer(static_cast<GLuint>(i), vertex_buffer.GetHandle(), offset + at,
++                           draw.layout.streams[i].stride);
++        at += Common::AlignUp(vertices[i].size(), 4);
++    }
++    vertex_buffer.Unmap(size);
++    for (const auto& [reg, value] : data.attributes) {
++        glVertexAttrib4fv(reg, value.data());
++    }
++    if (draw.has_slots) {
++        glVertexAttribI4ui(UniformSlotRegister, 0, 0, 0, 0);
++    }
++    if (data.indices.empty()) {
++        glDrawArrays(data.mode, 0, data.count);
++    } else {
++        glDrawElementsBaseVertex(data.mode, data.count, data.index_type,
++                                 reinterpret_cast<const void*>(index_offset),
++                                 -static_cast<GLint>(data.first_vertex));
++    }
++}
++
++void RasterizerOpenGL::SyncGroupUniforms() {
++    if (std::exchange(pica.vs_setup.uniforms_dirty, false) || !group.uniforms_known) {
++        group.uniforms.SetFromRegs(pica.vs_setup);
++        group.uniforms_known = true;
++        group.uniforms_written = false;
++    }
++}
++
++void RasterizerOpenGL::AddToGroup(const GroupedDraw& draw) {
++    const DrawData& data = draw.data;
++    const bool same_state = group.count != 0 && group.state == draw.state &&
++                            group.mode == data.mode && group.index_type == data.index_type &&
++                            group.attributes == data.attributes && !vs_data_dirty && !fs_data_dirty;
++    const bool has_room = group.count < DrawGroup::MaxCommands &&
++                          (group.uniforms_written || group.slots < MaxUniformSlots) &&
++                          vertex_buffer.Fits(UploadRoom(draw.vertices, draw.stride), 4) &&
++                          index_buffer.Fits(UploadRoom(data.indices, 4), 4);
++    if (!same_state || !has_room) {
++        SendGroup();
++        StartGroup(draw);
++    }
++
++    if (!group.uniforms_written) {
++        WriteSlot();
++    }
++    const u32 bytes_per_index = data.index_type == GL_UNSIGNED_SHORT ? 2 : 1;
++    const GLintptr index_offset = Upload(index_buffer, data.indices, 4);
++    // The place of the vertices is counted in vertices, so that the buffer is bound once.
++    const GLintptr vertex_offset = Upload(vertex_buffer, draw.vertices, draw.stride);
++    group.commands[group.count++] = {
++        .count = data.count,
++        .instances = 1,
++        .first_index = static_cast<u32>(index_offset / bytes_per_index),
++        .base_vertex =
++            static_cast<s32>(vertex_offset / draw.stride) - static_cast<s32>(data.first_vertex),
++        .slot = group.slots - 1,
++    };
++}
++
++void RasterizerOpenGL::StartGroup(const GroupedDraw& draw) {
++    state = group_states[draw.state];
++    UploadUniforms(false);
++
++    group.state = draw.state;
++    group.mode = draw.data.mode;
++    group.index_type = draw.data.index_type;
++    group.attributes = draw.data.attributes;
++    for (const auto& [reg, value] : group.attributes) {
++        glVertexAttrib4fv(reg, value.data());
++    }
++    glBindVertexBuffer(0, vertex_buffer.GetHandle(), 0, draw.stride);
++}
++
++void RasterizerOpenGL::WriteSlot() {
++    constexpr GLsizeiptr slot_size = sizeof(VSPicaUniformData);
++    glBindBuffer(GL_COPY_WRITE_BUFFER, slot_buffer->GetHandle());
++    const bool is_full = group.slots == MaxUniformSlots;
++    // The buffer has room for the whole block, so its next slots follow without a gap.
++    const auto [mapped, offset, _] =
++        is_full ? slot_buffer->Map(sizeof(VSPicaUniformSlots), uniform_buffer_alignment)
++                : slot_buffer->Map(slot_size);
++    std::memcpy(mapped, &group.uniforms, slot_size);
++    slot_buffer->Unmap(slot_size);
++    if (is_full) {
++        glBindBufferRange(GL_UNIFORM_BUFFER, UniformBindings::VSPicaData, slot_buffer->GetHandle(),
++                          offset, sizeof(VSPicaUniformSlots));
++        // That also changed the binding through which the other uniforms are written.
++        glBindBuffer(GL_UNIFORM_BUFFER, uniform_buffer.GetHandle());
++        group.slots = 0;
++    }
++    group.slots++;
++    group.uniforms_written = true;
++}
++
++void RasterizerOpenGL::SendGroup() {
++    if (group.count == 0) {
++        return;
++    }
++    if (group.count == 1) {
++        // One draw costs less without the command buffer.
++        const auto& command = group.commands[0];
++        const std::uintptr_t bytes_per_index = group.index_type == GL_UNSIGNED_SHORT ? 2 : 1;
++        glDrawElementsInstancedBaseVertexBaseInstance(
++            group.mode, command.count, group.index_type,
++            reinterpret_cast<const void*>(command.first_index * bytes_per_index), 1,
++            command.base_vertex, command.slot);
++    } else {
++        const u32 size = group.count * sizeof(DrawGroup::Command);
++        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, command_buffer->GetHandle());
++        const auto [mapped, offset, _] = command_buffer->Map(size, 4);
++        std::memcpy(mapped, group.commands.data(), size);
++        command_buffer->Unmap(size);
++        glMultiDrawElementsIndirect(group.mode, group.index_type,
++                                    reinterpret_cast<const void*>(offset), group.count, 0);
++    }
++    group.count = 0;
++}
++
++void RasterizerOpenGL::LeaveGroup() {
++    SendGroup();
++    if (std::exchange(group.uniforms_known, false)) {
++        pica.vs_setup.uniforms_dirty = true;
++        group.slots = MaxUniformSlots;
++    }
++}
++
++void RasterizerOpenGL::LeaveReady() {
++    LeaveGroup();
++    state.draw.vertex_array = hw_vao.handle;
++}
++
++void RasterizerOpenGL::KeepSameUniforms() {
++    if (vs_sent && std::memcmp(&*vs_sent, &vs_data, sizeof(vs_data)) == 0) {
++        vs_data_dirty = false;
++    }
++    if (fs_sent && std::memcmp(&*fs_sent, &fs_data, sizeof(fs_data)) == 0) {
++        fs_data_dirty = false;
++    }
++}
++
++} // namespace OpenGL
+diff --git a/src/video_core/renderer_opengl/gl_shader_manager.cpp b/src/video_core/renderer_opengl/gl_shader_manager.cpp
+index 78b2b96..a3a49fa 100644
+--- a/src/video_core/renderer_opengl/gl_shader_manager.cpp
++++ b/src/video_core/renderer_opengl/gl_shader_manager.cpp
+@@ -265,7 +265,7 @@ public:
+         : separable(separable), accurate_color_truncation(color_truncation),
+           programmable_vertex_shaders(separable), trivial_vertex_shader(driver, separable),
+           fixed_geometry_shaders(separable), fragment_shaders(separable),
+-          disk_cache(title_id, separable) {
++          disk_cache(title_id, separable), uniform_slots(driver.HasGroupedDraws()) {
+         if (separable) {
+             pipeline.Create();
+         }
+@@ -335,9 +335,20 @@ public:
+     FragmentShaders fragment_shaders;
+     // Fragment shader of each register state, to prevent normalizing on every draw
+     std::unordered_map<u64, std::pair<u64, GLuint>> reg_hash_to_fs;
+-    std::unordered_map<u64, OGLProgram> program_cache;
++    struct CachedProgram {
++        CachedProgram() = default;
++        explicit CachedProgram(OGLProgram&& linked)
++            : program{std::move(linked)},
++              has_slots{glGetAttribLocation(program.handle, "uniform_slot") != -1} {}
++
++        OGLProgram program;
++        bool has_slots{}; ///< It reads its vertex uniforms from a slot.
++    };
++    std::unordered_map<u64, CachedProgram> program_cache;
+     OGLPipeline pipeline;
+     ShaderDiskCache disk_cache;
++    bool uniform_slots;
++    bool current_has_slots{};
+ 
+     Pica::Shader::Generator::ExtraVSConfig CalcExtraConfig(
+         const Pica::Shader::Generator::PicaVSConfig& config, bool accurate_mul) {
+@@ -351,6 +362,7 @@ public:
+         res.use_geometry_shader = use_geometry_shader;
+         res.sanitize_mul = accurate_mul;
+         res.separable_shader = separable;
++        res.use_uniform_slots = uniform_slots;
+         res.load_flags.fill(AttribLoadFlags::Float);
+ 
+         return res;
+@@ -455,17 +467,23 @@ void ShaderProgramManager::ApplyTo(OpenGLState& state, bool accurate_mul) {
+         state.draw.program_pipeline = impl->pipeline.handle;
+     } else {
+         const u64 unique_identifier = impl->current.GetConfigHash();
+-        OGLProgram& cached_program = impl->program_cache[unique_identifier];
+-        if (cached_program.handle == 0) {
+-            cached_program.Create(false,
+-                                  std::array{impl->current.vs, impl->current.gs, impl->current.fs});
++        Impl::CachedProgram& cached = impl->program_cache[unique_identifier];
++        if (cached.program.handle == 0) {
++            OGLProgram program;
++            program.Create(false, std::array{impl->current.vs, impl->current.gs, impl->current.fs});
++            cached = Impl::CachedProgram{std::move(program)};
+             auto& disk_cache = impl->disk_cache;
+-            disk_cache.SaveDumpToFile(unique_identifier, cached_program.handle, accurate_mul);
++            disk_cache.SaveDumpToFile(unique_identifier, cached.program.handle, accurate_mul);
+         }
+-        state.draw.shader_program = cached_program.handle;
++        state.draw.shader_program = cached.program.handle;
++        impl->current_has_slots = cached.has_slots;
+     }
+ }
+ 
++bool ShaderProgramManager::HasUniformSlots() const {
++    return impl->current_has_slots;
++}
++
+ u64 ShaderProgramManager::GetProgramID() const {
+     return impl->disk_cache.GetProgramID();
+ }
+diff --git a/src/video_core/renderer_opengl/gl_shader_manager.h b/src/video_core/renderer_opengl/gl_shader_manager.h
+index 1a2b0a0..396c047 100644
+--- a/src/video_core/renderer_opengl/gl_shader_manager.h
++++ b/src/video_core/renderer_opengl/gl_shader_manager.h
+@@ -54,6 +54,9 @@ public:
+ 
+     void ApplyTo(OpenGLState& state, bool accurate_mul);
+ 
++    /// Returns true if the program that was applied last reads its vertex uniforms from a slot
++    bool HasUniformSlots() const;
++
+     u64 GetProgramID() const;
+ 
+ private:
+diff --git a/src/video_core/renderer_opengl/gl_stream_buffer.cpp b/src/video_core/renderer_opengl/gl_stream_buffer.cpp
+index 7bf2f46..add6528 100644
+--- a/src/video_core/renderer_opengl/gl_stream_buffer.cpp
++++ b/src/video_core/renderer_opengl/gl_stream_buffer.cpp
+@@ -101,4 +101,9 @@ void OGLStreamBuffer::Unmap(GLsizeiptr size) {
+     buffer_pos += size;
+ }
+ 
++bool OGLStreamBuffer::Fits(GLsizeiptr size, GLintptr alignment) const {
++    return Common::AlignUp<std::size_t>(buffer_pos, alignment) + size <=
++           static_cast<std::size_t>(buffer_size);
++}
++
+ } // namespace OpenGL
+diff --git a/src/video_core/renderer_opengl/gl_stream_buffer.h b/src/video_core/renderer_opengl/gl_stream_buffer.h
+index 8b3e29f..2fabb42 100644
+--- a/src/video_core/renderer_opengl/gl_stream_buffer.h
++++ b/src/video_core/renderer_opengl/gl_stream_buffer.h
+@@ -32,6 +32,9 @@ public:
+ 
+     void Unmap(GLsizeiptr size);
+ 
++    /// Returns true if mapping a chunk leaves the earlier ones in place
++    bool Fits(GLsizeiptr size, GLintptr alignment) const;
++
+ private:
+     OGLBuffer gl_buffer;
+     GLenum gl_target;
+diff --git a/src/video_core/renderer_opengl/pica_to_gl.h b/src/video_core/renderer_opengl/pica_to_gl.h
+index 3b5d86e..0195e3e 100644
+--- a/src/video_core/renderer_opengl/pica_to_gl.h
++++ b/src/video_core/renderer_opengl/pica_to_gl.h
+@@ -11,6 +11,7 @@
+ #include "core/core.h"
+ #include "video_core/pica/regs_framebuffer.h"
+ #include "video_core/pica/regs_lighting.h"
++#include "video_core/pica/regs_pipeline.h"
+ #include "video_core/pica/regs_texturing.h"
+ 
+ namespace PicaToGL {
+@@ -243,4 +244,33 @@ inline Common::Vec3f LightColor(const Pica::LightingRegs::LightColor& color) {
+     return Common::Vec3u{color.r, color.g, color.b} / 255.0f;
+ }
+ 
++inline GLenum PrimitiveMode(Pica::PipelineRegs::TriangleTopology topology) {
++    switch (topology) {
++    case Pica::PipelineRegs::TriangleTopology::Shader:
++    case Pica::PipelineRegs::TriangleTopology::List:
++        return GL_TRIANGLES;
++    case Pica::PipelineRegs::TriangleTopology::Fan:
++        return GL_TRIANGLE_FAN;
++    case Pica::PipelineRegs::TriangleTopology::Strip:
++        return GL_TRIANGLE_STRIP;
++    default:
++        UNREACHABLE();
++    }
++    return GL_TRIANGLES;
++}
++
++inline GLenum AttributeType(Pica::PipelineRegs::VertexAttributeFormat format) {
++    switch (format) {
++    case Pica::PipelineRegs::VertexAttributeFormat::BYTE:
++        return GL_BYTE;
++    case Pica::PipelineRegs::VertexAttributeFormat::UBYTE:
++        return GL_UNSIGNED_BYTE;
++    case Pica::PipelineRegs::VertexAttributeFormat::SHORT:
++        return GL_SHORT;
++    case Pica::PipelineRegs::VertexAttributeFormat::FLOAT:
++        return GL_FLOAT;
++    }
++    return GL_UNSIGNED_BYTE;
++}
++
+ } // namespace PicaToGL
+diff --git a/src/video_core/shader/generator/glsl_shader_gen.cpp b/src/video_core/shader/generator/glsl_shader_gen.cpp
+index 19c82bf..65eedc2 100644
+--- a/src/video_core/shader/generator/glsl_shader_gen.cpp
++++ b/src/video_core/shader/generator/glsl_shader_gen.cpp
+@@ -9,6 +9,7 @@
+ #include "video_core/shader/generator/glsl_shader_decompiler.h"
+ #include "video_core/shader/generator/glsl_shader_gen.h"
+ #include "video_core/shader/generator/shader_gen.h"
++#include "video_core/shader/generator/shader_uniforms.h"
+ 
+ using VSOutputAttributes = Pica::RasterizerRegs::VSOutputAttributes;
+ 
+@@ -26,6 +27,19 @@ layout (binding = 0, std140) uniform vs_pica_data {
+ } uniforms;
+ )";
+ 
++constexpr std::string_view VSPicaUniformSlotsDef = R"(
++struct pica_uniforms {{
++    uint b;
++    uvec4 i[4];
++    vec4 f[96];
++}};
++layout (binding = 0, std140) uniform vs_pica_data {{
++    pica_uniforms uniform_slots[{}];
++}};
++layout (location = {}) in uint uniform_slot;
++#define uniforms uniform_slots[uniform_slot]
++)";
++
+ // clang-format off
+ constexpr std::string_view VSUniformBlockDef = R"(
+ #ifdef VULKAN
+@@ -188,9 +202,6 @@ std::string GenerateVertexShader(const ShaderSetup& setup, const PicaVSConfig& c
+         out += "#extension GL_ARB_separate_shader_objects : enable\n";
+     }
+ 
+-    out += VSPicaUniformBlockDef;
+-    out += VSUniformBlockDef;
+-
+     std::array<bool, 16> used_regs{};
+     const auto get_input_reg = [&used_regs](u32 reg) {
+         ASSERT(reg < 16);
+@@ -214,6 +225,13 @@ std::string GenerateVertexShader(const ShaderSetup& setup, const PicaVSConfig& c
+         return "";
+     }
+ 
++    if (extra.use_uniform_slots && !used_regs[UniformSlotRegister]) {
++        out += fmt::format(VSPicaUniformSlotsDef, MaxUniformSlots, UniformSlotRegister);
++    } else {
++        out += VSPicaUniformBlockDef;
++    }
++    out += VSUniformBlockDef;
++
+     // input attributes declaration
+     for (std::size_t i = 0; i < used_regs.size(); ++i) {
+         if (used_regs[i]) {
+diff --git a/src/video_core/shader/generator/shader_gen.h b/src/video_core/shader/generator/shader_gen.h
+index afe6d09..05c4481 100644
+--- a/src/video_core/shader/generator/shader_gen.h
++++ b/src/video_core/shader/generator/shader_gen.h
+@@ -150,6 +150,9 @@ struct PicaVSConfig : Common::HashableStruct<PicaVSConfigState> {
+     explicit PicaVSConfig(const Pica::RegsInternal& regs, Pica::ShaderSetup& setup);
+ };
+ 
++/// The vertex input in which a draw finds the number of its uniform slot.
++constexpr u32 UniformSlotRegister = 15;
++
+ /**
+  * This struct contains complementary user/driver information to generate a vertex shader.
+  */
+@@ -158,6 +161,7 @@ struct ExtraVSConfig {
+     u8 use_geometry_shader;
+     u8 sanitize_mul;
+     u8 separable_shader;
++    u8 use_uniform_slots; // Unless the program reads UniformSlotRegister itself
+ 
+     // Load operations to apply to the input vertex data
+     std::array<AttribLoadFlags, 16> load_flags;
+diff --git a/src/video_core/shader/generator/shader_uniforms.h b/src/video_core/shader/generator/shader_uniforms.h
+index f71c527..fad3b14 100644
+--- a/src/video_core/shader/generator/shader_uniforms.h
++++ b/src/video_core/shader/generator/shader_uniforms.h
+@@ -115,4 +115,10 @@ static_assert(sizeof(VSPicaUniformData) == 1616,
+ static_assert(sizeof(VSPicaUniformData) < 16384,
+               "VSPicaUniformData structure must be less than 16kb as per the OpenGL spec");
+ 
++/// The uniforms of several draws, for shaders in which each draw reads its own slot.
++constexpr u32 MaxUniformSlots = 40;
++using VSPicaUniformSlots = std::array<VSPicaUniformData, MaxUniformSlots>;
++static_assert(sizeof(VSPicaUniformSlots) <= 65536,
++              "The slots must fit in the uniform blocks that common GPUs allow");
++
+ } // namespace Pica::Shader::Generator

@@ -1,0 +1,1380 @@
+Draw only what changed in a picture
+
+A picture that starts with the erasure of its buffers is compared with the last
+one drawn there. The erasure and the draws wait until the picture ends. If all
+of them are the same, nothing is drawn. If some differ, only the rectangle that
+these cover is erased and drawn again. If too much changed, all is drawn, and
+after two useless comparisons the next pictures are drawn without waiting.
+
+This works for each picture on its own, so a still bottom screen costs nothing
+while the top one moves. Whatever reads or writes the memory of a picture first
+ends it.
+
+It needs the option "Keep Draws".
+
+diff --git a/src/tests/CMakeLists.txt b/src/tests/CMakeLists.txt
+index cd0a7ee..c32f20c 100644
+--- a/src/tests/CMakeLists.txt
++++ b/src/tests/CMakeLists.txt
+@@ -14,6 +14,7 @@ add_executable(tests
+     audio_core/lle/lle.cpp
+     audio_core/audio_fixures.h
+     audio_core/decoder_tests.cpp
++    video_core/changed_area.cpp
+     video_core/pica_types.cpp
+     video_core/shader.cpp
+     audio_core/merryhime_3ds_audio/merry_audio/merry_audio.cpp
+diff --git a/src/tests/video_core/changed_area.cpp b/src/tests/video_core/changed_area.cpp
+new file mode 100644
+index 0000000..33722d1
+--- /dev/null
++++ b/src/tests/video_core/changed_area.cpp
+@@ -0,0 +1,49 @@
++// Copyright 2026 Citra Emulator Project / Azahar Emulator Project
++// Licensed under GPLv3 or any later version
++// Refer to the LICENSE.txt file included.
++
++#include <array>
++#include <catch2/catch_test_macros.hpp>
++#include "video_core/changed_area.h"
++
++using VideoCore::Area;
++using VideoCore::FindChangedArea;
++
++namespace {
++constexpr Area Left{0, 10, 10, 0};
++constexpr Area Middle{20, 30, 30, 20};
++constexpr Area Right{40, 15, 50, 5};
++const VideoCore::DrawAreas Areas{{1, Left}, {2, Middle}, {3, Right}};
++} // Anonymous namespace
++
++TEST_CASE("FindChangedArea", "[video_core]") {
++    using Draws = std::vector<u64>;
++
++    SECTION("nothing changed") {
++        REQUIRE(FindChangedArea(Draws{1, 2, 3}, Draws{1, 2, 3}, Areas) == Area{});
++    }
++    SECTION("a draw came, left or took the place of another") {
++        REQUIRE(FindChangedArea(Draws{1, 3}, Draws{1, 2, 3}, Areas) == Middle);
++        REQUIRE(FindChangedArea(Draws{1, 2, 3}, Draws{1, 2}, Areas) == Right);
++        REQUIRE(FindChangedArea(Draws{1, 2}, Draws{3, 2}, Areas) == Area{0, 15, 50, 0});
++    }
++    SECTION("the order changed") {
++        const auto changed = FindChangedArea(Draws{1, 2}, Draws{2, 1}, Areas);
++        REQUIRE(changed == Left);
++    }
++    SECTION("a repeated draw") {
++        REQUIRE(FindChangedArea(Draws{1, 1, 2}, Draws{1, 2}, Areas) == Left);
++        REQUIRE(FindChangedArea(Draws{1, 2}, Draws{1, 2, 1}, Areas) == Left);
++    }
++    SECTION("an unknown area matters only for a draw that changed") {
++        REQUIRE(FindChangedArea(Draws{9, 1}, Draws{9, 2}, Areas) == Area{0, 30, 30, 0});
++        REQUIRE(FindChangedArea(Draws{1}, Draws{1, 9}, Areas) == std::nullopt);
++        REQUIRE(FindChangedArea(Draws{9, 1}, Draws{1}, Areas) == std::nullopt);
++    }
++}
++
++TEST_CASE("Overlap of areas", "[video_core]") {
++    REQUIRE(VideoCore::Overlap(Area{0, 10, 10, 0}, Area{9, 20, 20, 9}));
++    REQUIRE_FALSE(VideoCore::Overlap(Area{0, 10, 10, 0}, Area{10, 10, 20, 0}));
++    REQUIRE_FALSE(VideoCore::Overlap(Area{0, 10, 10, 0}, Area{0, 20, 10, 10}));
++}
+diff --git a/src/video_core/CMakeLists.txt b/src/video_core/CMakeLists.txt
+index 99986ab..3350df7 100644
+--- a/src/video_core/CMakeLists.txt
++++ b/src/video_core/CMakeLists.txt
+@@ -1,6 +1,8 @@
+ add_subdirectory(host_shaders)
+ 
+ add_library(video_core STATIC EXCLUDE_FROM_ALL
++    changed_area.cpp
++    changed_area.h
+     custom_textures/custom_format.cpp
+     custom_textures/custom_format.h
+     custom_textures/custom_tex_manager.cpp
+@@ -135,6 +137,7 @@ if (ENABLE_OPENGL)
+         renderer_opengl/gl_blit_helper.h
+         renderer_opengl/gl_driver.cpp
+         renderer_opengl/gl_driver.h
++        renderer_opengl/gl_kept_pictures.cpp
+         renderer_opengl/gl_rasterizer.cpp
+         renderer_opengl/gl_rasterizer.h
+         renderer_opengl/gl_rasterizer_cache.cpp
+diff --git a/src/video_core/changed_area.cpp b/src/video_core/changed_area.cpp
+new file mode 100644
+index 0000000..5da7cf5
+--- /dev/null
++++ b/src/video_core/changed_area.cpp
+@@ -0,0 +1,64 @@
++// Copyright 2026 Citra Emulator Project / Azahar Emulator Project
++// Licensed under GPLv3 or any later version
++// Refer to the LICENSE.txt file included.
++
++#include <algorithm>
++#include <vector>
++#include "video_core/changed_area.h"
++
++namespace VideoCore {
++
++bool Overlap(const Area& a, const Area& b) {
++    return a.left < b.right && b.left < a.right && a.bottom < b.top && b.bottom < a.top;
++}
++
++std::optional<Area> FindChangedArea(std::span<const u64> before, std::span<const u64> after,
++                                    const DrawAreas& areas) {
++    std::optional<Area> changed;
++    const auto add = [&](u64 draw) {
++        const auto found = areas.find(draw);
++        if (found == areas.end()) {
++            return false;
++        }
++        const Area& area = found->second;
++        if (!changed) {
++            changed = area;
++        }
++        changed =
++            Area{std::min(changed->left, area.left), std::max(changed->top, area.top),
++                 std::max(changed->right, area.right), std::min(changed->bottom, area.bottom)};
++        return true;
++    };
++    const auto add_all = [&](std::span<const u64> draws) {
++        return std::ranges::all_of(draws, add);
++    };
++
++    std::unordered_map<u64, std::vector<std::size_t>> places;
++    for (std::size_t i = 0; i < before.size(); i++) {
++        places[before[i]].push_back(i);
++    }
++    // The draws that both have in the same order stay. Any other one changes what it covers.
++    std::size_t next = 0;
++    for (const u64 draw : after) {
++        const auto found = places.find(draw);
++        if (found != places.end()) {
++            const auto place = std::ranges::lower_bound(found->second, next);
++            if (place != found->second.end()) {
++                if (!add_all(before.subspan(next, *place - next))) {
++                    return std::nullopt;
++                }
++                next = *place + 1;
++                continue;
++            }
++        }
++        if (!add(draw)) {
++            return std::nullopt;
++        }
++    }
++    if (!add_all(before.subspan(next))) {
++        return std::nullopt;
++    }
++    return changed.value_or(Area{});
++}
++
++} // namespace VideoCore
+diff --git a/src/video_core/changed_area.h b/src/video_core/changed_area.h
+new file mode 100644
+index 0000000..321d75d
+--- /dev/null
++++ b/src/video_core/changed_area.h
+@@ -0,0 +1,32 @@
++// Copyright 2026 Citra Emulator Project / Azahar Emulator Project
++// Licensed under GPLv3 or any later version
++// Refer to the LICENSE.txt file included.
++
++#pragma once
++
++#include <optional>
++#include <span>
++#include <unordered_map>
++#include "common/common_types.h"
++#include "common/math_util.h"
++
++namespace VideoCore {
++
++/// A part of a picture. The top is above the bottom, as in the surfaces of the rasterizer cache.
++using Area = Common::Rectangle<s32>;
++
++/// Where draws fall, by the hash of all that they are made from.
++using DrawAreas = std::unordered_map<u64, Area>;
++
++[[nodiscard]] bool Overlap(const Area& a, const Area& b);
++
++/**
++ * Compares two pictures, given as the hashes of their draws in order.
++ * @returns the area outside of which both show the same, or nothing if the area of a draw that only
++ * one of them has is unknown.
++ */
++[[nodiscard]] std::optional<Area> FindChangedArea(std::span<const u64> before,
++                                                  std::span<const u64> after,
++                                                  const DrawAreas& areas);
++
++} // namespace VideoCore
+diff --git a/src/video_core/pica/pica_core.cpp b/src/video_core/pica/pica_core.cpp
+index 2dfb4be..d046d3c 100644
+--- a/src/video_core/pica/pica_core.cpp
++++ b/src/video_core/pica/pica_core.cpp
+@@ -1186,6 +1186,44 @@ void PicaCore::LeaveKnownBlocks() {
+     rasterizer->LeaveReady();
+ }
+ 
++std::optional<Common::Rectangle<float>> PicaCore::FindDrawBounds(u32 first_vertex,
++                                                                 u32 last_vertex) {
++    if (in_known_blocks) {
++        CommandTrace::Restore(*node, regs.internal, dirty_regs);
++    }
++    const auto& pipeline = regs.internal.pipeline;
++    const PAddr base_address = pipeline.vertex_attributes.GetPhysicalBaseAddress();
++    const VertexLoader loader{memory, pipeline};
++    regs.internal.rasterizer.ValidateSemantics();
++    shader_engine->SetupBatch(vs_setup, regs.internal.vs.main_offset);
++
++    constexpr float SmallestW = 1e-6f;
++    constexpr float Farthest = 1e6f;
++    constexpr float Infinity = std::numeric_limits<float>::infinity();
++    Common::Rectangle<float> bounds{Infinity, -Infinity, -Infinity, Infinity};
++    ShaderUnit shader_unit;
++    AttributeBuffer default_attributes = input_default_attributes;
++    AttributeBuffer input;
++    AttributeBuffer output;
++    for (u32 vertex = first_vertex; vertex <= last_vertex; vertex++) {
++        loader.LoadVertex(base_address, vertex, vertex, input, default_attributes);
++        shader_unit.LoadInput(regs.internal.vs, input);
++        shader_engine->Run(vs_setup, shader_unit);
++        shader_unit.WriteOutput(regs.internal.vs, output);
++        const auto position = OutputVertex{regs.internal.rasterizer, output}.pos;
++        const float w = position.w.ToFloat32();
++        const float x = position.x.ToFloat32() / w;
++        const float y = position.y.ToFloat32() / w;
++        // Written so that NaN is refused too.
++        if (!(w > SmallestW && std::abs(x) < Farthest && std::abs(y) < Farthest)) {
++            return std::nullopt;
++        }
++        bounds = {std::min(bounds.left, x), std::max(bounds.top, y), std::max(bounds.right, x),
++                  std::min(bounds.bottom, y)};
++    }
++    return bounds;
++}
++
+ void PicaCore::LoadVertices(bool is_indexed) {
+     // Read and validate vertex information from the loaders
+     const auto& pipeline = regs.internal.pipeline;
+diff --git a/src/video_core/pica/pica_core.h b/src/video_core/pica/pica_core.h
+index a131bb3..2dd0980 100644
+--- a/src/video_core/pica/pica_core.h
++++ b/src/video_core/pica/pica_core.h
+@@ -7,6 +7,7 @@
+ #include <array>
+ #include <optional>
+ #include "common/common_types.h"
++#include "common/math_util.h"
+ #include "core/hle/service/gsp/gsp_interrupt.h"
+ #include "video_core/pica/command_trace.h"
+ #include "video_core/pica/dirty_regs.h"
+@@ -152,6 +153,11 @@ public:
+ 
+     std::optional<DrawnTarget> FindDrawnTarget(PAddr address) const;
+ 
++    /// Runs the vertex shader for the draw under way, and returns where these vertices fall on the
++    /// viewport, which goes from -1 to 1. Returns nothing if one of them is not in front of the
++    /// eye.
++    std::optional<Common::Rectangle<float>> FindDrawBounds(u32 first_vertex, u32 last_vertex);
++
+ private:
+     void InitializeRegs();
+ 
+diff --git a/src/video_core/rasterizer_cache/rasterizer_cache.h b/src/video_core/rasterizer_cache/rasterizer_cache.h
+index 20cdc4e..7f5f31d 100644
+--- a/src/video_core/rasterizer_cache/rasterizer_cache.h
++++ b/src/video_core/rasterizer_cache/rasterizer_cache.h
+@@ -419,17 +419,14 @@ bool RasterizerCache<T>::AccelerateFill(const Pica::MemoryFillConfig& config) {
+     const DebugScope scope{runtime, Common::Vec4f{1.f, 0.f, 1.f, 1.f},
+                            "RasterizerCache::AccelerateFill ({})", config.DebugName()};
+ 
+-    SurfaceParams params;
+-    params.addr = config.GetStartAddress();
+-    params.end = config.GetEndAddress();
+-    params.size = params.end - params.addr;
+-    params.type = SurfaceType::Fill;
+-    params.res_scale = std::numeric_limits<u16>::max();
+-    DebugOpScope op_scope(*this, SurfaceOp::MemoryFill, params.addr, params.end, nullptr, nullptr,
++    const SurfaceBase fill{config};
++    DebugOpScope op_scope(*this, SurfaceOp::MemoryFill, fill.addr, fill.end, nullptr, nullptr,
+                           {.fill_value = config.value_32bit});
+ 
+-    SurfaceId fill_surface_id = slot_surfaces.insert(runtime, params);
++    SurfaceId fill_surface_id = slot_surfaces.insert(runtime, fill);
+     Surface& fill_surface = slot_surfaces[fill_surface_id];
++    fill_surface.fill_data = fill.fill_data;
++    fill_surface.fill_size = fill.fill_size;
+ #ifdef ENABLE_SURFACE_VIEWER
+     if (debug_tracking) [[unlikely]] {
+         debug_counters.fills_created++;
+@@ -442,20 +439,36 @@ bool RasterizerCache<T>::AccelerateFill(const Pica::MemoryFillConfig& config) {
+     }
+ #endif
+ 
+-    std::memcpy(&fill_surface.fill_data[0], &config.value_32bit, sizeof(u32));
+-    if (config.fill_32bit) {
+-        fill_surface.fill_size = 4;
+-    } else if (config.fill_24bit) {
+-        fill_surface.fill_size = 3;
+-    } else {
+-        fill_surface.fill_size = 2;
+-    }
+-
+     RegisterSurface(fill_surface_id);
+     InvalidateRegion(fill_surface.addr, fill_surface.size, fill_surface_id);
+     return true;
+ }
+ 
++template <class T>
++SurfaceId RasterizerCache<T>::FindFilledTarget(const Pica::MemoryFillConfig& config) {
++    const SurfaceBase fill{config};
++    SurfaceId target_id{};
++    ForEachSurfaceInRegion(fill.addr, fill.size, [&](SurfaceId surface_id, Surface& surface) {
++        if (True(surface.flags & SurfaceFlagBits::RenderTarget) && surface.addr == fill.addr &&
++            surface.end == fill.end && fill.CanFill(surface, surface.GetInterval())) {
++            target_id = surface_id;
++        }
++    });
++    return target_id;
++}
++
++template <class T>
++void RasterizerCache<T>::FillRect(SurfaceId surface_id, const Pica::MemoryFillConfig& config,
++                                  Common::Rectangle<u32> rect) {
++    Surface& surface = slot_surfaces[surface_id];
++    runtime.ClearTexture(surface, {
++                                      .texture_level = 0,
++                                      .texture_rect = rect,
++                                      .value = SurfaceBase{config}.MakeClearValue(
++                                          surface.addr, surface.pixel_format),
++                                  });
++}
++
+ template <class T>
+ typename T::Surface& RasterizerCache<T>::GetSurface(SurfaceId surface_id) {
+     return slot_surfaces[surface_id];
+@@ -542,6 +555,7 @@ void RasterizerCache<T>::CopySurface(Surface& src_surface, Surface& dst_surface,
+     const u32 dst_sample_count = dst_surface.sample_count;
+     if ((src_scale > dst_scale) || (src_sample_count > dst_sample_count)) {
+         dst_surface.ScaleUp(src_scale, src_sample_count);
++        dst_surface.MarkReplaced();
+         RecordDebugOp(SurfaceOp::ScaleUp, dst_surface.addr, dst_surface.end, &dst_surface, nullptr,
+                       {.scale = dst_surface.res_scale});
+     }
+@@ -1510,6 +1524,7 @@ bool RasterizerCache<T>::ValidateByReinterpretation(Surface& surface, SurfacePar
+         const u8 sample_count = src_surface.sample_count;
+         if ((res_scale > surface.res_scale) || (sample_count > surface.sample_count)) {
+             surface.ScaleUp(res_scale, sample_count);
++            surface.MarkReplaced();
+             RecordDebugOp(SurfaceOp::ScaleUp, surface.addr, surface.end, &surface, nullptr,
+                           {.scale = surface.res_scale});
+         }
+@@ -1722,7 +1737,7 @@ void RasterizerCache<T>::InvalidateRegion(PAddr addr, u32 size, SurfaceId region
+ template <class T>
+ SurfaceId RasterizerCache<T>::CreateSurface(const SurfaceParams& params,
+                                             const SurfaceFlagBits& initial_flags) {
+-    [[maybe_unused]] bool recycled = false;
++    bool recycled = false;
+     const SurfaceId surface_id = [&] {
+         const u64 resource_recycle_tick = runtime.GetResourceRecycleTick();
+         // Try to find a matching texture in the deletion queue
+@@ -1749,6 +1764,9 @@ SurfaceId RasterizerCache<T>::CreateSurface(const SurfaceParams& params,
+         return slot_surfaces.insert(runtime, params, initial_flags);
+     }();
+     Surface& surface = slot_surfaces[surface_id];
++    if (recycled) {
++        surface.MarkReplaced();
++    }
+ #ifdef ENABLE_SURFACE_VIEWER
+     if (debug_tracking) [[unlikely]] {
+         const u32 recycle_count = surface.debug.recycle_count + (recycled ? 1 : 0);
+@@ -1794,7 +1812,9 @@ void RasterizerCache<T>::UnregisterSurface(SurfaceId surface_id) {
+     ASSERT_MSG(True(surface.flags & SurfaceFlagBits::Registered),
+                "Trying to unregister an already unregistered surface");
+ 
+-    removed_surfaces++;
++    if (surface.type != SurfaceType::Fill) {
++        removed_surfaces++;
++    }
+     surface.flags &= ~SurfaceFlagBits::Registered;
+     RecordDebugOp(SurfaceOp::Unregister, surface.addr, surface.end, &surface);
+     UpdatePagesCachedCount(surface.addr, surface.size, -1);
+diff --git a/src/video_core/rasterizer_cache/rasterizer_cache_base.h b/src/video_core/rasterizer_cache/rasterizer_cache_base.h
+index 366ba8d..64031e6 100644
+--- a/src/video_core/rasterizer_cache/rasterizer_cache_base.h
++++ b/src/video_core/rasterizer_cache/rasterizer_cache_base.h
+@@ -97,7 +97,15 @@ public:
+     /// Perform hardware accelerated memory fill according to the provided configuration
+     bool AccelerateFill(const Pica::MemoryFillConfig& config);
+ 
+-    /// Returns how many surfaces were removed so far, to tell if the known ids can be outdated
++    /// Returns the render target that this fill covers exactly and can clear, if there is one
++    SurfaceId FindFilledTarget(const Pica::MemoryFillConfig& config);
++
++    /// Carries out a fill on a part of a surface, in scaled coordinates
++    void FillRect(SurfaceId surface_id, const Pica::MemoryFillConfig& config,
++                  Common::Rectangle<u32> rect);
++
++    /// Returns how many surfaces were removed so far, to tell if the known ids can be outdated.
++    /// Those of fills do not count.
+     u64 RemovedSurfaces() const noexcept {
+         return removed_surfaces;
+     }
+diff --git a/src/video_core/rasterizer_cache/surface_base.cpp b/src/video_core/rasterizer_cache/surface_base.cpp
+index 3d61c72..df02d7a 100644
+--- a/src/video_core/rasterizer_cache/surface_base.cpp
++++ b/src/video_core/rasterizer_cache/surface_base.cpp
+@@ -4,6 +4,7 @@
+ 
+ #include "common/alignment.h"
+ #include "video_core/custom_textures/material.h"
++#include "video_core/pica/regs_external.h"
+ #include "video_core/rasterizer_cache/surface_base.h"
+ #include "video_core/texture/texture_decode.h"
+ 
+@@ -12,8 +13,29 @@ namespace VideoCore {
+ SurfaceBase::SurfaceBase(const SurfaceParams& params, const SurfaceFlagBits& initial_flag_bits)
+     : SurfaceParams{params}, flags(initial_flag_bits) {}
+ 
++SurfaceBase::SurfaceBase(const Pica::MemoryFillConfig& fill) {
++    addr = fill.GetStartAddress();
++    end = fill.GetEndAddress();
++    size = end - addr;
++    type = SurfaceType::Fill;
++    res_scale = std::numeric_limits<u16>::max();
++    std::memcpy(fill_data.data(), &fill.value_32bit, sizeof(u32));
++    if (fill.fill_32bit) {
++        fill_size = 4;
++    } else if (fill.fill_24bit) {
++        fill_size = 3;
++    } else {
++        fill_size = 2;
++    }
++}
++
+ SurfaceBase::~SurfaceBase() = default;
+ 
++u64 SurfaceBase::NewTick() {
++    static u64 last_tick = 0;
++    return ++last_tick;
++}
++
+ bool SurfaceBase::CanFill(const SurfaceParams& dest_surface, SurfaceInterval fill_interval) const {
+     if (type == SurfaceType::Fill && IsRegionValid(fill_interval) &&
+         boost::icl::first(fill_interval) >= addr &&
+diff --git a/src/video_core/rasterizer_cache/surface_base.h b/src/video_core/rasterizer_cache/surface_base.h
+index f195184..9d11140 100644
+--- a/src/video_core/rasterizer_cache/surface_base.h
++++ b/src/video_core/rasterizer_cache/surface_base.h
+@@ -9,6 +9,10 @@
+ #include "video_core/rasterizer_cache/surface_params.h"
+ #include "video_core/rasterizer_cache/utils.h"
+ 
++namespace Pica {
++struct MemoryFillConfig;
++}
++
+ namespace VideoCore {
+ 
+ using SurfaceRegions = boost::icl::interval_set<PAddr, std::less, SurfaceInterval>;
+@@ -27,6 +31,8 @@ DECLARE_ENUM_FLAG_OPERATORS(SurfaceFlagBits);
+ 
+ class SurfaceBase : public SurfaceParams {
+ public:
++    /// A surface that stands for a memory fill
++    explicit SurfaceBase(const Pica::MemoryFillConfig& fill);
+     SurfaceBase(const SurfaceParams& params, const SurfaceFlagBits& initial_flag_bits);
+     ~SurfaceBase();
+ 
+@@ -53,10 +59,20 @@ public:
+         return addr < overlap_end && overlap_addr < end;
+     }
+ 
++    /// Changes with what the surface holds. No other surface ever has the same.
+     u64 ModificationTick() const noexcept {
+         return modification_tick;
+     }
+ 
++    /// Changes when another texture stands for the surface, or another surface takes its id
++    u64 TextureTick() const noexcept {
++        return texture_tick;
++    }
++
++    void MarkReplaced() {
++        texture_tick = NewTick();
++    }
++
+     bool IsCustom() const noexcept {
+         return True(flags & SurfaceFlagBits::Custom) && custom_format != CustomPixelFormat::Invalid;
+     }
+@@ -67,12 +83,12 @@ public:
+ 
+     void MarkValid(SurfaceInterval interval) {
+         invalid_regions.erase(interval);
+-        modification_tick++;
++        modification_tick = NewTick();
+     }
+ 
+     void MarkInvalid(SurfaceInterval interval) {
+         invalid_regions.insert(interval);
+-        modification_tick++;
++        modification_tick = NewTick();
+     }
+ 
+     bool IsFullyInvalid() const {
+@@ -81,6 +97,8 @@ public:
+     }
+ 
+ private:
++    static u64 NewTick();
++
+     /// Returns the fill buffer value starting from copy_addr
+     std::array<u8, 4> MakeFillBuffer(PAddr copy_addr);
+ 
+@@ -90,7 +108,8 @@ public:
+     SurfaceRegions invalid_regions;
+     u32 fill_size = 0;
+     std::array<u8, 4> fill_data{};
+-    u64 modification_tick = 1;
++    u64 texture_tick = NewTick();
++    u64 modification_tick = texture_tick;
+ #ifdef ENABLE_SURFACE_VIEWER
+     SurfaceDebugTracking debug{};
+ #endif
+diff --git a/src/video_core/renderer_opengl/gl_kept_pictures.cpp b/src/video_core/renderer_opengl/gl_kept_pictures.cpp
+new file mode 100644
+index 0000000..8e4d9f2
+--- /dev/null
++++ b/src/video_core/renderer_opengl/gl_kept_pictures.cpp
+@@ -0,0 +1,369 @@
++// Copyright 2026 Citra Emulator Project / Azahar Emulator Project
++// Licensed under GPLv3 or any later version
++// Refer to the LICENSE.txt file included.
++
++#include <algorithm>
++#include <cmath>
++#include <cstring>
++#include "common/hash.h"
++#include "video_core/pica/pica_core.h"
++#include "video_core/renderer_opengl/gl_rasterizer.h"
++
++namespace OpenGL {
++
++using namespace Pica::Shader::Generator;
++using VideoCore::Area;
++
++namespace {
++
++/// The most vertices to place in one picture, for the draws that are new and for the others.
++constexpr u32 MaxPlacedVertices = 4096;
++constexpr std::size_t MaxDrawAreas = 4096;
++
++/// A picture that changes all over, as when the camera moves, is not worth comparing each time.
++constexpr u32 MaxUselessComparisons = 2;
++constexpr u32 MaxPauseExponent = 5;
++
++/// Around what a draw covers, for what rasterization rounds.
++constexpr s32 AreaMargin = 2;
++
++template <typename T>
++u64 Hash(const T& value) {
++    static_assert(std::is_trivially_copyable_v<T>);
++    return Common::ComputeHash64(&value, sizeof(value));
++}
++
++/// Adds a value to a list unless it is the last one there. Returns its place.
++template <typename T>
++std::size_t Append(std::vector<T>& list, const T& value) {
++    if (list.empty() || std::memcmp(&list.back(), &value, sizeof(value)) != 0) {
++        list.push_back(value);
++    }
++    return list.size() - 1;
++}
++
++std::size_t Append(std::vector<u8>& bytes, std::span<const u8> added) {
++    const std::size_t at = bytes.size();
++    bytes.insert(bytes.end(), added.begin(), added.end());
++    return at;
++}
++
++/// The place of the tables in their buffer does not show, only what they hold does.
++FSUniformData WithoutTablePlaces(const FSUniformData& uniforms) {
++    FSUniformData result = uniforms;
++    result.fog_lut_offset = 0;
++    result.proctex_noise_lut_offset = 0;
++    result.proctex_color_map_offset = 0;
++    result.proctex_alpha_map_offset = 0;
++    result.proctex_lut_offset = 0;
++    result.proctex_diff_lut_offset = 0;
++    result.lighting_lut_offset = {};
++    return result;
++}
++
++u64 HashTables(const Pica::PicaCore& pica) {
++    return Hash(std::array{Hash(pica.lighting.luts), Hash(pica.fog.lut),
++                           Hash(pica.proctex.noise_table), Hash(pica.proctex.color_map_table),
++                           Hash(pica.proctex.alpha_map_table), Hash(pica.proctex.color_table),
++                           Hash(pica.proctex.color_diff_table)});
++}
++
++} // Anonymous namespace
++
++void RasterizerOpenGL::RememberPicture(const DrawTarget& drawn) {
++    last_picture = nullptr;
++    Picture& picture = pictures[res_cache.GetSurface(drawn.color_id).addr];
++    if (picture.color.texture != drawn.color_texture) {
++        picture = {.color = {.surface = drawn.color_id, .texture = drawn.color_texture}};
++    }
++    if (drawn.depth_id && picture.depth.texture != drawn.depth_texture) {
++        picture.depth = {.surface = drawn.depth_id, .texture = drawn.depth_texture};
++        picture.draws.clear();
++    }
++}
++
++bool RasterizerOpenGL::IsPartOf(const Picture& picture, const DrawTarget& drawn) const {
++    return drawn.color_id && drawn.color_texture == picture.color.texture &&
++           (!drawn.depth_id || drawn.depth_texture == picture.depth.texture);
++}
++
++bool RasterizerOpenGL::OpenPicture(const DrawTarget& drawn) {
++    const auto found = std::ranges::find_if(
++        pictures, [&](const auto& entry) { return IsPartOf(entry.second, drawn); });
++    if (found == pictures.end()) {
++        return false;
++    }
++    Picture& picture = found->second;
++    const bool has_depth = static_cast<bool>(picture.depth.surface);
++    const auto color_fill = FindFill(picture.color.surface);
++    const auto depth_fill = FindFill(picture.depth.surface);
++    if (color_fill == fills.end() || (has_depth && depth_fill == fills.end())) {
++        return false;
++    }
++    if (picture.pause > 0) {
++        picture.pause--;
++        return false;
++    }
++
++    // The same fill over what the last picture left.
++    const auto start = [&](Picture::Buffer& buffer, const HeldFill& fill) {
++        const bool is_same =
++            buffer.tick == res_cache.GetSurface(buffer.surface).ModificationTick() &&
++            buffer.fill.value_32bit == fill.config.value_32bit &&
++            buffer.fill.fill_24bit == fill.config.fill_24bit &&
++            buffer.fill.fill_32bit == fill.config.fill_32bit;
++        buffer.fill = fill.config;
++        return is_same;
++    };
++    is_comparable = !picture.draws.empty();
++    is_comparable &= start(picture.color, *color_fill);
++    is_comparable &= !has_depth || start(picture.depth, *depth_fill);
++
++    open_picture = &picture;
++    last_picture = nullptr;
++    target.reset();
++    new_vertices_left = known_vertices_left = MaxPlacedVertices;
++    waiting.draws.clear();
++    waiting.bytes.clear();
++    waiting.vs_pica.clear();
++    waiting.vs.clear();
++    waiting.fs.clear();
++    return true;
++}
++
++void RasterizerOpenGL::AddToPicture(const GroupedDraw& draw, const DrawTarget& drawn,
++                                    const std::array<u64, 3>& texture_ticks) {
++    if (!tables_hash) {
++        tables_hash = HashTables(pica);
++    }
++    const DrawData& data = draw.data;
++    const u64 attributes_hash = Common::ComputeHash64(
++        data.attributes.data(), data.attributes.size() * sizeof(AttributeValue));
++    const u64 hash = Hash(std::array<u64, 16>{
++        group_states_serial, draw.state, draw.stride, data.mode, data.index_type, data.first_vertex,
++        *tables_hash, attributes_hash, Hash(WithoutTablePlaces(fs_data)), Hash(vs_data),
++        Hash(group.uniforms), Common::ComputeHash64(data.indices.data(), data.indices.size()),
++        Common::ComputeHash64(draw.vertices.data(), draw.vertices.size()), texture_ticks[0],
++        texture_ticks[1], texture_ticks[2]});
++
++    waiting.draws.push_back({
++        .draw = draw,
++        .indices_at = Append(waiting.bytes, data.indices),
++        .vertices_at = Append(waiting.bytes, draw.vertices),
++        .vs_pica = Append(waiting.vs_pica, group.uniforms),
++        .vs = Append(waiting.vs, vs_data),
++        .fs = Append(waiting.fs, fs_data),
++        .hash = hash,
++    });
++    waiting.last_target = drawn;
++
++    if (!is_comparable || draw_areas.contains(hash)) {
++        return;
++    }
++    // The place of a new draw tells what to draw again, and that of another if it is concerned.
++    // The latter can wait for the next pictures.
++    const u32 vertices = static_cast<u32>(draw.vertices.size()) / draw.stride;
++    const bool is_known = std::ranges::find(open_picture->draws, hash) != open_picture->draws.end();
++    u32& left = is_known ? known_vertices_left : new_vertices_left;
++    if (left < vertices) {
++        return;
++    }
++    left -= vertices;
++    if (draw_areas.size() >= MaxDrawAreas) {
++        draw_areas.clear();
++    }
++    if (const auto area = FindArea(draw, drawn)) {
++        draw_areas.emplace(hash, *area);
++    }
++}
++
++std::optional<Area> RasterizerOpenGL::FindArea(const GroupedDraw& draw, const DrawTarget& drawn) {
++#ifdef ENABLE_FREECAM
++    if (vs_data.freecam_matrix != VSUniformData{}.freecam_matrix) {
++        // The program does not place the vertices alone.
++        return std::nullopt;
++    }
++#endif
++    const u32 first = draw.data.first_vertex;
++    const u32 vertices = static_cast<u32>(draw.vertices.size()) / draw.stride;
++    auto bounds = pica.FindDrawBounds(first, first + vertices - 1);
++    if (!bounds) {
++        return std::nullopt;
++    }
++    if (vs_data.flip_viewport) {
++        std::tie(bounds->top, bounds->bottom) = std::pair{-bounds->bottom, -bounds->top};
++    }
++    const auto& [x, y, width, height] = drawn.viewport;
++    const auto place = [](float at, GLint start, GLint size) {
++        return start + (std::clamp(at, -1.f, 1.f) + 1.f) / 2.f * static_cast<float>(size);
++    };
++    const auto lower = [&](float at, GLint start, GLint size) {
++        return static_cast<s32>(std::floor(place(at, start, size))) - AreaMargin;
++    };
++    const auto upper = [&](float at, GLint start, GLint size) {
++        return static_cast<s32>(std::ceil(place(at, start, size))) + AreaMargin;
++    };
++    return Area{lower(bounds->left, x, width), upper(bounds->top, y, height),
++                upper(bounds->right, x, width), lower(bounds->bottom, y, height)};
++}
++
++void RasterizerOpenGL::ClosePicture() {
++    if (!open_picture) {
++        return;
++    }
++    Picture& picture = *std::exchange(open_picture, nullptr);
++    const bool has_depth = static_cast<bool>(picture.depth.surface);
++    const auto take_fill = [&](const Picture::Buffer& buffer) {
++        const auto found = FindFill(buffer.surface);
++        const Pica::MemoryFillConfig config = found->config;
++        fills.erase(found);
++        return config;
++    };
++    const auto color_fill = take_fill(picture.color);
++    const auto depth_fill = has_depth ? std::optional{take_fill(picture.depth)} : std::nullopt;
++
++    std::vector<u64> draws(waiting.draws.size());
++    std::ranges::transform(waiting.draws, draws.begin(), &WaitingDraw::hash);
++    const bool is_same = is_comparable && draws == picture.draws;
++    const Surface& color = res_cache.GetSurface(picture.color.surface);
++    const s32 width = color.GetScaledWidth();
++    const s32 height = color.GetScaledHeight();
++    std::optional<Area> area;
++    if (is_comparable && !is_same) {
++        area = VideoCore::FindChangedArea(picture.draws, draws, draw_areas);
++        if (area) {
++            area = Area{std::clamp(area->left, 0, width), std::clamp(area->top, 0, height),
++                        std::clamp(area->right, 0, width), std::clamp(area->bottom, 0, height)};
++        }
++        if (area && area->GetArea() > width * height / 2) {
++            area.reset();
++        }
++    }
++
++    if (!is_same) {
++        const auto fill = [&](const Picture::Buffer& buffer, const Pica::MemoryFillConfig& config) {
++            const Surface& surface = res_cache.GetSurface(buffer.surface);
++            res_cache.FillRect(buffer.surface, config,
++                               area.value_or(Area{surface.GetScaledRect()}));
++            res_cache.InvalidateRegion(surface.addr, surface.size, buffer.surface);
++        };
++        fill(picture.color, color_fill);
++        if (depth_fill) {
++            fill(picture.depth, *depth_fill);
++        }
++        if (!draws.empty()) {
++            DrawWaiting(area);
++            target = waiting.last_target;
++            last_picture = &picture;
++        }
++    }
++
++    picture.draws = std::move(draws);
++    picture.color.tick = res_cache.GetSurface(picture.color.surface).ModificationTick();
++    if (has_depth) {
++        picture.depth.tick = res_cache.GetSurface(picture.depth.surface).ModificationTick();
++    }
++    if (is_same || area) {
++        picture.useless_comparisons = 0;
++    } else if (is_comparable && ++picture.useless_comparisons >= MaxUselessComparisons) {
++        picture.pause = 1u << std::min(picture.useless_comparisons, MaxPauseExponent);
++        picture.draws.clear();
++    }
++}
++
++void RasterizerOpenGL::DrawWaiting(const std::optional<Area>& area) {
++    clip = area;
++    const VSUniformData last_vs = vs_data;
++    const FSUniformData last_fs = fs_data;
++    std::optional<std::size_t> vs_pica;
++    for (WaitingDraw& entry : waiting.draws) {
++        const auto place = draw_areas.find(entry.hash);
++        if (area && place != draw_areas.end() && !VideoCore::Overlap(*area, place->second)) {
++            continue;
++        }
++        GroupedDraw& draw = entry.draw;
++        draw.data.indices = {waiting.bytes.data() + entry.indices_at, draw.data.indices.size()};
++        draw.vertices = {waiting.bytes.data() + entry.vertices_at, draw.vertices.size()};
++        vs_data = waiting.vs[entry.vs];
++        fs_data = waiting.fs[entry.fs];
++        vs_data_dirty = true;
++        fs_data_dirty = true;
++        KeepSameUniforms();
++        if (vs_pica != entry.vs_pica) {
++            vs_pica = entry.vs_pica;
++            group.uniforms = waiting.vs_pica[entry.vs_pica];
++            group.uniforms_known = true;
++            group.uniforms_written = false;
++        }
++        AddToGroup(draw);
++    }
++    LeaveGroup();
++    clip.reset();
++    vs_data = last_vs;
++    fs_data = last_fs;
++    vs_data_dirty = true;
++    fs_data_dirty = true;
++}
++
++bool RasterizerOpenGL::HoldFill(const Pica::MemoryFillConfig& config) {
++    if (!KeepsDraws()) {
++        return false;
++    }
++    const auto surface = res_cache.FindFilledTarget(config);
++    if (!surface) {
++        return false;
++    }
++    const u64 texture = res_cache.GetSurface(surface).TextureTick();
++    const bool starts_picture = std::ranges::any_of(pictures, [&](const auto& entry) {
++        return entry.second.color.texture == texture || entry.second.depth.texture == texture;
++    });
++    if (starts_picture) {
++        fills.push_back({config, surface});
++    }
++    return starts_picture;
++}
++
++std::vector<RasterizerOpenGL::HeldFill>::iterator RasterizerOpenGL::FindFill(PAddr address,
++                                                                             u32 size) {
++    return std::ranges::find_if(fills, [&](const HeldFill& fill) {
++        return fill.config.GetStartAddress() < address + size &&
++               address < fill.config.GetEndAddress();
++    });
++}
++
++std::vector<RasterizerOpenGL::HeldFill>::iterator RasterizerOpenGL::FindFill(
++    VideoCore::SurfaceId surface) {
++    return std::ranges::find(fills, surface, &HeldFill::surface);
++}
++
++void RasterizerOpenGL::CarryOutAllFills() {
++    for (const HeldFill& fill : std::exchange(fills, {})) {
++        res_cache.AccelerateFill(fill.config);
++    }
++}
++
++void RasterizerOpenGL::BeforeAccess(PAddr address, u32 size) {
++    target.reset();
++    if (open_picture) {
++        const auto is_touched = [&](const Picture::Buffer& buffer) {
++            return buffer.surface && res_cache.GetSurface(buffer.surface).Overlaps(address, size);
++        };
++        if (is_touched(open_picture->color) || is_touched(open_picture->depth)) {
++            ClosePicture();
++            target.reset();
++        }
++    }
++    for (auto fill = FindFill(address, size); fill != fills.end(); fill = FindFill(address, size)) {
++        const Pica::MemoryFillConfig config = fill->config;
++        fills.erase(fill);
++        res_cache.AccelerateFill(config);
++    }
++}
++
++void RasterizerOpenGL::BeforeAccess() {
++    ClosePicture();
++    target.reset();
++    CarryOutAllFills();
++}
++
++} // namespace OpenGL
+diff --git a/src/video_core/renderer_opengl/gl_rasterizer.cpp b/src/video_core/renderer_opengl/gl_rasterizer.cpp
+index 590e06d..13d2c03 100644
+--- a/src/video_core/renderer_opengl/gl_rasterizer.cpp
++++ b/src/video_core/renderer_opengl/gl_rasterizer.cpp
+@@ -36,6 +36,12 @@ constexpr std::size_t VERTEX_BUFFER_SIZE = 16_MiB;
+ constexpr std::size_t INDEX_BUFFER_SIZE = 2_MiB;
+ constexpr std::size_t UNIFORM_BUFFER_SIZE = 8_MiB;
+ constexpr std::size_t TEXTURE_BUFFER_SIZE = 2_MiB;
++constexpr std::size_t MAX_TABLES_LF_SIZE =
++    sizeof(Common::Vec2f) * 256 * Pica::LightingRegs::NumLightingSampler +
++    sizeof(Common::Vec2f) * 128;                                          // fog
++constexpr std::size_t MAX_TABLES_SIZE = sizeof(Common::Vec2f) * 128 * 3 + // noise + color + alpha
++                                        sizeof(Common::Vec4f) * 256 +     // proctex
++                                        sizeof(Common::Vec4f) * 256;      // proctex diff
+ constexpr std::size_t SLOT_BUFFER_SIZE = 16_MiB;
+ constexpr std::size_t COMMAND_BUFFER_SIZE = 1_MiB;
+ 
+@@ -162,8 +168,13 @@ RasterizerOpenGL::RasterizerOpenGL(Memory::MemorySystem& memory, Pica::PicaCore&
+ RasterizerOpenGL::~RasterizerOpenGL() = default;
+ 
+ void RasterizerOpenGL::TickFrame() {
++    ClosePicture();
+     target.reset();
++    const u64 removed_surfaces = res_cache.RemovedSurfaces();
+     res_cache.TickFrame();
++    if (res_cache.RemovedSurfaces() != removed_surfaces) {
++        CarryOutAllFills();
++    }
+ }
+ 
+ void RasterizerOpenGL::LoadDefaultDiskResources(
+@@ -192,6 +203,9 @@ void RasterizerOpenGL::SwitchDiskResources(u64 title_id) {
+         return;
+     }
+ 
++    // The draws that wait need the programs of the current one.
++    ClosePicture();
++
+     // Search for an existing manager
+     size_t new_pos = 0;
+     for (new_pos = 0; new_pos < shader_managers.size(); new_pos++) {
+@@ -529,7 +543,7 @@ void RasterizerOpenGL::DrawTriangles() {
+ bool RasterizerOpenGL::Draw(bool accelerate, bool is_indexed) {
+     MICROPROFILE_SCOPE(OpenGL_Drawing);
+     const DebugScope scope(runtime, Common::Vec4f{}, "RasterizerOpenGL::Draw");
+-    target.reset();
++    BeforeAccess();
+ 
+     SyncDrawState();
+ 
+@@ -665,6 +679,9 @@ bool RasterizerOpenGL::Draw(bool accelerate, bool is_indexed) {
+                                   res_cache.GetSurface(framebuffer->color_id).GetSampleCount() > 1;
+         can_keep_draw = accelerate && !shadow_rendering && !emulate_minmax_blend && !multisampled &&
+                         fb_helper.Placements().size() == 1;
++        if (can_keep_draw && target->color_id) {
++            RememberPicture(*target);
++        }
+     }
+ 
+     vertex_batch.clear();
+@@ -829,28 +846,28 @@ void RasterizerOpenGL::UnbindSpecial() {
+ }
+ 
+ void RasterizerOpenGL::FlushAll() {
+-    target.reset();
++    BeforeAccess();
+     res_cache.FlushAll();
+ }
+ 
+ void RasterizerOpenGL::FlushRegion(PAddr addr, u32 size) {
+-    target.reset();
++    BeforeAccess(addr, size);
+     res_cache.FlushRegion(addr, size);
+ }
+ 
+ void RasterizerOpenGL::InvalidateRegion(PAddr addr, u32 size) {
+-    target.reset();
++    BeforeAccess(addr, size);
+     res_cache.InvalidateRegion(addr, size);
+ }
+ 
+ void RasterizerOpenGL::FlushAndInvalidateRegion(PAddr addr, u32 size) {
+-    target.reset();
++    BeforeAccess(addr, size);
+     res_cache.FlushRegion(addr, size);
+     res_cache.InvalidateRegion(addr, size);
+ }
+ 
+ void RasterizerOpenGL::ClearAll(bool flush) {
+-    target.reset();
++    BeforeAccess();
+     res_cache.ClearAll(flush);
+ }
+ 
+@@ -885,18 +902,26 @@ VideoCore::SurfaceDebugResult RasterizerOpenGL::SaveSurfaceToPackForDebug(
+ #endif
+ 
+ bool RasterizerOpenGL::AccelerateDisplayTransfer(const Pica::DisplayTransferConfig& config) {
+-    target.reset();
++    // The output may be a texture of the draws that wait, or their target.
++    ClosePicture();
++    // Cropping can move the output further, up to the size of the input.
++    const u32 pixels = std::max<u32>(config.input_width, config.output_width) *
++                       std::max<u32>(config.input_height, config.output_height);
++    BeforeAccess(config.GetPhysicalInputAddress(),
++                 pixels * Pica::BytesPerPixel(config.input_format));
++    BeforeAccess(config.GetPhysicalOutputAddress(),
++                 pixels * Pica::BytesPerPixel(config.output_format));
+     return res_cache.AccelerateDisplayTransfer(config);
+ }
+ 
+ bool RasterizerOpenGL::AccelerateTextureCopy(const Pica::DisplayTransferConfig& config) {
+-    target.reset();
++    BeforeAccess();
+     return res_cache.AccelerateTextureCopy(config);
+ }
+ 
+ bool RasterizerOpenGL::AccelerateFill(const Pica::MemoryFillConfig& config) {
+-    target.reset();
+-    return res_cache.AccelerateFill(config);
++    BeforeAccess(config.GetStartAddress(), config.GetEndAddress() - config.GetStartAddress());
++    return HoldFill(config) || res_cache.AccelerateFill(config);
+ }
+ 
+ bool RasterizerOpenGL::AccelerateDisplay(const Pica::FramebufferConfig& config,
+@@ -906,6 +931,8 @@ bool RasterizerOpenGL::AccelerateDisplay(const Pica::FramebufferConfig& config,
+         return false;
+     }
+     MICROPROFILE_SCOPE(OpenGL_Display);
++    BeforeAccess(framebuffer_addr,
++                 pixel_stride * config.height * Pica::BytesPerPixel(config.color_format));
+ 
+     VideoCore::SurfaceParams src_params;
+     src_params.addr = framebuffer_addr;
+@@ -944,19 +971,21 @@ bool RasterizerOpenGL::AccelerateDisplay(const Pica::FramebufferConfig& config,
+     return true;
+ }
+ 
+-void RasterizerOpenGL::SyncAndUploadLUTsLF() {
+-    constexpr std::size_t max_size =
+-        sizeof(Common::Vec2f) * 256 * Pica::LightingRegs::NumLightingSampler +
+-        sizeof(Common::Vec2f) * 128; // fog
++bool RasterizerOpenGL::TablesFit() const {
++    return texture_lf_buffer.Fits(MAX_TABLES_LF_SIZE, sizeof(Common::Vec4f)) &&
++           texture_buffer.Fits(MAX_TABLES_SIZE, sizeof(Common::Vec4f));
++}
+ 
++void RasterizerOpenGL::SyncAndUploadLUTsLF() {
+     if (!pica.lighting.lut_dirty && !pica.fog.lut_dirty) {
+         return;
+     }
+ 
++    tables_hash.reset();
+     std::size_t bytes_used = 0;
+     glBindBuffer(GL_TEXTURE_BUFFER, texture_lf_buffer.GetHandle());
+     const auto [buffer, offset, invalidate] =
+-        texture_lf_buffer.Map(max_size, sizeof(Common::Vec4f));
++        texture_lf_buffer.Map(MAX_TABLES_LF_SIZE, sizeof(Common::Vec4f));
+ 
+     if (invalidate) {
+         pica.lighting.lut_dirty = pica.lighting.LutAllDirty;
+@@ -995,18 +1024,15 @@ void RasterizerOpenGL::SyncAndUploadLUTsLF() {
+ }
+ 
+ void RasterizerOpenGL::SyncAndUploadLUTs() {
+-    constexpr std::size_t max_size =
+-        sizeof(Common::Vec2f) * 128 * 3 + // proctex: noise + color + alpha
+-        sizeof(Common::Vec4f) * 256 +     // proctex
+-        sizeof(Common::Vec4f) * 256;      // proctex diff
+-
+     if (!pica.proctex.table_dirty) {
+         return;
+     }
+ 
++    tables_hash.reset();
+     std::size_t bytes_used = 0;
+     glBindBuffer(GL_TEXTURE_BUFFER, texture_buffer.GetHandle());
+-    const auto [buffer, offset, invalidate] = texture_buffer.Map(max_size, sizeof(Common::Vec4f));
++    const auto [buffer, offset, invalidate] =
++        texture_buffer.Map(MAX_TABLES_SIZE, sizeof(Common::Vec4f));
+ 
+     if (invalidate) {
+         pica.proctex.table_dirty = pica.proctex.TableAllDirty;
+diff --git a/src/video_core/renderer_opengl/gl_rasterizer.h b/src/video_core/renderer_opengl/gl_rasterizer.h
+index 902a7ee..66c6c49 100644
+--- a/src/video_core/renderer_opengl/gl_rasterizer.h
++++ b/src/video_core/renderer_opengl/gl_rasterizer.h
+@@ -11,6 +11,8 @@
+ #include <unordered_map>
+ #include <vector>
+ #include <boost/container/static_vector.hpp>
++#include "video_core/changed_area.h"
++#include "video_core/pica/regs_external.h"
+ #include "video_core/rasterizer_accelerated.h"
+ #include "video_core/rasterizer_interface.h"
+ #include "video_core/renderer_opengl/gl_shader_manager.h"
+@@ -94,6 +96,7 @@ private:
+         std::array<u32, 17> regs;
+         bool color, depth;
+         VideoCore::SurfaceId color_id, depth_id;
++        u64 color_texture, depth_texture; ///< Ticks of their textures.
+         GLuint framebuffer;
+         std::array<GLint, 4> viewport;
+ 
+@@ -173,10 +176,45 @@ private:
+         u32 slots{Pica::Shader::Generator::MaxUniformSlots}; ///< Written in the bound block.
+     };
+ 
++    /// A draw that waits for the rest of its picture. What it reads is in the lists of `waiting`.
++    struct WaitingDraw {
++        GroupedDraw draw;
++        std::size_t indices_at, vertices_at;
++        std::size_t vs_pica, vs, fs;
++        u64 hash;
++    };
++    struct WaitingDraws {
++        std::vector<WaitingDraw> draws;
++        std::vector<u8> bytes;
++        std::vector<Pica::Shader::Generator::VSPicaUniformData> vs_pica;
++        std::vector<Pica::Shader::Generator::VSUniformData> vs;
++        std::vector<Pica::Shader::Generator::FSUniformData> fs;
++        DrawTarget last_target;
++    };
++
++    /// What was last drawn in a color buffer, from the fills that start a picture.
++    struct Picture {
++        struct Buffer {
++            VideoCore::SurfaceId surface;
++            u64 texture; ///< Tick of its texture.
++            Pica::MemoryFillConfig fill;
++            u64 tick; ///< Of the surface, once drawn.
++        };
++        Buffer color{}, depth{};
++        std::vector<u64> draws; ///< Their hashes, or nothing if the next picture can't be compared.
++        u32 useless_comparisons{}; ///< In a row.
++        u32 pause{};               ///< Pictures to draw without comparison.
++    };
++
++    struct HeldFill {
++        Pica::MemoryFillConfig config;
++        VideoCore::SurfaceId surface;
++    };
++
+     /// Returns the layout of the registers, without what the current program uses for itself
+     VertexLayout CurrentVertexLayout() const;
+ 
+-    DrawTarget CurrentTarget(const Framebuffer& framebuffer, bool color, bool depth) const;
++    DrawTarget CurrentTarget(const Framebuffer& framebuffer, bool color, bool depth);
+ 
+     /// Returns a vertex array that reads the vertex and index buffers with this format
+     GLuint VertexArrayFor(const VertexFormat& format, bool with_slots);
+@@ -191,6 +229,12 @@ private:
+     /// takes the usual way
+     const u8* ReadForDraw(PAddr address, u32 size);
+ 
++    /// Returns true if the lighting, fog or proctex tables changed
++    bool HasNewTables() const;
++
++    /// Returns true if new tables leave those of earlier draws in place
++    bool TablesFit() const;
++
+     /// Uploads the tables that changed, for kept draws
+     void SyncTables();
+ 
+@@ -211,6 +255,31 @@ private:
+     /// Sends the group, and gives the vertex uniforms back to the draws that are made alone
+     void LeaveGroup();
+ 
++    /// Notes where a picture is drawn, so that the next one can wait
++    void RememberPicture(const DrawTarget& target);
++    bool IsPartOf(const Picture& picture, const DrawTarget& target) const;
++
++    /// Makes the draws to this target wait, until the picture is complete. Returns false if it is
++    /// not one that can be compared with the last.
++    bool OpenPicture(const DrawTarget& target);
++    void AddToPicture(const GroupedDraw& draw, const DrawTarget& target,
++                      const std::array<u64, 3>& texture_ticks);
++
++    /// Draws what changed since the last picture, which may be nothing or all
++    void ClosePicture();
++    void DrawWaiting(const std::optional<VideoCore::Area>& area);
++    std::optional<VideoCore::Area> FindArea(const GroupedDraw& draw, const DrawTarget& target);
++
++    /// Keeps a fill until it is known if the picture that it starts changed
++    bool HoldFill(const Pica::MemoryFillConfig& config);
++    std::vector<HeldFill>::iterator FindFill(PAddr address, u32 size);
++    std::vector<HeldFill>::iterator FindFill(VideoCore::SurfaceId surface);
++    void CarryOutAllFills();
++
++    /// Must be called before the cache reads or changes this memory, or all of it
++    void BeforeAccess(PAddr address, u32 size);
++    void BeforeAccess();
++
+     /// Leaves out of the next upload the uniforms that the GPU already has
+     void KeepSameUniforms();
+ 
+@@ -301,6 +370,16 @@ private:
+     // Only where draws are grouped.
+     std::optional<OGLStreamBuffer> slot_buffer;
+     std::optional<OGLStreamBuffer> command_buffer;
++    std::unordered_map<PAddr, Picture> pictures; ///< By address of the color buffer.
++    std::vector<HeldFill> fills; ///< Those of the open picture stay until it is closed.
++    Picture* open_picture{};     ///< The one whose draws wait.
++    Picture* last_picture{};     ///< The one that was just drawn at `target`.
++    bool is_comparable{};        ///< The open picture starts as the last one in its place.
++    WaitingDraws waiting;
++    VideoCore::DrawAreas draw_areas;
++    u32 new_vertices_left{}, known_vertices_left{}; ///< To place, for the open picture.
++    std::optional<VideoCore::Area> clip;            ///< The part to draw.
++    std::optional<u64> tables_hash;
+     OGLBuffer slot_numbers; ///< What a draw reads to know its slot, by instance.
+ };
+ 
+diff --git a/src/video_core/renderer_opengl/gl_ready_draws.cpp b/src/video_core/renderer_opengl/gl_ready_draws.cpp
+index c3b8c9b..446728d 100644
+--- a/src/video_core/renderer_opengl/gl_ready_draws.cpp
++++ b/src/video_core/renderer_opengl/gl_ready_draws.cpp
+@@ -75,7 +75,7 @@ struct RasterizerOpenGL::KeptDraw : VideoCore::ReadyDraw {
+ };
+ 
+ RasterizerOpenGL::DrawTarget RasterizerOpenGL::CurrentTarget(const Framebuffer& framebuffer,
+-                                                             bool color, bool depth) const {
++                                                             bool color, bool depth) {
+     DrawTarget now{.color = color, .depth = depth};
+     now.regs[0] = regs.reg_array[PICA_REG_INDEX(rasterizer.viewport_size_x)];
+     now.regs[1] = regs.reg_array[PICA_REG_INDEX(rasterizer.viewport_size_y)];
+@@ -84,6 +84,8 @@ RasterizerOpenGL::DrawTarget RasterizerOpenGL::CurrentTarget(const Framebuffer&
+                 now.regs.size() - 3, now.regs.begin() + 3);
+     now.color_id = framebuffer.color_id;
+     now.depth_id = framebuffer.depth_id;
++    now.color_texture = now.color_id ? res_cache.GetSurface(now.color_id).TextureTick() : 0;
++    now.depth_texture = now.depth_id ? res_cache.GetSurface(now.depth_id).TextureTick() : 0;
+     now.framebuffer = framebuffer.Handle();
+     now.viewport = {state.viewport.x, state.viewport.y, state.viewport.width,
+                     state.viewport.height};
+@@ -252,12 +254,20 @@ GLuint RasterizerOpenGL::VertexArrayFor(const VertexFormat& format, bool with_sl
+ 
+ bool RasterizerOpenGL::IsReady(VideoCore::ReadyDraw& ready_draw) {
+     auto& draw = static_cast<KeptDraw&>(ready_draw);
+-    if (!target || *target != draw.target || draw.programs_serial != programs_serial ||
++    if (draw.programs_serial != programs_serial ||
+         draw.sampling != Settings::values.texture_sampling.GetValue() ||
+         (draw.group_state && draw.group_states_serial != group_states_serial)) {
+         return false;
+     }
+-    return HasItsTextures(draw);
++    if (open_picture && draw.group_state && IsPartOf(*open_picture, draw.target)) {
++        return HasItsTextures(draw);
++    }
++    if (!open_picture && target == draw.target) {
++        return HasItsTextures(draw);
++    }
++    SendGroup();
++    ClosePicture();
++    return HasItsTextures(draw) && draw.group_state && OpenPicture(draw.target);
+ }
+ 
+ bool RasterizerOpenGL::HasItsTextures(KeptDraw& draw) {
+@@ -267,6 +277,10 @@ bool RasterizerOpenGL::HasItsTextures(KeptDraw& draw) {
+         return res_cache.GetSurface(texture.surface).invalid_regions.empty();
+     };
+     if (!has_all || !std::ranges::all_of(textures, is_valid)) {
++        if (open_picture) {
++            // This can change a texture that the waiting draws need as it is.
++            return false;
++        }
+         // To look for the textures again can draw.
+         SendGroup();
+         for (const auto& texture : textures) {
+@@ -279,7 +293,8 @@ bool RasterizerOpenGL::HasItsTextures(KeptDraw& draw) {
+     }
+     return std::ranges::all_of(textures, [&](const auto& texture) {
+         const Surface& surface = res_cache.GetSurface(texture.surface);
+-        return surface.Handle() == texture.handle && !surface.IsCustom();
++        return surface.Handle() == texture.handle && !surface.IsCustom() &&
++               FindFill(surface.addr, surface.size) == fills.end();
+     });
+ }
+ 
+@@ -292,7 +307,7 @@ bool RasterizerOpenGL::IsInTarget(PAddr address, u32 size) {
+ 
+ const u8* RasterizerOpenGL::ReadForDraw(PAddr address, u32 size) {
+     // To write the target back would hide from the cache what is drawn there next.
+-    if (IsInTarget(address, size)) {
++    if (IsInTarget(address, size) || FindFill(address, size) != fills.end()) {
+         return nullptr;
+     }
+     if (res_cache.IsDirty(address, size)) {
+@@ -350,6 +365,11 @@ bool RasterizerOpenGL::DrawReady(VideoCore::ReadyDraw& ready_draw, bool is_index
+         }
+     }
+ 
++    const bool can_group = draw.group_state && !indices.empty();
++    if (open_picture && (!can_group || (HasNewTables() && !TablesFit()))) {
++        return false;
++    }
++
+     SyncDrawUniforms();
+     const std::array<int, 4> scissor{fs_data.scissor_x1, fs_data.scissor_y1, fs_data.scissor_x2,
+                                      fs_data.scissor_y2};
+@@ -377,20 +397,39 @@ bool RasterizerOpenGL::DrawReady(VideoCore::ReadyDraw& ready_draw, bool is_index
+                   .mode = draw.mode,
+                   .index_type =
+                       static_cast<GLenum>(wide_indices ? GL_UNSIGNED_SHORT : GL_UNSIGNED_BYTE)};
+-    if (draw.group_state && !indices.empty()) {
++    if (!open_picture && last_picture) {
++        // More is drawn over the picture, which the next one must not be compared with.
++        last_picture->draws.clear();
++        last_picture = nullptr;
++    }
++    if (can_group) {
+         SyncGroupUniforms();
+-        AddToGroup({.data = std::move(data),
+-                    .state = *draw.group_state,
+-                    .stride = draw.layout.streams[0].stride,
+-                    .vertices = vertices[0]});
++        const GroupedDraw grouped{.data = std::move(data),
++                                  .state = *draw.group_state,
++                                  .stride = draw.layout.streams[0].stride,
++                                  .vertices = vertices[0]};
++        if (open_picture) {
++            std::array<u64, 3> texture_ticks{};
++            for (u32 i = 0; i < draw.texture_count; i++) {
++                texture_ticks[i] =
++                    res_cache.GetSurface(draw.textures[i].surface).ModificationTick();
++            }
++            AddToPicture(grouped, draw.target, texture_ticks);
++        } else {
++            AddToGroup(grouped);
++        }
+     } else {
+         DrawAlone(draw, data, {vertices.data(), draw.layout.streams.size()});
+     }
+     return true;
+ }
+ 
++bool RasterizerOpenGL::HasNewTables() const {
++    return pica.proctex.table_dirty || pica.lighting.lut_dirty || pica.fog.lut_dirty;
++}
++
+ void RasterizerOpenGL::SyncTables() {
+-    if (pica.proctex.table_dirty || pica.lighting.lut_dirty || pica.fog.lut_dirty) {
++    if (HasNewTables()) {
+         // New tables can take the place of those that the group uses.
+         SendGroup();
+         SyncAndUploadLUTs();
+@@ -478,6 +517,14 @@ void RasterizerOpenGL::AddToGroup(const GroupedDraw& draw) {
+ 
+ void RasterizerOpenGL::StartGroup(const GroupedDraw& draw) {
+     state = group_states[draw.state];
++    if (clip) {
++        const s32 right = std::min(state.scissor.x + state.scissor.width, clip->right);
++        const s32 top = std::min(state.scissor.y + state.scissor.height, clip->top);
++        state.scissor.x = std::max(state.scissor.x, clip->left);
++        state.scissor.y = std::max(state.scissor.y, clip->bottom);
++        state.scissor.width = std::max(right - state.scissor.x, 0);
++        state.scissor.height = std::max(top - state.scissor.y, 0);
++    }
+     UploadUniforms(false);
+ 
+     group.state = draw.state;
