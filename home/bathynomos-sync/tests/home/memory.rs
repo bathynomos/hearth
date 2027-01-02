@@ -13,7 +13,7 @@ use bathynomos_id::{GameId, ProfileId};
 use bathynomos_peer::{
     CoverSize, DeviceList, GameKey, GameList, GameOffer, Item, Layout, ListedGame, Marks,
     MissingFile, Offer, Overview, Player, PublicKey, Reception, SaveHead, SaveKey, SaveOffer,
-    SecretKey, Services, Statement, Statements, Store, StoreError, StoreResult,
+    SecretKey, Services, Statement, Statements, Store, StoreError, StoreResult, digest_of_wanted,
 };
 use bathynomos_save::{Contents, Digest, Made, Part, Record, SessionId};
 use serde::Serialize;
@@ -210,7 +210,7 @@ impl Store for Memory {
             marks: digest(&state.marks)?,
             layouts: digest(&state.layouts)?,
             saves,
-            wanted: digest(&Vec::<GameKey>::new())?,
+            wanted: digest_of_wanted(&[])?,
             games: state
                 .lists
                 .iter()

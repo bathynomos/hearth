@@ -10,7 +10,7 @@ use bathynomos_id::{GameId, ProfileId};
 use bathynomos_peer::{
     CoverSize, DeviceList, GameKey, GameList, GameOffer, Item, Layout, ListedGame, Marks,
     MissingFile, Offer, Overview, Player, PublicKey, Reception, SaveHead, SaveKey, SaveOffer,
-    SecretKey, Statement, Statements, Store, StoreError, StoreResult,
+    SecretKey, Statement, Statements, Store, StoreError, StoreResult, digest_of_wanted,
 };
 use bathynomos_save::{Contents, Digest, Entry, Made, Record, SessionId};
 use serde::Serialize;
@@ -51,6 +51,8 @@ struct Kept {
     games: BTreeMap<GameKey, GameOffer>,
     covers: BTreeMap<GameKey, Vec<u8>>,
     wanted: BTreeSet<GameKey>,
+    /// What it asks for from the moment when another device asks it.
+    wanted_next: Option<BTreeSet<GameKey>>,
     /// The games that each of the others asks for.
     wanted_by: BTreeMap<PublicKey, Vec<GameKey>>,
     arriving: BTreeMap<Item, Offer>,
@@ -80,6 +82,7 @@ impl MemoryStore {
                 games: BTreeMap::new(),
                 covers: BTreeMap::new(),
                 wanted: BTreeSet::new(),
+                wanted_next: None,
                 wanted_by: BTreeMap::new(),
                 arriving: BTreeMap::new(),
                 room: u64::MAX,
@@ -142,6 +145,11 @@ impl MemoryStore {
 
     pub fn set_wanted(&self, games: impl IntoIterator<Item = GameKey>) {
         self.kept().wanted = games.into_iter().collect();
+    }
+
+    /// Asks for other games between the overview that another device gets and its next request.
+    pub fn set_wanted_next(&self, games: impl IntoIterator<Item = GameKey>) {
+        self.kept().wanted_next = Some(games.into_iter().collect());
     }
 
     /// What the device `by` asks for, as it said last.
@@ -286,7 +294,7 @@ impl Store for MemoryStore {
             marks: digest_of(&kept.marks)?,
             layouts: digest_of(&kept.layouts)?,
             saves: digest_of(&saves)?,
-            wanted: digest_of(&kept.wanted)?,
+            wanted: digest_of_wanted(&Vec::from_iter(kept.wanted.iter().cloned()))?,
             games: kept
                 .lists
                 .iter()
@@ -413,7 +421,11 @@ impl Store for MemoryStore {
     }
 
     fn wanted(&self) -> StoreResult<Vec<GameKey>> {
-        Ok(self.kept().wanted.iter().cloned().collect())
+        let mut kept = self.kept();
+        if let Some(next) = kept.wanted_next.take() {
+            kept.wanted = next;
+        }
+        Ok(kept.wanted.iter().cloned().collect())
     }
 
     fn learn_wanted(&self, from: &PublicKey, games: Vec<GameKey>) -> StoreResult<()> {

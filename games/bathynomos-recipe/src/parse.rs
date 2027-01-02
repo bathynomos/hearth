@@ -12,7 +12,8 @@ use crate::command::{Part, Setting, Template};
 use crate::text::line_fault;
 use crate::{
     Action, ArchiveFormat, Build, Content, Download, EngineRecipe, Kind, Layer, LayerPath, Licence,
-    Marks, Offered, Place, PlayerFile, Processor, Publisher, RECIPE, Recipe, Shared, Text, Words,
+    Marks, Offered, Place, Platform, PlayerFile, Processor, Publisher, RECIPE, Recipe, Shared,
+    Text, Words,
 };
 
 /// The newest format of a recipe this version reads, with every one before it.
@@ -79,7 +80,10 @@ struct Raw {
     build: RawBuild,
     builder: Option<String>,
     processors: Vec<Processor>,
+    #[serde(default)]
+    platform: Platform,
     exec: Vec<String>,
+    companion: Option<RawCompanion>,
     download: Vec<RawDownload>,
     #[serde(default)]
     file: Vec<RawFile>,
@@ -185,6 +189,12 @@ struct RawFile {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct RawCompanion {
+    exec: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct RawPrepare {
     exec: Vec<String>,
     space: NonZeroU64,
@@ -268,6 +278,17 @@ impl Raw {
             !is_app || (self.marks.is_none() && self.action.is_empty()),
             || "marks and actions are for games".into(),
         )?;
+        let is_windows = self.platform == Platform::Windows;
+        need(!is_windows || !is_app, || {
+            "a program for Windows is a game".into()
+        })?;
+        need(
+            !is_windows || self.processors == [Processor::X86_64],
+            || "a program for Windows is for x86_64 alone".into(),
+        )?;
+        need(is_windows || self.companion.is_none(), || {
+            "a companion goes with a program for Windows".into()
+        })?;
         let downloads = downloads(self.download, &self.processors)?;
         let files = numbered("file", self.file, RawFile::check)?;
         need(files.len() <= PARTS_LIMIT, || {
@@ -289,6 +310,10 @@ impl Raw {
             drives: self.drives,
         };
         let exec = scope.exec("exec", self.exec, true)?;
+        let companion = self
+            .companion
+            .map(|companion| scope.exec("companion.exec", companion.exec, true))
+            .transpose()?;
         let (prepare, preparation_space) = match self.prepare {
             Some(RawPrepare { exec, space }) => (
                 Some(scope.exec("prepare.exec", exec, false)?),
@@ -299,7 +324,9 @@ impl Raw {
         let mut environment = BTreeMap::new();
         for (name, value) in self.environment {
             need(
-                is_variable(&name) && !is_reserved(&name, has_app_image),
+                is_variable(&name)
+                    && !is_reserved(&name, has_app_image)
+                    && !(is_windows && is_for_proton(&name)),
                 || format!("a recipe cannot set {name:?}"),
             )?;
             let value = scope.template(&format!("environment.{name}"), &value, true)?;
@@ -332,6 +359,7 @@ impl Raw {
             sources: https("sources", self.sources)?,
             build: build(self.build, self.builder)?,
             processors: self.processors,
+            platform: self.platform,
             downloads,
             files,
             preparation_space,
@@ -340,6 +368,7 @@ impl Raw {
             shared,
             local,
             exec,
+            companion,
             prepare,
             environment,
             words: words(self.settings, is_app)?,
@@ -875,6 +904,18 @@ fn is_variable(name: &str) -> bool {
         && name
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+}
+
+/// Whether BathynomOS sets the variable for Proton.
+fn is_for_proton(name: &str) -> bool {
+    const NAMES: &[&str] = &[
+        "PROTON_ENABLE_WAYLAND",
+        "PROTON_USE_WINED3D",
+        "UMU_ID",
+        "WINEDEBUG",
+        "WINEPREFIX",
+    ];
+    NAMES.contains(&name) || name.starts_with("STEAM_COMPAT_")
 }
 
 /// Whether BathynomOS, or the service manager, sets the variable.

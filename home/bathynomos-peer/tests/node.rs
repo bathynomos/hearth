@@ -1097,6 +1097,32 @@ async fn what_the_players_share_reaches_every_console() -> TestResult {
 }
 
 #[tokio::test]
+async fn a_request_made_and_dropped_as_it_is_read_is_forgotten() -> TestResult {
+    let (mut one, mut other) = (
+        Member::console("One").await?,
+        Member::console("Other").await?,
+    );
+    introduce(&one, &other)?;
+    let wanted = GameKey {
+        game: game("A"),
+        version: Digest::of(b"A"),
+    };
+    let by = one.id();
+    one.store.set_wanted_next([wanted.clone()]);
+    connect(&mut one, &mut other).await?;
+    other
+        .wait_until("the request", |store| {
+            store.wanted_by(&by) == [wanted.clone()]
+        })
+        .await?;
+    one.store.set_wanted([]);
+    one.node()?.changed();
+    other
+        .wait_until("its end", |store| store.wanted_by(&by).is_empty())
+        .await
+}
+
+#[tokio::test]
 async fn a_game_removed_from_the_home_service_leaves_its_list() -> TestResult {
     let mut one = Member::console("One").await?;
     let mut service = Member::new("Service", DeviceKind::HomeService).await?;

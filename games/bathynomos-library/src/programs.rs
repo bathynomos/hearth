@@ -2,7 +2,8 @@
 //! ([ADR 0041](../../../docs/adr/0041-recipes.md#installing)): what a drive has of one, and
 //! putting it together in the library.
 //!
-//! The directory `content/` of such a program is what `bathynomos-native` runs
+//! The directory `content/` of such a program is what `bathynomos-native` runs, or
+//! `bathynomos-pc` when it is for Windows
 //! (`protocols/engine-manifest.md`). It is put together in `incoming/copy/`, beside
 //! `work/`, which holds the downloads and is deleted before the program is moved.
 

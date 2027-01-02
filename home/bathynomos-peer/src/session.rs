@@ -21,7 +21,7 @@ use crate::key::PublicKey;
 use crate::message::{Answer, COVER_LIMIT, Request};
 use crate::node::{Event, Part, RequestError};
 use crate::shared::{CoverSize, GameKey, SaveKey};
-use crate::store::{Item, Overview, Store, StoreError, StoreResult};
+use crate::store::{Item, Overview, Store, StoreError, StoreResult, digest_of_wanted};
 use crate::transfer::{self, Failure};
 use crate::transport::{Closing, Connection, TransportError};
 use crate::{serve, wire};
@@ -376,13 +376,15 @@ async fn fetch_wanted(
         Answer::Wanted(games) => Some(games),
         _ => None,
     });
+    let mut digest = theirs.wanted;
     if let Some(games) = wanted.await? {
+        digest = digest_of_wanted(&games).map_err(StoreError::from)?;
         let from = session.peer.key;
         hub.store(move |store| store.learn_wanted(&from, games))
             .await?;
         hub.tell(Event::Learnt(Part::Wanted));
     }
-    saw(theirs, seen, Part::Wanted);
+    seen.digests.insert(Part::Wanted, digest);
     Ok(())
 }
 

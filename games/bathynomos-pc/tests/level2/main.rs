@@ -629,3 +629,128 @@ fn a_crash_cannot_be_reported_outside_a_unit() -> TestResult {
     assert_eq!(status.code(), Some(1));
     Ok(())
 }
+
+/// Is ready at once, and keeps what it has to say until it is told to end.
+const SERVER: &str = r#"
+    trap 'echo "$1" > "$HOME/kept"; cat "$HOME/played" >> "$HOME/kept"; exit' TERM
+    echo open > "$HOME/world"
+    echo ready
+    while :; do sleep 0.02; done
+"#;
+
+#[test]
+fn a_companion_is_there_before_the_game_and_outlives_it() -> TestResult {
+    let mut console = Console::new()?;
+    let quest = r#"
+        cat "${1#--world=}" > seen
+        echo "$2 $QUEST_SIZE" >> seen
+        echo progress > "$prefix/drive_c/users/save"
+        echo played > /run/bathynomos/home/played
+    "#;
+    assert_eq!(console.play_recipe("ann", quest, SERVER)?.status()?, 0);
+
+    let saves = console.path("saves/ann");
+    assert_eq!(
+        fs::read_to_string(saves.join("program/bin/seen"))?,
+        "open\n--language=fr large\n"
+    );
+    assert_eq!(
+        fs::read_to_string(saves.join("home/kept"))?,
+        "--name=-Zoé $HOME\nplayed\n"
+    );
+    assert!(saves.join("environment/drive_c/users/save").exists());
+    assert_eq!(fs::read_dir(&saves)?.count(), 3);
+    assert_eq!(fs::read_dir(console.path("cache/running"))?.count(), 0);
+    Ok(())
+}
+
+#[test]
+fn closing_the_game_lets_the_companion_write_what_it_keeps() -> TestResult {
+    let mut console = Console::new()?;
+    let quest = "echo played > /run/bathynomos/home/played; while :; do sleep 0.02; done";
+    let mut game = console.play_recipe("ann", quest, SERVER)?;
+    game.ready()?;
+    wait_for(&console.path("saves/ann/home/played"))?;
+    game.signal_first("TERM")?;
+    assert_eq!(game.status()?, 0);
+    assert!(console.log().contains("wineserver -k"));
+    assert!(console.path("saves/ann/home/kept").exists());
+    Ok(())
+}
+
+#[test]
+fn closing_while_the_companion_starts_starts_no_game() -> TestResult {
+    let mut console = Console::new()?;
+    let slow = r#"
+        trap 'echo ended > "$HOME/kept"; exit' TERM
+        echo started > "$HOME/started"
+        while :; do sleep 0.02; done
+    "#;
+    let mut game = console.play_recipe("ann", "echo > started", slow)?;
+    wait_for(&console.path("saves/ann/home/started"))?;
+    game.signal_first("TERM")?;
+    assert_eq!(game.status()?, 0);
+    assert!(console.path("saves/ann/home/kept").exists());
+    assert!(!console.path("saves/ann/program/bin/started").exists());
+    Ok(())
+}
+
+#[test]
+fn a_game_does_not_go_on_without_its_companion() -> TestResult {
+    let mut console = Console::new()?;
+    let quest = "echo > started; while :; do sleep 0.02; done";
+    assert_eq!(console.play_recipe("ann", quest, "exit 0")?.status()?, 1);
+    assert!(!console.path("saves/ann/program/bin/started").exists());
+
+    let short = "echo ready; while [ ! -e bin/started ]; do sleep 0.02; done";
+    assert_eq!(console.play_recipe("ann", quest, short)?.status()?, 3);
+    assert!(console.log().contains("wineserver -k"));
+    Ok(())
+}
+
+#[test]
+fn what_a_companion_leaves_ends_before_the_save_is_kept() -> TestResult {
+    let mut console = Console::new()?;
+    let leaves = r#"
+        (trap '' TERM; while :; do echo >> "$HOME/written"; sleep 0.01; done) &
+        trap exit TERM
+        echo ready
+        while :; do sleep 0.02; done
+    "#;
+    assert_eq!(console.play_recipe("ann", "", leaves)?.status()?, 0);
+    assert!(!console.path("saves/ann/home.work").exists());
+
+    for cut_short in [
+        "trap '' TERM; echo ready; while :; do sleep 0.02; done",
+        "trap 'exit 1' TERM; echo ready; while :; do sleep 0.02; done",
+        "trap 'kill -KILL $$' TERM; echo ready; while :; do sleep 0.02; done",
+    ] {
+        assert_eq!(console.play_recipe("ann", "", cut_short)?.status()?, 7);
+    }
+    Ok(())
+}
+
+#[test]
+fn the_engine_s_files_and_its_control_are_out_of_a_companion_s_reach() -> TestResult {
+    let mut console = Console::new()?;
+    let directories =
+        ["saves/ann", "cache", "recipe", "unit-1/unit"].map(|name| console.path(name));
+    let [saves, cache, recipe, unit] = directories.each_ref().map(|path| path.display());
+    let look = format!(
+        r#"
+        ls -A "{saves}" "{cache}" "{recipe}" > "$HOME/seen"
+        [ -S "{unit}/game.sock" ] && echo control >> "$HOME/seen"
+        rm "{unit}/game.sock" 2> /dev/null && echo removed >> "$HOME/seen"
+        {SERVER}"#
+    );
+    let mut game = console.play_recipe("ann", "while :; do sleep 0.02; done", &look)?;
+    game.ready()?;
+    assert_eq!(zbus::block_on(game.control()?.state())?, "running");
+    game.signal_first("TERM")?;
+    game.status()?;
+    assert_eq!(
+        fs::read_to_string(console.path("saves/ann/home/seen"))?,
+        format!("{cache}:\n\n{recipe}:\n\n{saves}:\n")
+    );
+    Ok(())
+}

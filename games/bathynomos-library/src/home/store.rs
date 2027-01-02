@@ -7,6 +7,7 @@ use std::sync::Arc;
 use bathynomos_peer::{
     CoverSize, GameKey, Item, Layout, Marks, Offer, Overview, Player, PublicKey, Reception,
     SaveHead, SaveKey, SaveOffer, Statement, Statements, Store, StoreError, StoreResult,
+    digest_of_wanted,
 };
 use bathynomos_save::Digest;
 use tracing::warn;
@@ -65,7 +66,7 @@ impl Library {
             marks: digest_of(&self.marks()?)?,
             layouts: digest_of(&self.shared_layouts()?)?,
             saves: digest_of(&self.save_heads()?)?,
-            wanted: digest_of(&self.wanted_games()?)?,
+            wanted: digest_of_wanted(&self.wanted_games()?)?,
             games: self.game_revisions()?,
         })
     }

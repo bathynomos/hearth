@@ -31,6 +31,7 @@ use bathynomos_peer::{
     CoverSize, Device, DeviceKind, DeviceList, GameKey, GameList, GameOffer, Item, Layout,
     ListError, Marks, MissingFile, Offer, Overview, Player, PublicKey, Reception, SaveHead,
     SaveKey, SaveOffer, SecretKey, Statement, Statements, Store, StoreError, StoreResult,
+    digest_of_wanted,
 };
 use bathynomos_save::Digest;
 use rusqlite::Connection;
@@ -423,7 +424,7 @@ impl HomeStore {
             marks: digest_of(&self.marks()?)?,
             layouts: digest_of(&self.layouts()?)?,
             saves: digest_of(&self.saves()?)?,
-            wanted: digest_of(&self.wanted()?)?,
+            wanted: digest_of_wanted(&self.wanted()?)?,
         };
         *lock(&self.digests) = Some((changes, digests));
         Ok(digests)

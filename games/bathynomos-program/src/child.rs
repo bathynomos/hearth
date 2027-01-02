@@ -9,7 +9,8 @@ use std::time::{Duration, Instant};
 use std::{mem, ptr};
 
 use anyhow::{Context as _, ensure};
-use rustix::process::{Signal, getpid};
+use rustix::io::Errno;
+use rustix::process::{Signal, WaitOptions, getpid, waitpid};
 
 /// Starts `command` with no signal blocked. The engine blocks those it reads
 /// from its event loop, and a program inherits that: Wine's server would never
@@ -47,6 +48,14 @@ pub fn wait_within(mut child: Child, limit: Duration) -> anyhow::Result<ExitStat
         }
         thread::sleep(INTERVAL);
     }
+}
+
+/// Kills every process of the unit but the engine, its first, and waits until
+/// none is left.
+pub fn end_all() -> anyhow::Result<()> {
+    signal_all(Signal::KILL)?;
+    while !matches!(waitpid(None, WaitOptions::empty()), Err(Errno::CHILD)) {}
+    Ok(())
 }
 
 /// Sends `signal` to every process of the unit but the engine, its first.
