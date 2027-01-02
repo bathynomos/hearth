@@ -23,8 +23,9 @@ use crates::Graph;
 use files::{copy, files_under};
 
 /// BathynomOS's own programs in the image.
-const PROGRAMS: [&str; 15] = [
+const PROGRAMS: [&str; 16] = [
     "bathynomos-app-network",
+    "bathynomos-card",
     "bathynomos-compositor",
     "bathynomos-disc",
     "bathynomos-emu",
@@ -42,8 +43,9 @@ const PROGRAMS: [&str; 15] = [
 ];
 
 /// The packages that build them.
-const PACKAGES: [&str; 15] = [
+const PACKAGES: [&str; 16] = [
     "bathynomos-app-network",
+    "bathynomos-card",
     "bathynomos-compositor",
     "bathynomos-emu",
     "bathynomos-engine-init",

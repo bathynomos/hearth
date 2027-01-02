@@ -2674,6 +2674,160 @@
     </message>
 </context>
 <context>
+    <name>OtherConsoleStage</name>
+    <message>
+        <source>Back</source>
+        <translation>Indietro</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>Scegli</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <extracomment>The last button of a sequence of screens, which has nothing more to do.</extracomment>
+        <translation>OK</translation>
+    </message>
+    <message>
+        <source>Prepare another one</source>
+        <extracomment>A button: prepares another console, or another card for the same one.</extracomment>
+        <translation>Preparane un’altra</translation>
+    </message>
+    <message>
+        <source>PC</source>
+        <extracomment>Any computer, among the consoles to install BathynomOS on.</extracomment>
+        <translation>PC</translation>
+    </message>
+    <message>
+        <source>microSD card</source>
+        <translation>Scheda microSD</translation>
+    </message>
+    <message>
+        <source>USB drive</source>
+        <translation>Unità USB</translation>
+    </message>
+    <message>
+        <source>Preparing the card</source>
+        <translation>Preparazione della scheda</translation>
+    </message>
+    <message>
+        <source>Preparing the drive</source>
+        <translation>Preparazione della chiavetta</translation>
+    </message>
+    <message>
+        <source>The card is ready</source>
+        <translation>La scheda è pronta</translation>
+    </message>
+    <message>
+        <source>The drive is ready</source>
+        <translation>La chiavetta è pronta</translation>
+    </message>
+    <message>
+        <source>The card couldn&apos;t be prepared</source>
+        <translation>Impossibile preparare la scheda</translation>
+    </message>
+    <message>
+        <source>The drive couldn&apos;t be prepared</source>
+        <translation>Impossibile preparare la chiavetta</translation>
+    </message>
+    <message>
+        <source>Connect the console in Settings&#xa0;›&#xa0;Network, or plug in a USB drive that holds the files of a version of BathynomOS.</source>
+        <translation>Connetti la console in Impostazioni&#xa0;›&#xa0;Rete, o collega una chiavetta USB con i file di una versione di BathynomOS.</translation>
+    </message>
+    <message>
+        <source>Choose the console to install BathynomOS on.</source>
+        <translation>Scegli la console su cui installare BathynomOS.</translation>
+    </message>
+    <message>
+        <source>Insert a microSD card of at least %1 in this console.</source>
+        <extracomment>%1 is a size, such as &quot;30 GB&quot;.</extracomment>
+        <translation>Inserisci in questa console una scheda microSD di almeno %1.</translation>
+    </message>
+    <message>
+        <source>Plug in a USB drive of at least %1.</source>
+        <extracomment>%1 is a size, such as &quot;30 GB&quot;.</extracomment>
+        <translation>Collega una chiavetta USB di almeno %1.</translation>
+    </message>
+    <message>
+        <source>Choose the microSD card to prepare, of at least %1. Everything on it will be erased.</source>
+        <extracomment>%1 is a size, such as &quot;30 GB&quot;.</extracomment>
+        <translation>Scegli la scheda microSD da preparare, di almeno %1. Tutto il contenuto verrà cancellato.</translation>
+    </message>
+    <message>
+        <source>Choose the USB drive to prepare, of at least %1. Everything on it will be erased.</source>
+        <extracomment>%1 is a size, such as &quot;30 GB&quot;.</extracomment>
+        <translation>Scegli la chiavetta USB da preparare, di almeno %1. Tutto il contenuto verrà cancellato.</translation>
+    </message>
+    <message>
+        <source>Version %1 will be downloaded.</source>
+        <extracomment>%1 is the version of BathynomOS that the other console gets.</extracomment>
+        <translation>La versione %1 verrà scaricata.</translation>
+    </message>
+    <message>
+        <source>Version %1 will be copied from the USB drive that holds it.</source>
+        <extracomment>%1 is the version of BathynomOS that the other console gets.</extracomment>
+        <translation>La versione %1 verrà copiata dalla chiavetta USB che la contiene.</translation>
+    </message>
+    <message>
+        <source>Leave the card in and keep the console connected to the network. You can play in the meantime.</source>
+        <translation>Lascia la scheda inserita e la console connessa alla rete. Nel frattempo puoi giocare.</translation>
+    </message>
+    <message>
+        <source>Leave the card and the USB drive in. You can play in the meantime.</source>
+        <translation>Lascia inserite la scheda e la chiavetta USB. Nel frattempo puoi giocare.</translation>
+    </message>
+    <message>
+        <source>Leave the drive in and keep the console connected to the network. You can play in the meantime.</source>
+        <translation>Lascia la chiavetta inserita e la console connessa alla rete. Nel frattempo puoi giocare.</translation>
+    </message>
+    <message>
+        <source>Leave both drives in. You can play in the meantime.</source>
+        <translation>Lascia inserite entrambe le chiavette. Nel frattempo puoi giocare.</translation>
+    </message>
+    <message>
+        <source>Take it out, plug it into the other PC, then start that PC from it.</source>
+        <translation>Rimuovila, collegala all’altro PC, poi avvia quel PC dalla chiavetta.</translation>
+    </message>
+    <message>
+        <source>Take it out and put it in the %1, then turn that console on. If its screen stays dark, prepare the card again for the same model with its other screen, if the list has one.</source>
+        <extracomment>%1 is the name of a console, such as &quot;Anbernic RG35XX H&quot;.</extracomment>
+        <translation>Rimuovila, inseriscila nella console %1, poi accendila. Se lo schermo resta nero, prepara di nuovo la scheda per lo stesso modello con l’altro schermo, se è nell’elenco.</translation>
+    </message>
+    <message>
+        <source>The download or the writing stopped. Check the network, then try again. If it stops again, use another card or drive.</source>
+        <translation>Il download o la scrittura si è interrotta. Controlla la rete, poi riprova. Se succede ancora, usa un’altra scheda o un’altra chiavetta.</translation>
+    </message>
+    <message>
+        <source>The copy or the writing stopped. If it stops again, use another card or drive.</source>
+        <translation>La copia o la scrittura si è interrotta. Se succede ancora, usa un’altra scheda o un’altra chiavetta.</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Riprova</translation>
+    </message>
+    <message>
+        <source>Looking for the latest version…</source>
+        <translation>Ricerca dell’ultima versione…</translation>
+    </message>
+    <message>
+        <source>With its later screen</source>
+        <extracomment>Under the model of a console that its maker also sold with another screen later.</extracomment>
+        <translation>Con il suo schermo più recente</translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln models</source>
+        <translation>
+            <numerusform>%Ln modello</numerusform>
+            <numerusform>%Ln modelli</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Too small</source>
+        <extracomment>Of a memory card or a drive.</extracomment>
+        <translation>Troppo piccola</translation>
+    </message>
+</context>
+<context>
     <name>PairingStage</name>
     <message>
         <source>Back</source>
@@ -2814,6 +2968,23 @@
         <source>Power</source>
         <extracomment>The title of the menu to sleep, restart or power off.</extracomment>
         <translation>Alimentazione</translation>
+    </message>
+</context>
+<context>
+    <name>PrepareCardDialog</name>
+    <message>
+        <source>Erase and prepare</source>
+        <extracomment>A button: erases a card or a drive, then writes BathynomOS on it for another console.</extracomment>
+        <translation>Cancella e prepara</translation>
+    </message>
+    <message>
+        <source>Erase %1?</source>
+        <extracomment>%1 is the name of a memory card or of a drive, such as &quot;SanDisk Extreme&quot;.</extracomment>
+        <translation>Cancellare %1?</translation>
+    </message>
+    <message>
+        <source>Everything on it will be erased. It will then install BathynomOS on another console.</source>
+        <translation>Tutto il contenuto verrà cancellato. Servirà poi a installare BathynomOS su un’altra console.</translation>
     </message>
 </context>
 <context>
@@ -3835,6 +4006,10 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Looks online, in your catalogues too, and tells you when there is an update. Nothing is downloaded until you choose to.</source>
         <translation>Cerca online, anche nei tuoi cataloghi, e avvisa quando c’è un aggiornamento. Nulla viene scaricato senza il tuo consenso.</translation>
+    </message>
+    <message>
+        <source>Makes the microSD card or the USB drive that installs BathynomOS on it.</source>
+        <translation>Crea la scheda microSD o la chiavetta USB che vi installa BathynomOS.</translation>
     </message>
     <message>
         <source>Gives your phone a file that helps to find what goes wrong.</source>
@@ -5423,6 +5598,11 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>Chi gioca?</translation>
     </message>
     <message>
+        <source>Prepare another console</source>
+        <extracomment>A page that writes the memory card or the USB drive that installs BathynomOS on another console.</extracomment>
+        <translation>Prepara un’altra console</translation>
+    </message>
+    <message>
         <source>Problem report</source>
         <extracomment>A page that gives the player a file, which tells others what went wrong on the console.</extracomment>
         <translation>Segnalazione di un problema</translation>
@@ -5533,6 +5713,18 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>Wait until the update finishes</source>
         <translation>Attendi la fine dell’aggiornamento</translation>
+    </message>
+    <message>
+        <source>Wait until the card or the drive is ready</source>
+        <translation>Attendi che la scheda o l’unità sia pronta</translation>
+    </message>
+    <message>
+        <source>The card or the drive for the other console is ready</source>
+        <translation>La scheda o l’unità per l’altra console è pronta</translation>
+    </message>
+    <message>
+        <source>The card or the drive for the other console couldn&apos;t be prepared</source>
+        <translation>Impossibile preparare la scheda o l’unità per l’altra console</translation>
     </message>
     <message>
         <source>Wait until the installation finishes</source>

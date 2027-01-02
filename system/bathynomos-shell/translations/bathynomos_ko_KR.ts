@@ -2659,6 +2659,159 @@
     </message>
 </context>
 <context>
+    <name>OtherConsoleStage</name>
+    <message>
+        <source>Back</source>
+        <translation>뒤로</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>선택</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <extracomment>The last button of a sequence of screens, which has nothing more to do.</extracomment>
+        <translation>완료</translation>
+    </message>
+    <message>
+        <source>Prepare another one</source>
+        <extracomment>A button: prepares another console, or another card for the same one.</extracomment>
+        <translation>하나 더 준비</translation>
+    </message>
+    <message>
+        <source>PC</source>
+        <extracomment>Any computer, among the consoles to install BathynomOS on.</extracomment>
+        <translation>PC</translation>
+    </message>
+    <message>
+        <source>microSD card</source>
+        <translation>microSD 카드</translation>
+    </message>
+    <message>
+        <source>USB drive</source>
+        <translation>USB 드라이브</translation>
+    </message>
+    <message>
+        <source>Preparing the card</source>
+        <translation>카드 준비 중</translation>
+    </message>
+    <message>
+        <source>Preparing the drive</source>
+        <translation>USB 메모리 준비 중</translation>
+    </message>
+    <message>
+        <source>The card is ready</source>
+        <translation>카드가 준비되었습니다</translation>
+    </message>
+    <message>
+        <source>The drive is ready</source>
+        <translation>USB 메모리가 준비되었습니다</translation>
+    </message>
+    <message>
+        <source>The card couldn&apos;t be prepared</source>
+        <translation>카드를 준비하지 못했습니다</translation>
+    </message>
+    <message>
+        <source>The drive couldn&apos;t be prepared</source>
+        <translation>USB 메모리를 준비하지 못했습니다</translation>
+    </message>
+    <message>
+        <source>Connect the console in Settings&#xa0;›&#xa0;Network, or plug in a USB drive that holds the files of a version of BathynomOS.</source>
+        <translation>설정&#xa0;›&#xa0;네트워크에서 본체를 연결하거나 BathynomOS 버전 파일이 있는 USB 메모리를 연결해 주세요.</translation>
+    </message>
+    <message>
+        <source>Choose the console to install BathynomOS on.</source>
+        <translation>BathynomOS를 설치할 본체를 선택해 주세요.</translation>
+    </message>
+    <message>
+        <source>Insert a microSD card of at least %1 in this console.</source>
+        <extracomment>%1 is a size, such as &quot;30 GB&quot;.</extracomment>
+        <translation>이 본체에 %1 이상의 microSD 카드를 넣어 주세요.</translation>
+    </message>
+    <message>
+        <source>Plug in a USB drive of at least %1.</source>
+        <extracomment>%1 is a size, such as &quot;30 GB&quot;.</extracomment>
+        <translation>%1 이상의 USB 메모리를 연결해 주세요.</translation>
+    </message>
+    <message>
+        <source>Choose the microSD card to prepare, of at least %1. Everything on it will be erased.</source>
+        <extracomment>%1 is a size, such as &quot;30 GB&quot;.</extracomment>
+        <translation>준비할 %1 이상의 microSD 카드를 선택해 주세요. 안의 모든 데이터가 지워집니다.</translation>
+    </message>
+    <message>
+        <source>Choose the USB drive to prepare, of at least %1. Everything on it will be erased.</source>
+        <extracomment>%1 is a size, such as &quot;30 GB&quot;.</extracomment>
+        <translation>준비할 %1 이상의 USB 메모리를 선택해 주세요. 안의 모든 데이터가 지워집니다.</translation>
+    </message>
+    <message>
+        <source>Version %1 will be downloaded.</source>
+        <extracomment>%1 is the version of BathynomOS that the other console gets.</extracomment>
+        <translation>버전 %1 다운로드가 진행됩니다.</translation>
+    </message>
+    <message>
+        <source>Version %1 will be copied from the USB drive that holds it.</source>
+        <extracomment>%1 is the version of BathynomOS that the other console gets.</extracomment>
+        <translation>USB 메모리에 있는 버전 %1 복사가 진행됩니다.</translation>
+    </message>
+    <message>
+        <source>Leave the card in and keep the console connected to the network. You can play in the meantime.</source>
+        <translation>카드를 꽂아 두고 본체를 네트워크에 연결해 두세요. 그동안 게임을 할 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Leave the card and the USB drive in. You can play in the meantime.</source>
+        <translation>카드와 USB 메모리를 꽂아 두세요. 그동안 게임을 할 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Leave the drive in and keep the console connected to the network. You can play in the meantime.</source>
+        <translation>USB 메모리를 꽂아 두고 본체를 네트워크에 연결해 두세요. 그동안 게임을 할 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Leave both drives in. You can play in the meantime.</source>
+        <translation>USB 메모리 두 개를 모두 꽂아 두세요. 그동안 게임을 할 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Take it out, plug it into the other PC, then start that PC from it.</source>
+        <translation>꺼내서 다른 PC에 연결한 다음, 그 PC를 USB 메모리로 시작해 주세요.</translation>
+    </message>
+    <message>
+        <source>Take it out and put it in the %1, then turn that console on. If its screen stays dark, prepare the card again for the same model with its other screen, if the list has one.</source>
+        <extracomment>%1 is the name of a console, such as &quot;Anbernic RG35XX H&quot;.</extracomment>
+        <translation>꺼내서 %1 본체에 넣고 전원을 켜 주세요. 화면이 계속 어두우면 같은 모델 중 화면이 다른 항목이 목록에 있을 때 그것으로 카드를 다시 준비해 주세요.</translation>
+    </message>
+    <message>
+        <source>The download or the writing stopped. Check the network, then try again. If it stops again, use another card or drive.</source>
+        <translation>다운로드나 쓰기가 중단되었습니다. 네트워크를 확인한 다음 다시 시도해 주세요. 또 중단되면 다른 카드나 USB 메모리를 사용해 주세요.</translation>
+    </message>
+    <message>
+        <source>The copy or the writing stopped. If it stops again, use another card or drive.</source>
+        <translation>복사나 쓰기가 중단되었습니다. 또 중단되면 다른 카드나 USB 메모리를 사용해 주세요.</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>다시 시도</translation>
+    </message>
+    <message>
+        <source>Looking for the latest version…</source>
+        <translation>최신 버전을 찾는 중…</translation>
+    </message>
+    <message>
+        <source>With its later screen</source>
+        <extracomment>Under the model of a console that its maker also sold with another screen later.</extracomment>
+        <translation>최신 화면 탑재</translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln models</source>
+        <translation>
+            <numerusform>모델 %Ln개</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Too small</source>
+        <extracomment>Of a memory card or a drive.</extracomment>
+        <translation>용량 부족</translation>
+    </message>
+</context>
+<context>
     <name>PairingStage</name>
     <message>
         <source>Back</source>
@@ -2799,6 +2952,23 @@
         <source>Power</source>
         <extracomment>The title of the menu to sleep, restart or power off.</extracomment>
         <translation>전원</translation>
+    </message>
+</context>
+<context>
+    <name>PrepareCardDialog</name>
+    <message>
+        <source>Erase and prepare</source>
+        <extracomment>A button: erases a card or a drive, then writes BathynomOS on it for another console.</extracomment>
+        <translation>지우고 준비</translation>
+    </message>
+    <message>
+        <source>Erase %1?</source>
+        <extracomment>%1 is the name of a memory card or of a drive, such as &quot;SanDisk Extreme&quot;.</extracomment>
+        <translation>지울까요? %1</translation>
+    </message>
+    <message>
+        <source>Everything on it will be erased. It will then install BathynomOS on another console.</source>
+        <translation>안의 모든 데이터가 지워집니다. 그런 다음 다른 본체에 BathynomOS를 설치할 수 있습니다.</translation>
     </message>
 </context>
 <context>
@@ -3817,6 +3987,10 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Looks online, in your catalogues too, and tells you when there is an update. Nothing is downloaded until you choose to.</source>
         <translation>카탈로그를 포함해 온라인에서 확인하고, 업데이트가 있으면 알려 줘요. 직접 선택하기 전에는 다운로드하지 않아요.</translation>
+    </message>
+    <message>
+        <source>Makes the microSD card or the USB drive that installs BathynomOS on it.</source>
+        <translation>BathynomOS를 설치할 수 있는 microSD 카드나 USB 메모리를 만듭니다.</translation>
     </message>
     <message>
         <source>Gives your phone a file that helps to find what goes wrong.</source>
@@ -5388,6 +5562,11 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>누가 플레이하나요?</translation>
     </message>
     <message>
+        <source>Prepare another console</source>
+        <extracomment>A page that writes the memory card or the USB drive that installs BathynomOS on another console.</extracomment>
+        <translation>다른 본체 준비</translation>
+    </message>
+    <message>
         <source>Problem report</source>
         <extracomment>A page that gives the player a file, which tells others what went wrong on the console.</extracomment>
         <translation>문제 보고서</translation>
@@ -5498,6 +5677,18 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>Wait until the update finishes</source>
         <translation>업데이트가 끝날 때까지 기다리세요</translation>
+    </message>
+    <message>
+        <source>Wait until the card or the drive is ready</source>
+        <translation>카드나 드라이브가 준비될 때까지 기다려 주세요</translation>
+    </message>
+    <message>
+        <source>The card or the drive for the other console is ready</source>
+        <translation>다른 본체용 카드나 드라이브가 준비되었습니다</translation>
+    </message>
+    <message>
+        <source>The card or the drive for the other console couldn&apos;t be prepared</source>
+        <translation>다른 본체용 카드나 드라이브를 준비하지 못했습니다</translation>
     </message>
     <message>
         <source>Wait until the installation finishes</source>

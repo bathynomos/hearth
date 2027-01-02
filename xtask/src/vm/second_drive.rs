@@ -1,5 +1,5 @@
-//! The drive that the player prepares for games: a USB disk that is plugged in while the
-//! guest runs, and unplugged without a word to it.
+//! The drive that the console erases, for games or for another console: a USB disk that is
+//! plugged in while the guest runs, and unplugged without a word to it.
 
 use std::fs::File;
 use std::path::PathBuf;
@@ -10,21 +10,18 @@ use serde_json::json;
 use super::qmp::Qmp;
 
 /// The name of the disk for QEMU, plugged in or not.
-const DISK: &str = "games-drive";
-/// The disk is a sparse file.
-const SIZE: u64 = 4 << 30;
-
-pub struct GamesDrive {
+const DISK: &str = "second-drive";
+pub struct SecondDrive {
     image: PathBuf,
     /// Whether QEMU opened the file, which it keeps while the disk is unplugged.
     opened: bool,
 }
 
-impl GamesDrive {
-    /// Creates an empty disk in the file `image`.
-    pub fn create(image: PathBuf) -> Result<Self> {
+impl SecondDrive {
+    /// Creates an empty disk of `size` bytes in the sparse file `image`.
+    pub fn create(image: PathBuf, size: u64) -> Result<Self> {
         File::create(&image)
-            .and_then(|file| file.set_len(SIZE))
+            .and_then(|file| file.set_len(size))
             .with_context(|| format!("failed to create {}", image.display()))?;
         Ok(Self {
             image,

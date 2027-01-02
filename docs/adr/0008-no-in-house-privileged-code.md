@@ -14,6 +14,7 @@ BathynomOS ships no code that runs as root.
 | Power off, reboot, suspend | logind, already granted to the active local session |
 | Apply an update | systemd-sysupdate through [`org.freedesktop.sysupdate1`](https://www.freedesktop.org/software/systemd/man/latest/org.freedesktop.sysupdate1.html) or a template unit |
 | Install to the internal disk | template system unit `bathynomos-install@<disk>.service` running systemd-repart |
+| Prepare the card of another console | template system unit `bathynomos-write-card@<disk>.service`: systemd opens the disk, and systemd-pull writes to it as the player's user ([0113](0113-a-console-prepares-another.md)) |
 | Export logs and core dumps | system unit without privileges: on the drive of [0061](0061-a-drive-that-tests-a-machine.md), or to a phone, without the core dumps ([0112](0112-the-logs-by-a-phone.md)) |
 
 Authorization goes through polkit. Validation of packages read from a USB drive stays in the user process.

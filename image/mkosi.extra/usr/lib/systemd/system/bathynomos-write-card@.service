@@ -1,0 +1,51 @@
+[Unit]
+Description=Write the installer of another console on /dev/%I
+# Erases the disk: never the one the system runs from (ADR 0113).
+AssertPathExists=/dev/bathynomos/install/%I
+# A card that is taken out ends the writing at once.
+BindsTo=dev-%i.device
+After=dev-%i.device
+
+[Service]
+Type=oneshot
+# The player's user reads the drives of the player, and the disk is open already when the
+# program starts: nothing else gives it the right to write on a disk.
+User=bathynomos
+ExecStart=/usr/bin/bathynomos-card
+StandardOutput=file:/dev/%I
+StandardError=journal
+# A game goes on meanwhile.
+Nice=10
+CPUWeight=20
+IOWeight=20
+# What is written and not yet on the card counts too: it waits for the card instead of
+# taking the memory of a game.
+MemoryHigh=96M
+MemoryMax=192M
+TasksMax=32
+
+# What comes from the network is decompressed here.
+ProtectSystem=strict
+ReadWritePaths=/run/bathynomos-card
+ProtectHome=yes
+PrivateTmp=yes
+ProtectProc=invisible
+DevicePolicy=closed
+DeviceAllow=/dev/%I rw
+PrivateIPC=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+SystemCallArchitectures=native
+SystemCallErrorNumber=EPERM
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @keyring @aio @setuid

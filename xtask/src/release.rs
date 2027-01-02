@@ -3,12 +3,17 @@
 //! together (ADR 0107).
 
 use std::fs;
+use std::path::Path;
 
 use anyhow::{Context, Result, bail};
+use bathynomos_card::machines::MACHINES;
 use bathynomos_release::arch::Arch;
-use bathynomos_release::files::{self, FAMILIES, ReleaseFiles, UpdateFiles, image_id, medium_name};
+use bathynomos_release::files::{
+    self, FAMILIES, ReleaseFiles, card_name, loader_name, medium_name,
+};
 use clap::Subcommand;
 
+use crate::family::Family;
 use crate::{image, installer, recreate_dir, repo_root, update};
 
 /// GitHub refuses larger files in a release.
@@ -27,8 +32,8 @@ enum Step {
     Pack {
         /// Version of the update.
         version: String,
-        /// Family of machines whose image the update is for, as in `cargo xtask update`. It has
-        /// no medium: each of its machines starts from a card of its own.
+        /// Family of machines whose image the update is for, as in `cargo xtask update`. In
+        /// place of a medium, it has a card, and the boot loaders of its machines if they differ.
         #[arg(long, value_name = "NAME", value_parser = FAMILIES)]
         family: Option<String>,
     },
@@ -52,21 +57,23 @@ fn pack(version: &str, family: Option<&str>) -> Result<()> {
                 .with_context(|| format!("failed to copy {name}"))?;
         }
     }
-    if family.is_none() {
+    let built = image::output_dir(&root, family, update::BUILD).join("bathynomos.raw");
+    if let Some(family) = family {
+        files::compress(&built, &release.join(card_name(family, version)))?;
+        copy_loaders(&root, &release, family, version)?;
+    } else {
         let medium = release.join("medium.raw");
-        let built = image::output_dir(&root, None, update::BUILD);
-        installer::make(&built.join("bathynomos.raw"), &medium)?;
+        installer::make(&built, &medium)?;
         files::compress(&medium, &release.join(medium_name(version, Arch::HOST)))?;
         fs::remove_file(&medium)
             .with_context(|| format!("failed to remove {}", medium.display()))?;
     }
 
     let names = files::file_names(&release)?;
-    if family.is_some() {
-        UpdateFiles::find(&names, &image_id(family), version, Arch::HOST)?;
-    } else {
-        ReleaseFiles::find(&names, version, Arch::HOST)?;
-    }
+    match family {
+        Some(family) => ReleaseFiles::of_family(&names, version, family)?,
+        None => ReleaseFiles::find(&names, version, Arch::HOST)?,
+    };
     for name in &names {
         let size = fs::metadata(release.join(name))?.len();
         if size > MAX_FILE_SIZE {
@@ -74,5 +81,20 @@ fn pack(version: &str, family: Option<&str>) -> Result<()> {
         }
     }
     println!("release: {}", release.display());
+    Ok(())
+}
+
+/// Copies the boot loaders that a console puts on the card of each machine of `family`
+/// (ADR 0113).
+fn copy_loaders(root: &Path, release: &Path, family: &str, version: &str) -> Result<()> {
+    let loaders = Family::open(root, family)?.loaders();
+    for machine in MACHINES.iter().filter(|it| it.family == Some(family)) {
+        let name = loader_name(family, version, machine.id);
+        if machine.parts(version).iter().any(|part| part.file == name) {
+            let loader = loaders.join(format!("{}.bin", machine.id));
+            fs::copy(&loader, release.join(name))
+                .with_context(|| format!("failed to copy {}", loader.display()))?;
+        }
+    }
     Ok(())
 }

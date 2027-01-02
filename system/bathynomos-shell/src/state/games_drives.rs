@@ -11,7 +11,7 @@ use super::settings::{Place, SettingsRow};
 use super::storage::free_for_games;
 use super::transfers::InstallerDrive;
 use super::{Confirm, Direction, Disk, Effect, NoticeKind, Shell, Subject, step_in};
-use crate::drives::{GamesDrives, GamesPartition};
+use crate::drives::{GamesDrives, GamesPartition, RemovableDisk};
 use crate::storage::{Command, DriveReport};
 
 /// How long the file system of a drive just prepared may take to be mounted.
@@ -160,6 +160,11 @@ impl Shell {
                 && self.drives.offered.contains(&partition.id)
                 && self.drives.known(partition.id).is_none()
         })
+    }
+
+    /// The disks that the player can take away.
+    pub(super) fn removable_disks(&self) -> &[RemovableDisk] {
+        &self.drives.found.removable
     }
 
     pub fn preparing_disk(&self) -> Option<&Disk> {

@@ -26,7 +26,7 @@ CONNECTING = "greyed: notice Connecting…, or Wait for the other device on anot
 NETWORK_SETS_CLOCK = "greyed: notice The network sets the clock"
 SWITCHED_OFF = ("greyed: notice Turned off by a switch on this device, Wi-Fi isn't available, or The controller "
                 "you're using needs Bluetooth")
-WRITES = ["Installer: Installing", "Update (applying)", "Import: Copy"]
+WRITES = ["Installer: Installing", "Update (applying)", "Import: Copy", "Another console (writing)"]
 SECTIONS = ["Display", "Sound", "Controllers", "Network", "Games", "Storage", "Language and region",
             "System"]
 PENDING = "request-pending"
@@ -701,6 +701,13 @@ UPDATE_STEPS = {
     "found": "update-found, not update-running, not update-ready, not update-stopped",
     "none": "not update-found, not update-running, not update-ready, not update-stopped",
 }
+OTHER_CONSOLE_STEPS = {
+    "writing": "card-writing",
+    "ready": "card-ready, not card-writing",
+    "failed": "card-failed, not card-writing, not card-ready",
+    "looking": "release-sought, not card-writing, not card-ready, not card-failed",
+    "no release": "not release-sought, not card-writing, not card-ready, not card-failed",
+}
 NETWORK_ROWS = [
     accept("row:network", "Choose", when="wifi-on, not network-usable",
            effect="greyed: notice that says why the console can't join it"),
@@ -747,6 +754,8 @@ SETTINGS = [
                     accept("row:Physical keyboard", "Choose", "Physical keyboard page", when="keyboard-listed"),
                     *(accept("row:System update", "Choose", f"Update ({state})", when=when)
                       for state, when in UPDATE_STEPS.items()),
+                    *(accept("row:Prepare another console", "Choose", f"Another console ({state})", when=when)
+                      for state, when in OTHER_CONSOLE_STEPS.items()),
                     accept("row:Problem report", "Choose", "Problem report (preparing)", when="connected"),
                     accept("row:Problem report", "Choose", "Problem report (no network)",
                            when="network-hardware, not connected"),
@@ -1379,6 +1388,54 @@ UPDATE_FLOW = [
 ]
 
 
+def other_console_state(name, fresh, *actions, **kw):
+    return Node(f"Another console ({name})", "step", "T4", "content.md#another-console", fresh, "opener",
+                back="flow-opener", flow="Another console", actions=list(actions), **kw)
+
+
+def look_for_release(button):
+    return [accept(f"button:{button}", button, "Another console (looking)", when="release-sought"),
+            accept(f"button:{button}", button, "Another console (no release)", when="not release-sought")]
+
+
+OTHER_CONSOLE_FLOW = [
+    other_console_state("looking", "none",
+                        event("release-found", "Another console (choose)"),
+                        event("release-missing", "Another console (no release)",
+                              effect="neither the network nor a drive has one")),
+    other_console_state("no release", "primary-action",
+                        accept("button:Try again", "Try again", "Another console (looking)", when="connected"),
+                        event("network-found", "Another console (looking)"),
+                        event("drive-present", "Another console (looking)")),
+    other_console_state("choose", "first",
+                        accept("row:maker", "Choose", when="not console-chosen",
+                               effect="show its consoles under it, or hide them"),
+                        accept("row:console", "Choose", when="not console-chosen",
+                               effect="the cards and the drives to prepare show in place of the consoles"),
+                        accept("row:disk", "Choose", "Erase card",
+                               when="console-chosen, card-connected, card-fits, not write-in-progress"),
+                        accept("row:disk", "Choose",
+                               when="console-chosen, card-connected, card-fits, write-in-progress", effect=WAIT_NOTICE),
+                        accept("row:disk", "Choose", when="console-chosen, card-connected, not card-fits",
+                               effect="nothing: the row says Too small"),
+                        event("release-gone", "Another console (looking)", when="release-sought",
+                              effect="the network or the drive that had it is gone"),
+                        event("release-gone", "Another console (no release)", when="not release-sought"),
+                        back_inner="B goes back from the cards to the consoles."),
+    dialog("Erase card", "content.md#another-console",
+           accept("button:Erase and prepare", "Erase and prepare", "Another console (writing)", closes_layers=True,
+                  effect="erase the card or the drive and write the installer on it"),
+           event("opener-gone", "pop", effect="the card was removed: the dialog closes without acting")),
+    other_console_state("writing", "none",
+                        event("card-ready", "Another console (ready)"),
+                        event("card-failed", "Another console (failed)")),
+    other_console_state("ready", "primary-action",
+                        accept("button:Done", "Done", "flow-opener"),
+                        *look_for_release("Prepare another one")),
+    other_console_state("failed", "primary-action", *look_for_release("Try again")),
+]
+
+
 def report_state(name, fresh, *actions, **kw):
     return Node(f"Problem report ({name})", "step", "T4", "content.md#problem-report", fresh, "opener",
                 back="flow-opener", flow="Problem report", actions=list(actions), **kw)
@@ -1459,7 +1516,7 @@ SYSTEM_LAYERS = [
 ]
 
 NODES = [*BOOT, *HOME, *PROFILES, *SETTINGS, *IMPORT, *FIRST_BOOT_FLOW, *INSTALLER_FLOW, *UPDATE_FLOW,
-         *REPORT_FLOW, *SYSTEM_LAYERS]
+         *OTHER_CONSOLE_FLOW, *REPORT_FLOW, *SYSTEM_LAYERS]
 
 HEADER = [
     "# Navigation graph of BathynomOS: every screen, step and layer. Model: navigation.md.",

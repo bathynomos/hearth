@@ -9,7 +9,7 @@ start = "Boot"
 quick_access = "Quick access"
 playing = "Playing"
 over_game = ["Playing", "Keyboard over a program"]
-writes = ["Installer: Installing", "Update (applying)", "Import: Copy"]
+writes = ["Installer: Installing", "Update (applying)", "Import: Copy", "Another console (writing)"]
 sections = ["Display", "Sound", "Controllers", "Network", "Games", "Storage", "Language and region", "System"]
 
 [[global_event]]
@@ -2266,6 +2266,36 @@ button = "A"
 on = "row:System update"
 when = "not update-found, not update-running, not update-ready, not update-stopped"
 target = "Update (none)"
+hint = "Choose"
+[[node.action]]
+button = "A"
+on = "row:Prepare another console"
+when = "card-writing"
+target = "Another console (writing)"
+hint = "Choose"
+[[node.action]]
+button = "A"
+on = "row:Prepare another console"
+when = "card-ready, not card-writing"
+target = "Another console (ready)"
+hint = "Choose"
+[[node.action]]
+button = "A"
+on = "row:Prepare another console"
+when = "card-failed, not card-writing, not card-ready"
+target = "Another console (failed)"
+hint = "Choose"
+[[node.action]]
+button = "A"
+on = "row:Prepare another console"
+when = "release-sought, not card-writing, not card-ready, not card-failed"
+target = "Another console (looking)"
+hint = "Choose"
+[[node.action]]
+button = "A"
+on = "row:Prepare another console"
+when = "not release-sought, not card-writing, not card-ready, not card-failed"
+target = "Another console (no release)"
 hint = "Choose"
 [[node.action]]
 button = "A"
@@ -6239,6 +6269,209 @@ button = "A"
 on = "button:OK"
 target = "flow-opener"
 hint = "OK"
+
+[[node]]
+id = "Another console (looking)"
+kind = "step"
+template = "T4"
+flow = "Another console"
+spec = "content.md#another-console"
+entry.fresh = "none"
+entry.return = "opener"
+back = "flow-opener"
+home = "clear"
+menu = "open"
+[[node.action]]
+button = "event:release-found"
+target = "Another console (choose)"
+hint = ""
+[[node.action]]
+button = "event:release-missing"
+target = "Another console (no release)"
+effect = "neither the network nor a drive has one"
+hint = ""
+
+[[node]]
+id = "Another console (no release)"
+kind = "step"
+template = "T4"
+flow = "Another console"
+spec = "content.md#another-console"
+entry.fresh = "primary-action"
+entry.return = "opener"
+back = "flow-opener"
+home = "clear"
+menu = "open"
+[[node.action]]
+button = "A"
+on = "button:Try again"
+when = "connected"
+target = "Another console (looking)"
+hint = "Try again"
+[[node.action]]
+button = "event:network-found"
+target = "Another console (looking)"
+hint = ""
+[[node.action]]
+button = "event:drive-present"
+target = "Another console (looking)"
+hint = ""
+
+[[node]]
+id = "Another console (choose)"
+kind = "step"
+template = "T4"
+flow = "Another console"
+spec = "content.md#another-console"
+entry.fresh = "first"
+entry.return = "opener"
+back = "flow-opener"
+back_inner = "B goes back from the cards to the consoles."
+home = "clear"
+menu = "open"
+[[node.action]]
+button = "A"
+on = "row:maker"
+when = "not console-chosen"
+effect = "show its consoles under it, or hide them"
+hint = "Choose"
+[[node.action]]
+button = "A"
+on = "row:console"
+when = "not console-chosen"
+effect = "the cards and the drives to prepare show in place of the consoles"
+hint = "Choose"
+[[node.action]]
+button = "A"
+on = "row:disk"
+when = "console-chosen, card-connected, card-fits, not write-in-progress"
+target = "Erase card"
+hint = "Choose"
+[[node.action]]
+button = "A"
+on = "row:disk"
+when = "console-chosen, card-connected, card-fits, write-in-progress"
+effect = "greyed: notice Wait until <operation> finishes"
+hint = "Choose"
+[[node.action]]
+button = "A"
+on = "row:disk"
+when = "console-chosen, card-connected, not card-fits"
+effect = "nothing: the row says Too small"
+hint = "Choose"
+[[node.action]]
+button = "event:release-gone"
+when = "release-sought"
+target = "Another console (looking)"
+effect = "the network or the drive that had it is gone"
+hint = ""
+[[node.action]]
+button = "event:release-gone"
+when = "not release-sought"
+target = "Another console (no release)"
+hint = ""
+
+[[node]]
+id = "Erase card"
+kind = "layer"
+template = "T6"
+spec = "content.md#another-console"
+entry.fresh = "safe-choice"
+entry.return = "stable-id"
+back = "pop"
+back_hint = "Cancel"
+home = "clear"
+menu = "open"
+[[node.action]]
+button = "A"
+on = "button:Erase and prepare"
+target = "Another console (writing)"
+effect = "erase the card or the drive and write the installer on it"
+hint = "Erase and prepare"
+closes_layers = true
+[[node.action]]
+button = "event:opener-gone"
+target = "pop"
+effect = "the card was removed: the dialog closes without acting"
+hint = ""
+[[node.action]]
+button = "A"
+on = "button:Cancel"
+target = "pop"
+hint = "Cancel"
+
+[[node]]
+id = "Another console (writing)"
+kind = "step"
+template = "T4"
+flow = "Another console"
+spec = "content.md#another-console"
+entry.fresh = "none"
+entry.return = "opener"
+back = "flow-opener"
+home = "clear"
+menu = "open"
+[[node.action]]
+button = "event:card-ready"
+target = "Another console (ready)"
+hint = ""
+[[node.action]]
+button = "event:card-failed"
+target = "Another console (failed)"
+hint = ""
+
+[[node]]
+id = "Another console (ready)"
+kind = "step"
+template = "T4"
+flow = "Another console"
+spec = "content.md#another-console"
+entry.fresh = "primary-action"
+entry.return = "opener"
+back = "flow-opener"
+home = "clear"
+menu = "open"
+[[node.action]]
+button = "A"
+on = "button:Done"
+target = "flow-opener"
+hint = "Done"
+[[node.action]]
+button = "A"
+on = "button:Prepare another one"
+when = "release-sought"
+target = "Another console (looking)"
+hint = "Prepare another one"
+[[node.action]]
+button = "A"
+on = "button:Prepare another one"
+when = "not release-sought"
+target = "Another console (no release)"
+hint = "Prepare another one"
+
+[[node]]
+id = "Another console (failed)"
+kind = "step"
+template = "T4"
+flow = "Another console"
+spec = "content.md#another-console"
+entry.fresh = "primary-action"
+entry.return = "opener"
+back = "flow-opener"
+home = "clear"
+menu = "open"
+[[node.action]]
+button = "A"
+on = "button:Try again"
+when = "release-sought"
+target = "Another console (looking)"
+hint = "Try again"
+[[node.action]]
+button = "A"
+on = "button:Try again"
+when = "not release-sought"
+target = "Another console (no release)"
+hint = "Try again"
 
 [[node]]
 id = "Problem report (no network)"

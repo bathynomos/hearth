@@ -133,6 +133,16 @@
     </message>
 </context>
 <context>
+    <name>OtherConsoleStage</name>
+    <message numerus="yes">
+        <source>%Ln models</source>
+        <translation>
+            <numerusform>%Ln model</numerusform>
+            <numerusform>%Ln models</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>ResetDialog</name>
     <message numerus="yes">
         <source>%Ln games and apps, the settings and every profile with its saves and data will be erased. This can&apos;t be undone.</source>

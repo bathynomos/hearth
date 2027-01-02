@@ -40,6 +40,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime};
 
+use bathynomos_card::machines::MACHINES;
+use bathynomos_card::release::{Release, Source};
 use bathynomos_design::avatars::COLLECTIONS;
 use bathynomos_design::text_entry::{Key, Placed};
 use bathynomos_design::themes::THEMES;
@@ -64,9 +66,10 @@ use super::settings::{CLOCK_ROWS, physical_keyboards};
 use super::tests::{KEYBOARD, components, opening_for};
 use super::transfers::{Entry as TransferEntry, Order, Phase};
 use super::*;
+use crate::cards::{self, LookId};
 use crate::catalogues::{self, NoCatalogue, NoRecipe};
 use crate::clock::{City, Region, time_zones};
-use crate::drives::{Drive, DriveId, GamesDrives, GamesPartition};
+use crate::drives::{Drive, DriveId, GamesDrives, GamesPartition, RemovableDisk};
 use crate::engine_downloads;
 use crate::importer::tests::{Finding, found, found_folders};
 use crate::importer::{self, Found, Report, VersionCommand};
@@ -93,7 +96,14 @@ const GRAPH: &str = include_str!("../../../../docs/design/navigation.toml");
 const MAX_STATES: usize = 600_000;
 const COLUMNS: usize = 6;
 /// The nodes the walks reach.
-const IMPLEMENTED: [&str; 128] = [
+const IMPLEMENTED: [&str; 135] = [
+    OTHER_CONSOLE_LOOKING,
+    OTHER_CONSOLE_NO_RELEASE,
+    OTHER_CONSOLE_CHOOSE,
+    ERASE_CARD,
+    OTHER_CONSOLE_WRITING,
+    OTHER_CONSOLE_READY,
+    OTHER_CONSOLE_FAILED,
     DEVELOPER_MODE,
     ENGINES,
     ADD_ENGINES,
@@ -335,6 +345,9 @@ struct Plan {
     /// Whether they are Windows games, the first with an update, and what the USB drives
     /// hold may go into them.
     additions: bool,
+    /// Whether releases for other consoles are found, and cards to write them on come and
+    /// go.
+    other_console: bool,
 }
 
 const INSTALLER: Plan = Plan {
@@ -373,6 +386,7 @@ const INSTALLER: Plan = Plan {
     engines: false,
     installers: false,
     additions: false,
+    other_console: false,
     updates: false,
     timers: ATTENDED,
     controllers: false,
@@ -381,7 +395,7 @@ const INSTALLER: Plan = Plan {
 
 /// 2 games leave empty slots; one more than the slots brings the Library
 /// tile, and with it a library to launch, resume and switch games from.
-const PLANS: [Plan; 61] = [
+const PLANS: [Plan; 62] = [
     // Over the engine of a catalogue.
     Plan {
         games: 1,
@@ -452,6 +466,7 @@ const PLANS: [Plan; 61] = [
         engines: true,
         installers: false,
         additions: false,
+        other_console: false,
         games_drive: false,
         bathynomos_apps: false,
         catalogues: false,
@@ -485,6 +500,7 @@ const PLANS: [Plan; 61] = [
         drives: true,
         installers: true,
         additions: false,
+        other_console: false,
         ..INSTALLER
     },
     // The updates of a game: their page, and the game that a find goes into.
@@ -515,6 +531,7 @@ const PLANS: [Plan; 61] = [
         drives: true,
         options: true,
         additions: true,
+        other_console: false,
         ..INSTALLER
     },
     Plan {
@@ -676,6 +693,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -730,6 +748,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -774,6 +793,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -819,6 +839,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -864,6 +885,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -912,6 +934,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -953,6 +976,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1005,6 +1029,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         timers: ATTENDED,
         controllers: false,
         players: false,
@@ -1053,6 +1078,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         timers: ATTENDED,
         controllers: false,
         players: false,
@@ -1096,6 +1122,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1159,6 +1186,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1215,6 +1243,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         programs: false,
         sorting: false,
     },
@@ -1264,6 +1293,62 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
+        programs: false,
+        sorting: false,
+    },
+    // Over the choice of a card for another console, and its writing.
+    Plan {
+        games: 1,
+        first_boot: None,
+        installer: None,
+        starts: &[
+            Start {
+                path: &OTHER_CONSOLE_OPEN,
+                node: OTHER_CONSOLE_NO_RELEASE,
+                game_open: false,
+            },
+            Start {
+                path: &OTHER_CONSOLE_CARDS,
+                node: OTHER_CONSOLE_CHOOSE,
+                game_open: false,
+            },
+            Start {
+                path: &OTHER_CONSOLE_WRITES,
+                node: OTHER_CONSOLE_WRITING,
+                game_open: false,
+            },
+        ],
+        depth: 4,
+        displays: false,
+        can_sleep: true,
+        power_key_held: false,
+        system_row: true,
+        drives: false,
+        profiles: 1,
+        profile_button: false,
+        options: false,
+        battery: false,
+        updates: true,
+        timers: ATTENDED,
+        controllers: false,
+        players: false,
+        networks: true,
+        network_time: false,
+        bluetooth: false,
+        discs: false,
+        two_screens: false,
+        beyond: false,
+        saves: false,
+        games_drive: false,
+        downloads: false,
+        recipes: false,
+        bathynomos_apps: false,
+        catalogues: false,
+        engines: false,
+        installers: false,
+        additions: false,
+        other_console: true,
         programs: false,
         sorting: false,
     },
@@ -1319,6 +1404,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         timers: ATTENDED,
         controllers: false,
         players: false,
@@ -1380,6 +1466,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1418,6 +1505,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1455,6 +1543,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1493,6 +1582,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1541,6 +1631,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1582,6 +1673,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1624,6 +1716,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1666,6 +1759,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1705,6 +1799,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1742,6 +1837,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1788,6 +1884,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1832,6 +1929,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1873,6 +1971,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1914,6 +2013,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1955,6 +2055,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1995,6 +2096,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         updates: true,
         timers: ATTENDED,
         controllers: false,
@@ -2041,6 +2143,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -2083,6 +2186,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -2125,6 +2229,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -2167,6 +2272,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         network_time: false,
         saves: false,
         beyond: false,
@@ -2220,6 +2326,7 @@ const PLANS: [Plan; 61] = [
         catalogues: false,
         games_drive: false,
         additions: false,
+        other_console: false,
     },
     // On a console that lacks what its games need.
     Plan {
@@ -2261,6 +2368,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -2305,6 +2413,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         bluetooth: false,
         programs: false,
         sorting: false,
@@ -2355,6 +2464,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         bluetooth: true,
         programs: false,
         sorting: false,
@@ -2404,6 +2514,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         bluetooth: false,
         programs: false,
         sorting: false,
@@ -2445,6 +2556,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -2487,6 +2599,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -2528,6 +2641,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -2570,6 +2684,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -2619,6 +2734,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -2669,6 +2785,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -2713,6 +2830,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -2771,6 +2889,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         timers: DEFAULT_TIMERS,
         controllers: false,
         players: false,
@@ -2820,6 +2939,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        other_console: false,
         timers: DEFAULT_TIMERS,
         controllers: false,
         players: false,
@@ -3200,8 +3320,37 @@ const UPDATE_ONLINE: [Symbol; UPDATE_WITH_PORT.len() + 2] =
 const UPDATE_DOWNLOADS: [Symbol; UPDATE_ONLINE.len() + 1] = then(UPDATE_ONLINE, [Symbol::A]);
 const UPDATE_SUSPENDED: [Symbol; SUSPENDED.len() + UPDATE_APPLIES.len()] =
     then(SUSPENDED, UPDATE_APPLIES);
+/// The stage that prepares another console, on one with a port for a cable.
+const OTHER_CONSOLE_OPEN: [Symbol; UPDATE_WITH_PORT.len() + 2] = then(
+    SETTINGS_OPEN,
+    [
+        Symbol::R1,
+        Symbol::R1,
+        Symbol::R1,
+        Symbol::R1,
+        Symbol::R1,
+        Symbol::R1,
+        Symbol::Move(Direction::Down),
+        Symbol::Move(Direction::Down),
+        Symbol::A,
+    ],
+);
+/// The cards for the first console of the list.
+const OTHER_CONSOLE_CARDS: [Symbol; OTHER_CONSOLE_OPEN.len() + 4] = then(
+    OTHER_CONSOLE_OPEN,
+    [
+        Symbol::Cable,
+        Symbol::ReleaseFound,
+        Symbol::Cards,
+        Symbol::A,
+    ],
+);
+const OTHER_CONSOLE_WRITES: [Symbol; OTHER_CONSOLE_CARDS.len() + 3] = then(
+    OTHER_CONSOLE_CARDS,
+    [Symbol::A, Symbol::Move(Direction::Right), Symbol::A],
+);
 /// The stage that offers the logs, on a console with a port for a cable.
-const REPORT_OPEN: [Symbol; UPDATE_WITH_PORT.len() + 3] = then(
+const REPORT_OPEN: [Symbol; UPDATE_WITH_PORT.len() + 4] = then(
     SETTINGS_OPEN,
     [
         Symbol::R1,
@@ -3213,11 +3362,14 @@ const REPORT_OPEN: [Symbol; UPDATE_WITH_PORT.len() + 3] = then(
         Symbol::Move(Direction::Down),
         Symbol::Move(Direction::Down),
         Symbol::Move(Direction::Down),
+        Symbol::Move(Direction::Down),
         Symbol::A,
     ],
 );
 const REPORT_READY: [Symbol; REPORT_OPEN.len() + 2] =
     then(REPORT_OPEN, [Symbol::Cable, Symbol::LogsReady]);
+/// Where the drive that holds a release is mounted.
+const RELEASE_DIRECTORY: &str = "/run/media/release";
 /// The most drives connected at once.
 const DRIVES: usize = 3;
 /// How many pictures of profiles the walk goes through: they lead to the same
@@ -3466,6 +3618,13 @@ const UPDATE_FOUND: &str = "Update (found)";
 const UPDATE_APPLYING: &str = "Update (applying)";
 const UPDATE_READY: &str = "Update (ready)";
 const UPDATE_STOPPED: &str = "Update (stopped)";
+const OTHER_CONSOLE_LOOKING: &str = "Another console (looking)";
+const OTHER_CONSOLE_NO_RELEASE: &str = "Another console (no release)";
+const OTHER_CONSOLE_CHOOSE: &str = "Another console (choose)";
+const OTHER_CONSOLE_WRITING: &str = "Another console (writing)";
+const OTHER_CONSOLE_READY: &str = "Another console (ready)";
+const OTHER_CONSOLE_FAILED: &str = "Another console (failed)";
+const ERASE_CARD: &str = "Erase card";
 const REPORT_NO_NETWORK: &str = "Problem report (no network)";
 const REPORT_PREPARING: &str = "Problem report (preparing)";
 const REPORT_CODE: &str = "Problem report (code)";
@@ -3984,6 +4143,7 @@ impl Element {
                     SettingsRow::SystemUpdate => "System update",
                     SettingsRow::LookForUpdates => "Look for updates",
                     SettingsRow::About => "About",
+                    SettingsRow::OtherConsole => "Prepare another console",
                     SettingsRow::Logs => "Problem report",
                     SettingsRow::DeveloperMode => "Developer mode",
                     SettingsRow::Engines => "Engines",
@@ -4043,6 +4203,7 @@ fn view(shell: &Shell) -> View {
             Confirm::DeletePrevious { .. } => (DELETE_PREVIOUS, "Delete"),
             Confirm::ForgetDrive { .. } => (FORGET_DRIVE, "Forget"),
             Confirm::PrepareDrive => (ERASE_DRIVE, "Erase"),
+            Confirm::PrepareCard => (ERASE_CARD, "Erase and prepare"),
             Confirm::StopImport => (STOP_IMPORTING, "Stop"),
             Confirm::ReplaceProgram => (REPLACE_PROGRAM, "Install"),
             Confirm::RemoveTransfer => (REMOVE_TRANSFER, "Remove"),
@@ -4716,6 +4877,7 @@ fn settings_view(shell: &Shell) -> View {
                 focus: buttons.contains(&focus).then(|| button(&focus)),
             };
         }
+        Place::OtherConsole => return other_console_view(shell),
         Place::Logs => {
             let (node, button) = match shell.logs_step() {
                 None | Some(LogsStep::NoNetwork) => (REPORT_NO_NETWORK, None),
@@ -4741,6 +4903,47 @@ fn settings_view(shell: &Shell) -> View {
         node: SETTINGS,
         elements: rows.map(|row| Element::setting(shell, row)).collect(),
         focus,
+    }
+}
+
+fn other_console_view(shell: &Shell) -> View {
+    let button = |name| Element::named("button", name);
+    let (node, elements) = match shell.other_console_step() {
+        None | Some(OtherConsoleStep::Searching) => (OTHER_CONSOLE_LOOKING, Vec::new()),
+        Some(OtherConsoleStep::NoRelease) => {
+            let again = shell.connected().then(|| button("Try again"));
+            (OTHER_CONSOLE_NO_RELEASE, again.into_iter().collect())
+        }
+        Some(OtherConsoleStep::Consoles) => {
+            let rows = shell.console_rows().into_iter().map(|row| match row {
+                ConsoleRow::Maker(maker) => Element::listed("maker", maker, false),
+                ConsoleRow::Console(machine) => Element::listed("console", machine.id, false),
+            });
+            (OTHER_CONSOLE_CHOOSE, rows.collect())
+        }
+        Some(OtherConsoleStep::Cards(_)) => {
+            let cards = shell.cards().into_iter().map(|card| Element {
+                level: 1,
+                ..Element::listed("disk", &card.name, false)
+            });
+            (OTHER_CONSOLE_CHOOSE, cards.collect())
+        }
+        Some(OtherConsoleStep::Writing(..)) => (OTHER_CONSOLE_WRITING, Vec::new()),
+        Some(OtherConsoleStep::Ready(_)) => {
+            let buttons = ReadyButton::ALL.map(|it| match it {
+                ReadyButton::Done => button("Done"),
+                ReadyButton::Another => button("Prepare another one"),
+            });
+            (OTHER_CONSOLE_READY, buttons.into())
+        }
+        Some(OtherConsoleStep::Failed(_)) => (OTHER_CONSOLE_FAILED, vec![button("Try again")]),
+    };
+    View {
+        node,
+        focus: shell
+            .other_console_focus()
+            .and_then(|index| elements.get(index).cloned()),
+        elements,
     }
 }
 
@@ -5442,6 +5645,20 @@ struct GamesDriveConditions {
     disk: bool,
 }
 
+/// What the stage that prepares another console depends on.
+#[derive(Debug, Clone, Copy)]
+struct OtherConsoleConditions {
+    /// Whether a drive may hold a release.
+    release_drive: bool,
+    writing: bool,
+    ready: bool,
+    failed: bool,
+    chosen: bool,
+    connected: bool,
+    /// Whether the focused card is large enough.
+    fits: bool,
+}
+
 /// What the graph allows after an input, from the stack `stack`.
 #[derive(Clone, Copy)]
 struct Expect<'a> {
@@ -5467,6 +5684,7 @@ struct Expect<'a> {
     /// Whether there are saves of games that are not on the console.
     orphan_saves: bool,
     games_drives: GamesDriveConditions,
+    other_console: OtherConsoleConditions,
     /// Whether Settings shows a section before the one in front, and after it.
     section_before: bool,
     section_after: bool,
@@ -5773,6 +5991,7 @@ impl Expect<'_> {
                     || self.installing
                     || self.downloads.reads_drive
                     || self.engines.under_way
+                    || self.other_console.writing
             }
             "copy-running" => self.copying,
             "bathynomos-apps-offered" => self.bathynomos_apps_offered,
@@ -5842,6 +6061,13 @@ impl Expect<'_> {
             "game-drive-away" => self.games_drives.away,
             "game-can-move" => self.games_drives.can_move,
             "disk-to-prepare" => self.games_drives.disk,
+            "release-sought" => self.connected || self.other_console.release_drive,
+            "card-writing" => self.other_console.writing,
+            "card-ready" => self.other_console.ready,
+            "card-failed" => self.other_console.failed,
+            "console-chosen" => self.other_console.chosen,
+            "card-connected" => self.other_console.connected,
+            "card-fits" => self.other_console.fits,
             "request-pending" => self.pending,
             "sleep-available" => self.can_sleep && self.phase() == SHELL_PHASE,
             "backlight" => self.panel,
@@ -6052,7 +6278,9 @@ impl Expect<'_> {
         if self.waits(node) {
             return Ok(self.same());
         }
-        if node.back_inner && self.focus.is_some_and(|focus| focus.level > 0) {
+        // The cards show in place of the consoles, even while there are none.
+        let inside = self.other_console.chosen && self.top() == OTHER_CONSOLE_CHOOSE;
+        if node.back_inner && (inside || self.focus.is_some_and(|focus| focus.level > 0)) {
             return Ok(self.moved());
         }
         match node.back.as_str() {
@@ -6500,7 +6728,11 @@ fn check_return(
 
 /// Whether focus went one level into the node, or back out.
 fn check_moved(before: &View, after: &View) -> Result<(), String> {
-    let level = |view: &View| view.focus.as_ref().map(|focus| focus.level);
+    let level = |view: &View| match &view.focus {
+        Some(focus) => Some(focus.level),
+        // There, the consoles always have the focus, and the cards only once there is one.
+        None => (view.node == OTHER_CONSOLE_CHOOSE).then_some(1),
+    };
     let across = |(before, after): (usize, usize)| before.abs_diff(after) == 1;
     if level(before).zip(level(after)).is_some_and(across) {
         Ok(())
@@ -6630,6 +6862,8 @@ struct World {
     finding: Option<Ssid>,
     /// The offer of the logs under way.
     offering: Option<OfferId>,
+    /// What a console that prepares others has to do it.
+    other_console: Option<OtherConsoleWorld>,
     /// What BlueZ tells, on a console with an adapter for it.
     bluetooth: Option<Radio>,
     saves: Vec<(ProfileId, GameId)>,
@@ -6780,6 +7014,26 @@ enum Toplevel {
     Gone,
 }
 
+/// How the writing of a card ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum CardEnd {
+    Ready,
+    Failed,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+struct OtherConsoleWorld {
+    /// Whether a drive holds a release.
+    release_drive: bool,
+    /// Whether two cards are in, the second one too small.
+    cards: bool,
+    /// The look that goes on.
+    looks: Option<LookId>,
+    writing: bool,
+    /// What the player has not seen.
+    end: Option<CardEnd>,
+}
+
 impl World {
     fn start(&mut self, program: Program) {
         self.second = !self.second;
@@ -6848,6 +7102,14 @@ impl World {
                 Effect::LookForUpdateOnline => self.looks_online = true,
                 Effect::OfferLogs(offer) => self.offering = Some(*offer),
                 Effect::WithdrawLogs => self.offering = None,
+                Effect::Card(command) => {
+                    if let Some(world) = &mut self.other_console {
+                        match command {
+                            cards::Command::Look(look, _) => world.looks = Some(*look),
+                            cards::Command::Write(..) => world.writing = true,
+                        }
+                    }
+                }
                 Effect::ApplyUpdate(update) => {
                     self.updating = Some(match update.source {
                         updates::Source::Drive { drive, .. } => Origin::Drive(drive),
@@ -7025,6 +7287,16 @@ enum Symbol {
     RecipeMissing,
     /// The engine being copied is installed, or the files for it are copied.
     EngineAdded,
+    /// A drive that holds a release is connected, or removed.
+    ReleaseDrive,
+    /// The look for a release ends.
+    ReleaseFound,
+    ReleaseMissing,
+    /// The cards to erase are connected, or removed.
+    Cards,
+    /// The writing of a card ends.
+    CardReady,
+    CardFailed,
     /// The folder of a drive that the player opened is read.
     FolderRead,
 }
@@ -7050,7 +7322,7 @@ impl Symbol {
     }
 }
 
-const SYMBOLS: [Symbol; 83] = [
+const SYMBOLS: [Symbol; 89] = [
     Symbol::A,
     Symbol::OtherA,
     Symbol::B,
@@ -7133,6 +7405,12 @@ const SYMBOLS: [Symbol; 83] = [
     Symbol::RecipeGiven,
     Symbol::RecipeMissing,
     Symbol::EngineAdded,
+    Symbol::ReleaseDrive,
+    Symbol::ReleaseFound,
+    Symbol::ReleaseMissing,
+    Symbol::Cards,
+    Symbol::CardReady,
+    Symbol::CardFailed,
     Symbol::FolderRead,
 ];
 
@@ -7217,6 +7495,10 @@ impl State {
         for (id, drive) in (0..).map(DriveId).zip(world.drives.iter_mut().flatten()) {
             drive.id = id;
             drive.returned &= removed;
+        }
+        if let Some(other) = &mut world.other_console {
+            // Each look has its own, which leads to the same places.
+            other.looks = other.looks.map(|_| LookId::default());
         }
         world
     }
@@ -7393,12 +7675,26 @@ impl State {
             components: _,
             // What shows is read below.
             logs: _,
+            other_console: _,
             text_ends,
         } = &self.shell;
         let mut hasher = DefaultHasher::new();
         radios.hash(&mut hasher);
         network_time.hash(&mut hasher);
         self.shell.logs_step().hash(&mut hasher);
+        let other_console = other_console_view(&self.shell);
+        let ids = other_console.elements.iter().map(|element| &element.id);
+        ids.collect::<Vec<_>>().hash(&mut hasher);
+        (
+            other_console.node,
+            other_console.focus.map(|focus| focus.id),
+        )
+            .hash(&mut hasher);
+        (
+            self.shell.other_console_online(),
+            self.shell.asked_card().is_some(),
+        )
+            .hash(&mut hasher);
         engine_choices.get(&SystemId::Gba).hash(&mut hasher);
         if self.shell.text_in_front() {
             text_ends.hash(&mut hasher);
@@ -7609,6 +7905,28 @@ impl State {
         self.stack.iter().any(|entry| entry.node == id)
     }
 
+    fn other_console_conditions(&self) -> OtherConsoleConditions {
+        let chosen = match self.shell.other_console_step() {
+            Some(OtherConsoleStep::Cards(machine)) => Some(machine),
+            _ => None,
+        };
+        let cards = self.shell.cards();
+        let focused = self.shell.other_console_focus();
+        let card = focused.and_then(|index| cards.get(index));
+        let end = self.world.other_console.and_then(|world| world.end);
+        OtherConsoleConditions {
+            release_drive: self.world.other_console.is_some_and(|it| it.release_drive),
+            writing: self.world.other_console.is_some_and(|it| it.writing),
+            ready: end == Some(CardEnd::Ready),
+            failed: end == Some(CardEnd::Failed),
+            chosen: chosen.is_some(),
+            connected: !cards.is_empty(),
+            fits: chosen
+                .zip(card)
+                .is_some_and(|(machine, card)| card.size >= machine.min_size()),
+        }
+    }
+
     /// Whether a place other than that of the game is connected, and no transfer is
     /// about the game.
     fn can_move(&self, game: usize) -> bool {
@@ -7695,6 +8013,7 @@ impl State {
                 can_move: game.is_some_and(|game| self.can_move(game)),
                 disk: !self.shell.preparable_disks().is_empty(),
             },
+            other_console: self.other_console_conditions(),
             section_before: self.section_beside(Direction::Left),
             section_after: self.section_beside(Direction::Right),
             discs: self.world.discs,
@@ -8766,6 +9085,7 @@ impl State {
         let found = GamesDrives {
             partitions: places.found.iter().map(partition).collect(),
             disks: places.disks.iter().map(disk).collect(),
+            removable: Vec::new(),
         };
         self.handle(Input::GamesDrives(found));
     }
@@ -8851,6 +9171,142 @@ impl State {
             already_on_console: 0,
             not_imported: Vec::new(),
         })));
+    }
+
+    /// Where a release was last looked for, or is offered from.
+    fn release_sought(&self) -> Option<Source> {
+        if self.on_stack(OTHER_CONSOLE_CHOOSE) {
+            return Some(if self.shell.other_console_online() {
+                Source::Online
+            } else {
+                Source::Directory(RELEASE_DIRECTORY.into())
+            });
+        }
+        None
+    }
+
+    /// What the stage that prepares another console does once the network or a drive came
+    /// or went, `offered` being where its release was.
+    fn release_moved(&mut self, offered: Option<Source>, found: &'static str) -> Option<Happening> {
+        let online = self.shell.connected();
+        let drive = self.world.other_console?.release_drive;
+        let sought = online || drive;
+        Some(Happening::Event(match offered {
+            Some(Source::Online) if !online => &["release-gone"],
+            Some(Source::Directory(_)) if !drive => &["release-gone"],
+            Some(_) => return None,
+            None if self.on_stack(OTHER_CONSOLE_NO_RELEASE) && sought => match found {
+                "network-found" => &["network-found"],
+                _ => &["drive-present"],
+            },
+            None if self.on_stack(OTHER_CONSOLE_LOOKING) && !sought => &["release-missing"],
+            None => return None,
+        }))
+    }
+
+    /// udisks2, the network and the unit that writes do what `symbol` says.
+    fn other_console(&mut self, symbol: Symbol) -> Option<Happening> {
+        let offered = self.release_sought();
+        let world = self.world.other_console.as_mut()?;
+        match symbol {
+            Symbol::ReleaseDrive | Symbol::Cards => {
+                let of = if symbol == Symbol::Cards {
+                    &mut world.cards
+                } else {
+                    &mut world.release_drive
+                };
+                *of = !*of;
+                let asked = self.shell.asked_card().is_some();
+                self.report_cards();
+                if symbol == Symbol::ReleaseDrive
+                    && let Some(happening) = self.release_moved(offered, "drive-present")
+                {
+                    return Some(happening);
+                }
+                Some(if asked && self.shell.asked_card().is_none() {
+                    Happening::Event(&["opener-gone"])
+                } else {
+                    Happening::Unseen
+                })
+            }
+            Symbol::ReleaseFound | Symbol::ReleaseMissing => {
+                let look = world.looks.take()?;
+                let source = if world.release_drive {
+                    Source::Directory(RELEASE_DIRECTORY.into())
+                } else {
+                    Source::Online
+                };
+                let looking = self.on_stack(OTHER_CONSOLE_LOOKING);
+                let found = (symbol == Symbol::ReleaseFound).then(|| cards::Found {
+                    source,
+                    release: Release {
+                        version: UPDATE.into(),
+                        machines: MACHINES.iter().map(|machine| machine.id).collect(),
+                    },
+                });
+                let event: &[_] = if found.is_some() {
+                    &["release-found"]
+                } else {
+                    &["release-missing"]
+                };
+                self.handle(Input::Card(cards::Report::Looked(look, found)));
+                self.end_spinner();
+                Some(if looking {
+                    Happening::Event(event)
+                } else {
+                    Happening::Unseen
+                })
+            }
+            _ => {
+                if !std::mem::take(&mut world.writing) {
+                    return None;
+                }
+                let (end, report, event): (_, _, &[_]) = if symbol == Symbol::CardReady {
+                    (CardEnd::Ready, cards::Report::Written, &["card-ready"])
+                } else {
+                    (CardEnd::Failed, cards::Report::NotWritten, &["card-failed"])
+                };
+                world.end = Some(end);
+                let shown = self.on_stack(OTHER_CONSOLE_WRITING);
+                self.handle(Input::Card(report));
+                Some(if shown {
+                    Happening::Event(event)
+                } else {
+                    Happening::Unseen
+                })
+            }
+        }
+    }
+
+    fn report_cards(&mut self) {
+        let Some(world) = self.world.other_console else {
+            return;
+        };
+        let disk = |name: &str, size| Disk {
+            name: name.into(),
+            model: None,
+            size,
+            drive: name.into(),
+        };
+        let mut removable = Vec::new();
+        if world.release_drive {
+            removable.push(RemovableDisk {
+                disk: disk("sda", 64_000_000_000),
+                mounts: vec![RELEASE_DIRECTORY.into()],
+            });
+        }
+        if world.cards {
+            let sizes = [("sdb", 64_000_000_000), ("sdc", 1_000_000_000)];
+            removable.extend(sizes.map(|(name, size)| RemovableDisk {
+                disk: disk(name, size),
+                mounts: Vec::new(),
+            }));
+        }
+        self.handle(Input::GamesDrives(GamesDrives {
+            disks: removable.iter().map(|card| card.disk.clone()).collect(),
+            removable,
+            ..GamesDrives::default()
+        }));
     }
 
     /// The update ends as `report`.
@@ -9265,6 +9721,7 @@ impl State {
                     || self.shell.screen == Screen::ShuttingDown
                     || self.world.copying.is_some()
                     || self.world.updating.is_some()
+                    || self.world.other_console.is_some_and(|it| it.writing)
                     || self.shell.transfers().blocks_power()
                     || self.world.engines.is_some_and(Engines::at_work)
                 {
@@ -9331,6 +9788,12 @@ impl State {
             | Symbol::Installed
             | Symbol::InstallFailed
             | Symbol::EngineAdded
+            | Symbol::ReleaseDrive
+            | Symbol::ReleaseFound
+            | Symbol::ReleaseMissing
+            | Symbol::Cards
+            | Symbol::CardReady
+            | Symbol::CardFailed
             | Symbol::FolderRead
                 if asleep || self.shell.screen == Screen::ShuttingDown =>
             {
@@ -9423,7 +9886,14 @@ impl State {
                 return Some(Happening::Event(&["update-stopped"]));
             }
             Symbol::Cable if !self.world.updates => return None,
+            Symbol::ReleaseDrive
+            | Symbol::ReleaseFound
+            | Symbol::ReleaseMissing
+            | Symbol::Cards
+            | Symbol::CardReady
+            | Symbol::CardFailed => return self.other_console(symbol),
             Symbol::Cable => {
+                let release = self.release_sought();
                 let wired = self.world.network.as_mut()?.wired.as_mut()?;
                 let connects = wired.link != WiredLink::Connected;
                 wired.link = if connects {
@@ -9434,6 +9904,9 @@ impl State {
                 let offers = self.offered() == Some(Origin::Online);
                 let offers_logs = self.world.offering.is_some();
                 self.report_networks();
+                if let Some(happening) = self.release_moved(release, "network-found") {
+                    return Some(happening);
+                }
                 return Some(if (offers || offers_logs) && !connects {
                     Happening::Event(&["network-lost"])
                 } else if connects && self.on_stack(REPORT_NO_NETWORK) {
@@ -10526,6 +10999,7 @@ fn walk(
             saves,
             places,
             engines: plan.engines.then(Engines::default),
+            other_console: plan.other_console.then(OtherConsoleWorld::default),
             ..World::default()
         },
         shell,
@@ -10740,6 +11214,13 @@ fn step(
     walk: &mut Walk,
 ) -> Result<Option<State>, String> {
     let mut next = state.clone();
+    if [OTHER_CONSOLE_READY, OTHER_CONSOLE_FAILED]
+        .iter()
+        .any(|node| state.on_stack(node))
+        && let Some(world) = &mut next.world.other_console
+    {
+        world.end = None;
+    }
     let Some(happening) = next.feed(symbol) else {
         return Ok(None);
     };
@@ -10753,6 +11234,11 @@ fn step(
         ..state.expect(graph, before)
     };
     expect.recipe_kept = symbol == Symbol::RecipeGiven;
+    // Once the network or a drive is gone.
+    expect.connected = next.shell.connected();
+    if let Some(world) = &next.world.other_console {
+        expect.other_console.release_drive = world.release_drive;
+    }
     if symbol == Symbol::OtherA {
         expect.presser = CONTROLLERS[1];
     }
@@ -10991,6 +11477,16 @@ fn step(
             entry
                 .focus
                 .take_if(|focus| tiles.iter().all(|tile| tile.id != focus.id));
+        }
+    }
+    if symbol == Symbol::Cards {
+        let choice = other_console_view(&next.shell);
+        // So does a card, which does not take the focus back when it returns.
+        for entry in &mut stack {
+            entry.focus.take_if(|focus| {
+                entry.node == OTHER_CONSOLE_CHOOSE
+                    && choice.elements.iter().all(|card| card.id != focus.id)
+            });
         }
     }
     if symbol == Symbol::Unplug

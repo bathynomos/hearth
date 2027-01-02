@@ -12,7 +12,7 @@ use bathynomos_library::{Game, GamesDrive, GamesDriveId, Library, Place, Usage};
 use bathynomos_system::{bus, system_units};
 use tracing::{error, info};
 
-use crate::drives::{self, Hold};
+use crate::drives::{self, Hold, Now};
 use crate::installation::Disk;
 
 /// What the state asks, done one at a time, in order.
@@ -178,7 +178,11 @@ async fn prepare(disk: &Disk, holds: &Sender<Hold>) -> DriveReport {
     let result = erase(disk, holds).await;
     let release = Hold::Release {
         drive: disk.drive.clone(),
-        erased: result.is_ok(),
+        now: if result.is_ok() {
+            Now::Erased
+        } else {
+            Now::Unchanged
+        },
     };
     if holds.send(release).await.is_err() {
         error!("nothing follows the drives any more");

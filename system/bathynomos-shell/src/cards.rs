@@ -1,0 +1,221 @@
+//! The card or the drive that installs BathynomOS on another console: the release that it is
+//! made from, and its writing, which a unit of the system does
+//! ([ADR 0113](../../../docs/adr/0113-a-console-prepares-another.md)).
+
+use std::convert::Infallible;
+use std::path::{Path, PathBuf};
+use std::pin::pin;
+use std::time::Duration;
+
+use async_channel::{Receiver, Sender};
+use async_io::Timer;
+use bathynomos_card::release::{self, Release, Source};
+use bathynomos_card::write::{Exchange, Request};
+use bathynomos_card::{DIRECTORY, disk_of, unit};
+use bathynomos_system::{bus, system_units};
+use blocking::unblock;
+use futures_util::future::{self, Either};
+use tracing::{error, info, warn};
+use zbus::Connection;
+
+use crate::drives::{self, Hold, Now};
+use crate::installation::Disk;
+use crate::long_unit;
+
+const POLL_INTERVAL: Duration = Duration::from_millis(500);
+
+/// One look for a release, among those of this session.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub struct LookId(u32);
+
+impl LookId {
+    #[must_use]
+    pub(crate) fn next(self) -> Self {
+        Self(self.0.wrapping_add(1))
+    }
+}
+
+/// Where a release may be.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
+pub struct Places {
+    /// Where the files of the drives are, which need no download.
+    pub mounts: Vec<PathBuf>,
+    pub online: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum Command {
+    /// [`Report::Looked`] answers it.
+    Look(LookId, Places),
+    /// Erases the disk and writes what is asked.
+    Write(Disk, Request),
+}
+
+/// A release, and where it is.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Found {
+    pub source: Source,
+    pub release: Release,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Report {
+    Looked(LookId, Option<Found>),
+    /// An earlier shell had this written, and it still is.
+    UnderWay(Request),
+    /// This much is written, in percent.
+    Progress(u8),
+    Written,
+    NotWritten,
+}
+
+/// Goes on with what an earlier shell had written, then follows `commands` until their
+/// channel closes.
+pub async fn serve(commands: Receiver<Command>, holds: Sender<Hold>, report: impl Fn(Report)) {
+    let exchange = Exchange::new(Path::new(DIRECTORY));
+    let connect = || bus::system_waiting(None);
+    match under_way(connect, &exchange).await {
+        Ok(None) => {}
+        Ok(Some((disk, request))) => {
+            report(Report::UnderWay(request));
+            let written = write(connect, &disk, &exchange, |percent| {
+                report(Report::Progress(percent));
+            });
+            report(ended(written.await));
+        }
+        Err(error) => error!(%error, "cannot tell whether a card is being written"),
+    }
+    while let Ok(command) = commands.recv().await {
+        match command {
+            Command::Look(look, places) => {
+                report(Report::Looked(look, unblock(|| find(places)).await));
+            }
+            Command::Write(disk, request) => {
+                let written = prepare(&disk, &request, &exchange, &holds, |percent| {
+                    report(Report::Progress(percent));
+                });
+                report(ended(written.await));
+            }
+        }
+    }
+}
+
+fn ended(written: Result<(), Error>) -> Report {
+    match written {
+        Ok(()) => {
+            info!("the card is written");
+            Report::Written
+        }
+        Err(error) => {
+            error!(%error, "the card is not written");
+            Report::NotWritten
+        }
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+enum Error {
+    #[error(transparent)]
+    Bus(#[from] zbus::Error),
+    #[error(transparent)]
+    Unit(#[from] system_units::Error),
+    #[error("the unit cannot be asked: {0:#}")]
+    Exchange(anyhow::Error),
+}
+
+/// The first release that the drives hold, or the one online.
+fn find(places: Places) -> Option<Found> {
+    let drives = places.mounts.into_iter();
+    let drives = drives
+        .filter(|mount| Source::is_in(mount))
+        .map(Source::Directory);
+    let online = places.online.then_some(Source::Online);
+    drives
+        .chain(online)
+        .find_map(|source| match release::find(&source) {
+            Ok(release) => {
+                let release = release?;
+                info!(
+                    release.version,
+                    ?source,
+                    "a release to prepare a console with"
+                );
+                Some(Found { source, release })
+            }
+            Err(error) => {
+                warn!(?source, "cannot use a release: {error:#}");
+                None
+            }
+        })
+}
+
+/// The name of the disk that is being written, and what was asked for it.
+async fn under_way(
+    connect: impl AsyncFn() -> zbus::Result<Connection>,
+    exchange: &Exchange,
+) -> Result<Option<(String, Request)>, Error> {
+    let units = system_units::started(&connect().await?, &unit("*")).await?;
+    let disk = units
+        .iter()
+        .filter(|(_, state)| state == "activating")
+        .find_map(|(name, _)| disk_of(name));
+    let Some(disk) = disk else {
+        return Ok(None);
+    };
+    let request = exchange.asked().map_err(Error::Exchange)?;
+    Ok(Some((disk.to_owned(), request)))
+}
+
+/// Writes `disk`, which nothing mounts from now on until the player has taken it away.
+async fn prepare(
+    disk: &Disk,
+    request: &Request,
+    exchange: &Exchange,
+    holds: &Sender<Hold>,
+    report: impl Fn(u8),
+) -> Result<(), Error> {
+    let mut now = Now::Unchanged;
+    let written = async {
+        drives::hold(disk, holds).await?;
+        drives::unmount(disk).await?;
+        exchange.ask(request).map_err(Error::Exchange)?;
+        now = Now::ForAnotherConsole;
+        write(|| bus::system_waiting(None), &disk.name, exchange, report).await
+    }
+    .await;
+    let drive = disk.drive.clone();
+    if holds.send(Hold::Release { drive, now }).await.is_err() {
+        error!("nothing follows the drives any more");
+    }
+    written
+}
+
+/// Has the unit write the disk named `disk`, or waits for it if it does already. Reports
+/// how much is written, in percent, but not the end.
+async fn write(
+    connect: impl AsyncFn() -> zbus::Result<Connection>,
+    disk: &str,
+    exchange: &Exchange,
+    report: impl Fn(u8),
+) -> Result<(), Error> {
+    let unit = unit(disk);
+    let run = pin!(long_unit::run(connect, &unit));
+    match future::select(run, pin!(follow(exchange, report))).await {
+        Either::Left((result, _)) => Ok(result?),
+        Either::Right((never, _)) => match never {},
+    }
+}
+
+async fn follow(exchange: &Exchange, report: impl Fn(u8)) -> Infallible {
+    let mut reported = None;
+    loop {
+        Timer::after(POLL_INTERVAL).await;
+        let written = exchange.progress();
+        if let Some(percent) = written
+            && written > reported
+        {
+            reported = written;
+            report(percent);
+        }
+    }
+}

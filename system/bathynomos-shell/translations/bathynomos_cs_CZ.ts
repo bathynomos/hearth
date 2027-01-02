@@ -2689,6 +2689,161 @@
     </message>
 </context>
 <context>
+    <name>OtherConsoleStage</name>
+    <message>
+        <source>Back</source>
+        <translation>Zpět</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>Vybrat</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <extracomment>The last button of a sequence of screens, which has nothing more to do.</extracomment>
+        <translation>OK</translation>
+    </message>
+    <message>
+        <source>Prepare another one</source>
+        <extracomment>A button: prepares another console, or another card for the same one.</extracomment>
+        <translation>Připravit další</translation>
+    </message>
+    <message>
+        <source>PC</source>
+        <extracomment>Any computer, among the consoles to install BathynomOS on.</extracomment>
+        <translation>PC</translation>
+    </message>
+    <message>
+        <source>microSD card</source>
+        <translation>Karta microSD</translation>
+    </message>
+    <message>
+        <source>USB drive</source>
+        <translation>USB disk</translation>
+    </message>
+    <message>
+        <source>Preparing the card</source>
+        <translation>Příprava karty</translation>
+    </message>
+    <message>
+        <source>Preparing the drive</source>
+        <translation>Příprava USB disku</translation>
+    </message>
+    <message>
+        <source>The card is ready</source>
+        <translation>Karta je připravena</translation>
+    </message>
+    <message>
+        <source>The drive is ready</source>
+        <translation>USB disk je připraven</translation>
+    </message>
+    <message>
+        <source>The card couldn&apos;t be prepared</source>
+        <translation>Kartu se nepodařilo připravit</translation>
+    </message>
+    <message>
+        <source>The drive couldn&apos;t be prepared</source>
+        <translation>USB disk se nepodařilo připravit</translation>
+    </message>
+    <message>
+        <source>Connect the console in Settings&#xa0;›&#xa0;Network, or plug in a USB drive that holds the files of a version of BathynomOS.</source>
+        <translation>Připojte konzoli v nabídce Nastavení&#xa0;›&#xa0;Síť nebo připojte USB disk se soubory některé verze BathynomOS.</translation>
+    </message>
+    <message>
+        <source>Choose the console to install BathynomOS on.</source>
+        <translation>Vyberte konzoli, na kterou chcete nainstalovat BathynomOS.</translation>
+    </message>
+    <message>
+        <source>Insert a microSD card of at least %1 in this console.</source>
+        <extracomment>%1 is a size, such as &quot;30 GB&quot;.</extracomment>
+        <translation>Vložte do této konzole kartu microSD o velikosti alespoň %1.</translation>
+    </message>
+    <message>
+        <source>Plug in a USB drive of at least %1.</source>
+        <extracomment>%1 is a size, such as &quot;30 GB&quot;.</extracomment>
+        <translation>Připojte USB disk o velikosti alespoň %1.</translation>
+    </message>
+    <message>
+        <source>Choose the microSD card to prepare, of at least %1. Everything on it will be erased.</source>
+        <extracomment>%1 is a size, such as &quot;30 GB&quot;.</extracomment>
+        <translation>Vyberte kartu microSD k přípravě, o velikosti alespoň %1. Veškerý obsah bude vymazán.</translation>
+    </message>
+    <message>
+        <source>Choose the USB drive to prepare, of at least %1. Everything on it will be erased.</source>
+        <extracomment>%1 is a size, such as &quot;30 GB&quot;.</extracomment>
+        <translation>Vyberte USB disk k přípravě, o velikosti alespoň %1. Veškerý obsah bude vymazán.</translation>
+    </message>
+    <message>
+        <source>Version %1 will be downloaded.</source>
+        <extracomment>%1 is the version of BathynomOS that the other console gets.</extracomment>
+        <translation>Verze %1 se stáhne.</translation>
+    </message>
+    <message>
+        <source>Version %1 will be copied from the USB drive that holds it.</source>
+        <extracomment>%1 is the version of BathynomOS that the other console gets.</extracomment>
+        <translation>Verze %1 se zkopíruje z USB disku, na kterém je.</translation>
+    </message>
+    <message>
+        <source>Leave the card in and keep the console connected to the network. You can play in the meantime.</source>
+        <translation>Nechte kartu vloženou a konzoli připojenou k síti. Mezitím můžete hrát.</translation>
+    </message>
+    <message>
+        <source>Leave the card and the USB drive in. You can play in the meantime.</source>
+        <translation>Nechte kartu i USB disk připojené. Mezitím můžete hrát.</translation>
+    </message>
+    <message>
+        <source>Leave the drive in and keep the console connected to the network. You can play in the meantime.</source>
+        <translation>Nechte USB disk připojený a konzoli připojenou k síti. Mezitím můžete hrát.</translation>
+    </message>
+    <message>
+        <source>Leave both drives in. You can play in the meantime.</source>
+        <translation>Nechte oba USB disky připojené. Mezitím můžete hrát.</translation>
+    </message>
+    <message>
+        <source>Take it out, plug it into the other PC, then start that PC from it.</source>
+        <translation>Odpojte ho, připojte ho k druhému PC a spusťte z něj toto PC.</translation>
+    </message>
+    <message>
+        <source>Take it out and put it in the %1, then turn that console on. If its screen stays dark, prepare the card again for the same model with its other screen, if the list has one.</source>
+        <extracomment>%1 is the name of a console, such as &quot;Anbernic RG35XX H&quot;.</extracomment>
+        <translation>Vyjměte ji, vložte ji do konzole %1 a konzoli zapněte. Pokud obrazovka zůstane tmavá, připravte kartu znovu pro stejný model s druhou obrazovkou, je-li v seznamu.</translation>
+    </message>
+    <message>
+        <source>The download or the writing stopped. Check the network, then try again. If it stops again, use another card or drive.</source>
+        <translation>Stahování nebo zápis se přerušil. Zkontrolujte síť a zkuste to znovu. Pokud se to zopakuje, použijte jinou kartu nebo disk.</translation>
+    </message>
+    <message>
+        <source>The copy or the writing stopped. If it stops again, use another card or drive.</source>
+        <translation>Kopírování nebo zápis se přerušil. Pokud se to zopakuje, použijte jinou kartu nebo disk.</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Zkusit znovu</translation>
+    </message>
+    <message>
+        <source>Looking for the latest version…</source>
+        <translation>Hledání nejnovější verze…</translation>
+    </message>
+    <message>
+        <source>With its later screen</source>
+        <extracomment>Under the model of a console that its maker also sold with another screen later.</extracomment>
+        <translation>S novější obrazovkou</translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln models</source>
+        <translation>
+            <numerusform>%Ln model</numerusform>
+            <numerusform>%Ln modely</numerusform>
+            <numerusform>%Ln modelů</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Too small</source>
+        <extracomment>Of a memory card or a drive.</extracomment>
+        <translation>Příliš malá kapacita</translation>
+    </message>
+</context>
+<context>
     <name>PairingStage</name>
     <message>
         <source>Back</source>
@@ -2829,6 +2984,23 @@
         <source>Power</source>
         <extracomment>The title of the menu to sleep, restart or power off.</extracomment>
         <translation>Napájení</translation>
+    </message>
+</context>
+<context>
+    <name>PrepareCardDialog</name>
+    <message>
+        <source>Erase and prepare</source>
+        <extracomment>A button: erases a card or a drive, then writes BathynomOS on it for another console.</extracomment>
+        <translation>Vymazat a připravit</translation>
+    </message>
+    <message>
+        <source>Erase %1?</source>
+        <extracomment>%1 is the name of a memory card or of a drive, such as &quot;SanDisk Extreme&quot;.</extracomment>
+        <translation>Vymazat %1?</translation>
+    </message>
+    <message>
+        <source>Everything on it will be erased. It will then install BathynomOS on another console.</source>
+        <translation>Veškerý obsah bude vymazán. Poté poslouží k instalaci BathynomOS na jinou konzoli.</translation>
     </message>
 </context>
 <context>
@@ -3853,6 +4025,10 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Looks online, in your catalogues too, and tells you when there is an update. Nothing is downloaded until you choose to.</source>
         <translation>Hledá online i ve vašich katalozích a upozorní na aktualizaci. Bez vašeho souhlasu se nic nestáhne.</translation>
+    </message>
+    <message>
+        <source>Makes the microSD card or the USB drive that installs BathynomOS on it.</source>
+        <translation>Vytvoří kartu microSD nebo USB disk, který na ni nainstaluje BathynomOS.</translation>
     </message>
     <message>
         <source>Gives your phone a file that helps to find what goes wrong.</source>
@@ -5458,6 +5634,11 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>Kdo bude hrát?</translation>
     </message>
     <message>
+        <source>Prepare another console</source>
+        <extracomment>A page that writes the memory card or the USB drive that installs BathynomOS on another console.</extracomment>
+        <translation>Připravit jinou konzoli</translation>
+    </message>
+    <message>
         <source>Problem report</source>
         <extracomment>A page that gives the player a file, which tells others what went wrong on the console.</extracomment>
         <translation>Hlášení problému</translation>
@@ -5568,6 +5749,18 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>Wait until the update finishes</source>
         <translation>Počkejte na dokončení aktualizace</translation>
+    </message>
+    <message>
+        <source>Wait until the card or the drive is ready</source>
+        <translation>Počkejte, až bude karta nebo disk připraven</translation>
+    </message>
+    <message>
+        <source>The card or the drive for the other console is ready</source>
+        <translation>Karta nebo disk pro druhou konzoli je připraven</translation>
+    </message>
+    <message>
+        <source>The card or the drive for the other console couldn&apos;t be prepared</source>
+        <translation>Kartu nebo disk pro druhou konzoli se nepodařilo připravit</translation>
     </message>
     <message>
         <source>Wait until the installation finishes</source>

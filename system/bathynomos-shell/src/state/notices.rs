@@ -220,6 +220,11 @@ pub enum NoticeKind {
     NotSignedIn(NotSignedIn),
     /// Nor while an update is applied.
     WaitForUpdate,
+    /// Nor while a card is written for another console.
+    WaitForCard,
+    /// Such a card can be taken away.
+    CardReady,
+    CardNotReady,
     /// Nor while the system is installed.
     WaitForInstallation,
     /// Nor while an engine is added or removed.
@@ -341,6 +346,8 @@ impl NoticeKind {
             | Self::NoRoomToMove
             | Self::WaitForImport
             | Self::WaitForUpdate
+            | Self::WaitForCard
+            | Self::CardReady
             | Self::WaitForInstallation
             | Self::WaitForEngine
             | Self::ConnectToUpdate
@@ -418,6 +425,7 @@ impl NoticeKind {
             | Self::LanguageFailed
             | Self::SwitchFailed
             | Self::UpdateStopped
+            | Self::CardNotReady
             | Self::DeviceNotForgotten
             | Self::TestFailed
             | Self::ProfileNotAdded
@@ -461,6 +469,7 @@ impl NoticeKind {
             | Self::NoRoomToMove
             | Self::WaitForImport
             | Self::WaitForUpdate
+            | Self::WaitForCard
             | Self::WaitForInstallation
             | Self::WaitForEngine
             | Self::ConnectToUpdate
@@ -543,6 +552,8 @@ pub enum Subject {
     AppUpdates,
     /// The installation of the system.
     Installation,
+    /// The card written for another console.
+    Card,
     /// The update that a USB drive holds.
     UpdateOn(DriveId),
     /// A USB drive.

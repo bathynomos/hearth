@@ -19,6 +19,7 @@ cxx-qt-lib = { version = "0.10", features = ["qt_gui", "qt_qml"] }
 futures-lite = "2"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 bathynomos-achievements = { path = "../../games/bathynomos-achievements" }
+bathynomos-card = { path = "../bathynomos-card" }
 bathynomos-components = { path = "../bathynomos-components" }
 bathynomos-design = { path = "../../interface/bathynomos-design" }
 bathynomos-games = { path = "../../games/bathynomos-games" }

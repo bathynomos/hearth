@@ -2659,6 +2659,159 @@
     </message>
 </context>
 <context>
+    <name>OtherConsoleStage</name>
+    <message>
+        <source>Back</source>
+        <translation>返回</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>選擇</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <extracomment>The last button of a sequence of screens, which has nothing more to do.</extracomment>
+        <translation>完成</translation>
+    </message>
+    <message>
+        <source>Prepare another one</source>
+        <extracomment>A button: prepares another console, or another card for the same one.</extracomment>
+        <translation>再準備一個</translation>
+    </message>
+    <message>
+        <source>PC</source>
+        <extracomment>Any computer, among the consoles to install BathynomOS on.</extracomment>
+        <translation>電腦</translation>
+    </message>
+    <message>
+        <source>microSD card</source>
+        <translation>microSD 卡</translation>
+    </message>
+    <message>
+        <source>USB drive</source>
+        <translation>USB 隨身碟</translation>
+    </message>
+    <message>
+        <source>Preparing the card</source>
+        <translation>正在準備記憶卡</translation>
+    </message>
+    <message>
+        <source>Preparing the drive</source>
+        <translation>正在準備隨身碟</translation>
+    </message>
+    <message>
+        <source>The card is ready</source>
+        <translation>記憶卡已準備完成</translation>
+    </message>
+    <message>
+        <source>The drive is ready</source>
+        <translation>隨身碟已準備完成</translation>
+    </message>
+    <message>
+        <source>The card couldn&apos;t be prepared</source>
+        <translation>無法準備記憶卡</translation>
+    </message>
+    <message>
+        <source>The drive couldn&apos;t be prepared</source>
+        <translation>無法準備隨身碟</translation>
+    </message>
+    <message>
+        <source>Connect the console in Settings&#xa0;›&#xa0;Network, or plug in a USB drive that holds the files of a version of BathynomOS.</source>
+        <translation>請在「設定&#xa0;›&#xa0;網路」中連接主機，或插入存有 BathynomOS 版本檔案的隨身碟。</translation>
+    </message>
+    <message>
+        <source>Choose the console to install BathynomOS on.</source>
+        <translation>選擇要安裝 BathynomOS 的主機。</translation>
+    </message>
+    <message>
+        <source>Insert a microSD card of at least %1 in this console.</source>
+        <extracomment>%1 is a size, such as &quot;30 GB&quot;.</extracomment>
+        <translation>請在這台主機插入至少 %1 的 microSD 卡。</translation>
+    </message>
+    <message>
+        <source>Plug in a USB drive of at least %1.</source>
+        <extracomment>%1 is a size, such as &quot;30 GB&quot;.</extracomment>
+        <translation>請插入至少 %1 的隨身碟。</translation>
+    </message>
+    <message>
+        <source>Choose the microSD card to prepare, of at least %1. Everything on it will be erased.</source>
+        <extracomment>%1 is a size, such as &quot;30 GB&quot;.</extracomment>
+        <translation>選擇要準備的 microSD 卡，至少 %1。其中的所有內容都會清除。</translation>
+    </message>
+    <message>
+        <source>Choose the USB drive to prepare, of at least %1. Everything on it will be erased.</source>
+        <extracomment>%1 is a size, such as &quot;30 GB&quot;.</extracomment>
+        <translation>選擇要準備的隨身碟，至少 %1。其中的所有內容都會清除。</translation>
+    </message>
+    <message>
+        <source>Version %1 will be downloaded.</source>
+        <extracomment>%1 is the version of BathynomOS that the other console gets.</extracomment>
+        <translation>將下載版本 %1。</translation>
+    </message>
+    <message>
+        <source>Version %1 will be copied from the USB drive that holds it.</source>
+        <extracomment>%1 is the version of BathynomOS that the other console gets.</extracomment>
+        <translation>將從隨身碟複製版本 %1。</translation>
+    </message>
+    <message>
+        <source>Leave the card in and keep the console connected to the network. You can play in the meantime.</source>
+        <translation>請勿取出記憶卡，並讓主機保持連線。期間可以玩遊戲。</translation>
+    </message>
+    <message>
+        <source>Leave the card and the USB drive in. You can play in the meantime.</source>
+        <translation>請勿取出記憶卡和隨身碟。期間可以玩遊戲。</translation>
+    </message>
+    <message>
+        <source>Leave the drive in and keep the console connected to the network. You can play in the meantime.</source>
+        <translation>請勿拔出隨身碟，並讓主機保持連線。期間可以玩遊戲。</translation>
+    </message>
+    <message>
+        <source>Leave both drives in. You can play in the meantime.</source>
+        <translation>請勿拔出這兩個隨身碟。期間可以玩遊戲。</translation>
+    </message>
+    <message>
+        <source>Take it out, plug it into the other PC, then start that PC from it.</source>
+        <translation>請將它拔出並插入另一台電腦，然後從它啟動該電腦。</translation>
+    </message>
+    <message>
+        <source>Take it out and put it in the %1, then turn that console on. If its screen stays dark, prepare the card again for the same model with its other screen, if the list has one.</source>
+        <extracomment>%1 is the name of a console, such as &quot;Anbernic RG35XX H&quot;.</extracomment>
+        <translation>請將它取出並插入 %1，然後開啟該主機。如果螢幕沒有亮，且清單中有同機型的另一種螢幕，請選擇它並重新準備記憶卡。</translation>
+    </message>
+    <message>
+        <source>The download or the writing stopped. Check the network, then try again. If it stops again, use another card or drive.</source>
+        <translation>下載或寫入已停止。請檢查網路後再試一次。如果再次停止，請改用其他記憶卡或隨身碟。</translation>
+    </message>
+    <message>
+        <source>The copy or the writing stopped. If it stops again, use another card or drive.</source>
+        <translation>複製或寫入已停止。如果再次停止，請改用其他記憶卡或隨身碟。</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>重試</translation>
+    </message>
+    <message>
+        <source>Looking for the latest version…</source>
+        <translation>正在尋找最新版本…</translation>
+    </message>
+    <message>
+        <source>With its later screen</source>
+        <extracomment>Under the model of a console that its maker also sold with another screen later.</extracomment>
+        <translation>配備較新的螢幕</translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln models</source>
+        <translation>
+            <numerusform>%Ln 個機型</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Too small</source>
+        <extracomment>Of a memory card or a drive.</extracomment>
+        <translation>容量太小</translation>
+    </message>
+</context>
+<context>
     <name>PairingStage</name>
     <message>
         <source>Back</source>
@@ -2799,6 +2952,23 @@
         <source>Power</source>
         <extracomment>The title of the menu to sleep, restart or power off.</extracomment>
         <translation>電源</translation>
+    </message>
+</context>
+<context>
+    <name>PrepareCardDialog</name>
+    <message>
+        <source>Erase and prepare</source>
+        <extracomment>A button: erases a card or a drive, then writes BathynomOS on it for another console.</extracomment>
+        <translation>清除並準備</translation>
+    </message>
+    <message>
+        <source>Erase %1?</source>
+        <extracomment>%1 is the name of a memory card or of a drive, such as &quot;SanDisk Extreme&quot;.</extracomment>
+        <translation>要清除「%1」嗎？</translation>
+    </message>
+    <message>
+        <source>Everything on it will be erased. It will then install BathynomOS on another console.</source>
+        <translation>其中的所有內容都會清除。之後可用它在另一台主機上安裝 BathynomOS。</translation>
     </message>
 </context>
 <context>
@@ -3817,6 +3987,10 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Looks online, in your catalogues too, and tells you when there is an update. Nothing is downloaded until you choose to.</source>
         <translation>線上檢查（包括您的目錄）並在有更新時通知您。未經您同意不會下載。</translation>
+    </message>
+    <message>
+        <source>Makes the microSD card or the USB drive that installs BathynomOS on it.</source>
+        <translation>製作用來安裝 BathynomOS 的 microSD 卡或隨身碟。</translation>
     </message>
     <message>
         <source>Gives your phone a file that helps to find what goes wrong.</source>
@@ -5388,6 +5562,11 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>誰要玩？</translation>
     </message>
     <message>
+        <source>Prepare another console</source>
+        <extracomment>A page that writes the memory card or the USB drive that installs BathynomOS on another console.</extracomment>
+        <translation>準備另一台主機</translation>
+    </message>
+    <message>
         <source>Problem report</source>
         <extracomment>A page that gives the player a file, which tells others what went wrong on the console.</extracomment>
         <translation>問題報告</translation>
@@ -5498,6 +5677,18 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>Wait until the update finishes</source>
         <translation>請等更新完成</translation>
+    </message>
+    <message>
+        <source>Wait until the card or the drive is ready</source>
+        <translation>請等候記憶卡或磁碟機準備完成</translation>
+    </message>
+    <message>
+        <source>The card or the drive for the other console is ready</source>
+        <translation>另一台主機用的記憶卡或磁碟機已準備完成</translation>
+    </message>
+    <message>
+        <source>The card or the drive for the other console couldn&apos;t be prepared</source>
+        <translation>無法準備另一台主機用的記憶卡或磁碟機</translation>
     </message>
     <message>
         <source>Wait until the installation finishes</source>

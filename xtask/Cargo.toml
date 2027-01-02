@@ -17,6 +17,7 @@ bathynomos-components = { path = "../system/bathynomos-components" }
 bathynomos-games = { path = "../games/bathynomos-games" }
 bathynomos-library = { path = "../games/bathynomos-library" }
 bathynomos-linguist = { path = "../interface/bathynomos-linguist" }
+bathynomos-card = { path = "../system/bathynomos-card" }
 bathynomos-release = { path = "../system/bathynomos-release" }
 bathynomos-test-bluez = { path = "../tests/bathynomos-test-bluez" }
 bathynomos-test-inputplumber = { path = "../tests/bathynomos-test-inputplumber" }

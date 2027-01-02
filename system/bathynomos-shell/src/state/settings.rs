@@ -255,6 +255,8 @@ pub enum SettingsRow {
     SystemUpdate,
     /// Shows with the hardware for a network.
     LookForUpdates,
+    /// Writes the card or the drive that installs another console.
+    OtherConsole,
     About,
     /// Offers the logs to a phone; shows with the hardware for a network.
     Logs,
@@ -315,6 +317,8 @@ pub enum Page {
     /// The date and the time, edited there.
     DateAndTime,
     About,
+    /// The stage that prepares another console.
+    OtherConsole,
     /// The stage that offers the logs.
     Logs,
     /// The stage of the factory reset, on its safe choice.
@@ -324,7 +328,7 @@ pub enum Page {
 impl SettingsRow {
     /// But for the networks, the controllers, the devices, the headphones, the drives and the
     /// disks.
-    const ALL: [Self; 46] = [
+    const ALL: [Self; 47] = [
         Self::Theme,
         Self::InterfaceSize,
         Self::ReducedMotion,
@@ -366,6 +370,7 @@ impl SettingsRow {
         Self::ChargeLimit,
         Self::SystemUpdate,
         Self::LookForUpdates,
+        Self::OtherConsole,
         Self::About,
         Self::Logs,
         Self::DeveloperMode,
@@ -421,6 +426,7 @@ impl SettingsRow {
             Self::ChargeLimit
             | Self::SystemUpdate
             | Self::LookForUpdates
+            | Self::OtherConsole
             | Self::About
             | Self::Logs
             | Self::DeveloperMode
@@ -477,6 +483,7 @@ impl SettingsRow {
             Self::DateAndTime => RowKind::Page(Page::DateAndTime),
             Self::SystemUpdate => RowKind::SystemUpdate,
             Self::About => RowKind::Page(Page::About),
+            Self::OtherConsole => RowKind::Page(Page::OtherConsole),
             Self::Logs => RowKind::Page(Page::Logs),
             Self::FactoryReset => RowKind::Page(Page::FactoryReset),
         }
@@ -560,6 +567,7 @@ impl Preferences {
             | SettingsRow::ChargeLimit
             | SettingsRow::SystemUpdate
             | SettingsRow::About
+            | SettingsRow::OtherConsole
             | SettingsRow::Logs
             | SettingsRow::DeveloperMode
             | SettingsRow::Engines
@@ -647,6 +655,8 @@ pub enum Place {
     Licences(usize),
     /// On the text of its licences.
     LicenceText(usize),
+    /// On the stage, in place of the whole screen, which prepares another console.
+    OtherConsole,
     /// On the stage, in place of the whole screen, which offers the logs to a phone.
     Logs,
     /// On the stage, in place of the whole screen, which explains the reset.
@@ -664,6 +674,7 @@ impl Place {
                 | Self::Pairing
                 | Self::MyDevices(DevicesPlace::Adding(_))
                 | Self::UpdateStage { .. }
+                | Self::OtherConsole
                 | Self::Logs
                 | Self::FactoryReset(_)
         )
@@ -776,6 +787,7 @@ impl SettingsScreen {
             Page::PhysicalKeyboard => Place::PhysicalKeyboard(keyboard),
             Page::DateAndTime => Place::DateAndTime(CLOCK_ROWS[0]),
             Page::About => Place::About(AboutRow::ALL[0]),
+            Page::OtherConsole => Place::OtherConsole,
             Page::Logs => Place::Logs,
             Page::FactoryReset => Place::FactoryReset(ResetButton::Back),
         };
@@ -826,6 +838,7 @@ impl SettingsScreen {
             | Place::LegalNotices
             | Place::Licences(_)
             | Place::LicenceText(_)
+            | Place::OtherConsole
             | Place::Logs => None,
         };
         moved.inspect(|&place| self.place = place).is_some()

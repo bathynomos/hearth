@@ -79,7 +79,7 @@ If another name is asked for, change it before the release.
    ```
 
    The signed files are then in a draft release. A run left waiting holds back the next ones, and fails after 30 days.
-4. **Publish.** Write the notes of the draft on GitHub, keep its link to the sources, then publish it as the latest release. Consoles find it within a day.
+4. **Publish.** Write the notes of the draft on GitHub, say in them which [families](adr/0069-a-family-with-a-kernel-of-its-own.md) were never tried on a machine, since consoles prepare cards for all of them ([ADR 0113](adr/0113-a-console-prepares-another.md)), keep its link to the sources, then publish it as the latest release. Consoles find it within a day.
 
 If a signature fails because of a secret, set it again, then choose "Re-run failed jobs": nothing is built again.
 

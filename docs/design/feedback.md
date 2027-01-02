@@ -293,6 +293,16 @@ Source: udisks2, as above, for the partitions of the type that BathynomOS gives 
 | A drive for games that cannot be read | Notice, warning | "The games on the drive can't be read" | 6 s |
 | Sleep or power off while a drive is prepared | Notice, info | "Wait until the drive is ready" | 3 s |
 
+## The card of another console
+
+Source: the unit that writes the card ([content.md](content.md#another-console)). The end shows here only while its stage is closed.
+
+| Event | Layer | String | Duration |
+|---|---|---|---|
+| Card ready | Notice, info | "The card or the drive for the other console is ready" | 6 s |
+| Card not ready | Notice, danger | "The card or the drive for the other console couldn't be prepared" | 6 s |
+| Sleep or power off while it is written, or another drive to erase | Notice, info | "Wait until the card or the drive is ready" | 3 s |
+
 ## Achievements
 
 Source: the open game reports an unlock, and the shell records it before it shows it. Nothing here shows for a profile whose [achievements](content.md#profile-page) are off.

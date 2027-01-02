@@ -45,6 +45,8 @@ BathynomOS is also built for some computers with a 64-bit ARM processor, such as
 
 If Windows then offers to format the drive, refuse: it cannot read all of it, which is normal.
 
+**From a console that has BathynomOS already**, you need no computer for this. Open **Settings > System > Prepare another console**, choose the PC or the console to install, then the USB drive or the card, which is erased. The console downloads the latest version, or takes it from a USB drive that holds its files.
+
 ## 3. Start the computer from the drive
 
 These settings belong to the computer, not to BathynomOS, so their names change from one maker to another. If you do not find them, search for the model of your computer with "boot menu" and "Secure Boot".

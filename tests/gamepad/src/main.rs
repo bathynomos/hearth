@@ -174,6 +174,9 @@ enum Mode {
     /// Has the harness take the logs of the console with the code of Settings, as a phone does,
     /// and checks that nothing listens before or after.
     ProblemReport,
+    /// Opens the preparation of another console in Settings, chooses the one that the release on
+    /// the USB drive has, and has its card written.
+    OtherConsole,
     /// Installs the app of the recipe on the USB drive on the empty console, then opens and quits
     /// it by touch, with the gamepad unplugged.
     TouchApp,
@@ -517,6 +520,11 @@ fn drive(machine: Machine, mode: Mode) -> Result<Controller> {
             driver.have_the_code_scanned()?;
             driver.leave_the_code_of_the_logs()?;
             listeners::ensure_none()?;
+            driver
+        }
+        Mode::OtherConsole => {
+            let mut driver = Driver::start(machine)?;
+            driver.prepare_another_console()?;
             driver
         }
         Mode::TouchApp => {

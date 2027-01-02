@@ -593,6 +593,10 @@ jobs:
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: target/debug/xtask vm --twin steam-deck-lcd --scenario problem-report --label problem-report --payload out/payload --timeout 600
 
+      - name: The card of another console is written with a gamepad, without a network, from the release on a USB drive
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: target/debug/xtask vm --twin steam-deck-lcd --scenario other-console --label other-console --payload out/payload --timeout 600
+
       - name: The shell is killed during play and the game carries on
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: target/debug/xtask vm --twin steam-deck-lcd --scenario shell-killed --label shell-killed --payload out/payload --timeout 600

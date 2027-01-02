@@ -25,6 +25,9 @@ const SHELL_READY: Event = shell("ready");
 const DISKS_LISTED: Event = shell("disks");
 const GAMES_DRIVE_CONNECTED: Event = shell("drive for games connected");
 const GAMES_DRIVE_GONE: Event = shell("drive for games disconnected");
+/// What the preparation of another console finds.
+const RELEASE_FOUND: Event = shell("a release to prepare a console with");
+const CARD_WRITTEN: Event = shell("the card is written");
 const DRIVE_READ: Event = shell("USB drive read");
 const IMPORT_FINISHED: Event = shell("import finished");
 const DAMAGED_GAME_REFUSED: Event = Event {
@@ -870,7 +873,7 @@ impl Driver {
     /// From Import, which the first boot opens, has the harness plug a second drive in, has the
     /// console prepare it for games from Settings, and opens Import from the page "Add".
     pub fn prepare_games_drive(&mut self) -> Result<()> {
-        println!("plug the drive for games in");
+        println!("plug the second drive in");
         self.wait(&[DISKS_LISTED])?;
         self.controller.press(Press::Home)?;
         self.open_settings()?;
@@ -914,7 +917,7 @@ impl Driver {
 
     /// Has the harness unplug the drive of the game being played, and waits for home.
     pub fn unplug_games_drive(&mut self) -> Result<()> {
-        println!("unplug the drive for games");
+        println!("unplug the second drive");
         self.wait(&[GAME_ENDED, HOME_SHOWN, INPUT_TO_SHELL])?;
         self.capture("home-without-drive")
     }
@@ -927,7 +930,7 @@ impl Driver {
 
     /// Has the harness plug the drive for games in, and waits until its games can be played.
     pub fn plug_games_drive_in(&mut self) -> Result<()> {
-        println!("plug the drive for games in");
+        println!("plug the second drive in");
         self.wait(&[GAMES_DRIVE_CONNECTED])
     }
 
@@ -941,7 +944,7 @@ impl Driver {
         self.capture("game-to-move")?;
         self.controller.press(Press::A)?;
         self.wait(&[GAME_MOVED])?;
-        println!("unplug the drive for games");
+        println!("unplug the second drive");
         self.wait(&[GAMES_DRIVE_GONE])
     }
 
@@ -1988,6 +1991,29 @@ impl Driver {
         self.press_all(&[Press::Up, Press::Up, Press::A])?;
         self.wait(&[LOGS_OFFERED])?;
         self.capture("problem-report")
+    }
+
+    /// From home, without a network: has the card of the one console that the USB drive has a
+    /// release for written, on a drive that the harness plugs in.
+    pub fn prepare_another_console(&mut self) -> Result<()> {
+        self.open_settings()?;
+        // Over About, Developer mode and Factory reset: the logs need a network.
+        self.press_all(&[Press::Down; LIST_END])?;
+        self.press_all(&[Press::Up, Press::Up, Press::Up, Press::A])?;
+        self.wait(&[RELEASE_FOUND])?;
+        self.press_all(&[Press::A, Press::Down])?;
+        self.capture("other-consoles")?;
+        self.controller.press(Press::A)?;
+        println!("plug the second drive in");
+        self.wait(&[DISKS_LISTED])?;
+        // The dialog has the focus on Cancel.
+        self.press_all(&[Press::A, Press::Right])?;
+        self.capture("card-to-erase")?;
+        self.controller.press(Press::A)?;
+        self.capture("card-writing")?;
+        self.journal
+            .wait(&[CARD_WRITTEN], self.machine.wait_time(UPDATE_TIMEOUT))?;
+        self.capture("card-ready")
     }
 
     /// Checks that the program that faces the phone sees nothing of what the console keeps but

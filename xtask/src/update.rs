@@ -80,14 +80,19 @@ pub fn run(args: &Args) -> Result<()> {
 
     let published: Vec<_> = files.into_iter().map(|(_, published)| published).collect();
     write_list(&update_dir, &published)?;
-    run_command(
-        gpg(&key_dir(&root))
-            .args(["--detach-sign", "--output"])
-            .arg(update_dir.join(SIGNATURE))
-            .arg(update_dir.join(CHECKSUMS)),
-    )?;
+    sign_list(&root, &update_dir)?;
     println!("update: {}", update_dir.display());
     Ok(())
+}
+
+/// Signs the list of the files of `dir` with the test key of the repository `root`.
+pub fn sign_list(root: &Path, dir: &Path) -> Result<()> {
+    run_command(
+        gpg(&key_dir(root))
+            .args(["--detach-sign", "--output"])
+            .arg(dir.join(SIGNATURE))
+            .arg(dir.join(CHECKSUMS)),
+    )
 }
 
 /// The built files that make up the update of `image` to `version` for `arch`, with their names

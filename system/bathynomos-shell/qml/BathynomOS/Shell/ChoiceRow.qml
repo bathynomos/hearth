@@ -26,6 +26,11 @@ RowFrame {
     // Whether something about it is on its way.
     property bool busy: false
     property color checkColor: tint
+    // Whether the row holds others, which show under it while it is `unfolded`.
+    property bool folds: false
+    property bool unfolded: false
+    // Whether it is one of those, set in under the name of the row that holds it.
+    property bool nested: false
 
     readonly property real room: width - contentX - metrics.rowPadding
     readonly property real besideTrailing: room - trailing.width - metrics.space3
@@ -35,13 +40,13 @@ RowFrame {
     function stacks(text: string, value: string, checked: bool): bool {
         // A call does not make a binding follow the font.
         void body.font;
-        return value !== "" && body.advanceWidth(text) + metrics.space3 + body.advanceWidth(value) + (checked ? trailing.spacing + metrics.chevronSize : 0) > room;
+        return value !== "" && body.advanceWidth(text) + metrics.space3 + body.advanceWidth(value) + (checked || folds ? trailing.spacing + metrics.chevronSize : 0) > room;
     }
 
     leadingWidth: {
         if (picture !== null)
             return metrics.rowArt;
-        return player > 0 || icon !== "" ? metrics.iconRow : 0;
+        return player > 0 || nested || icon !== "" ? metrics.iconRow : 0;
     }
     textHeight: metrics.bodyLine + (root.detail !== "" || stacked ? metrics.captionLine : 0)
 
@@ -138,6 +143,15 @@ RowFrame {
             sourceComponent: Spinner {
                 metrics: root.metrics
             }
+        }
+
+        Icon {
+            visible: root.folds
+            anchors.verticalCenter: parent.verticalCenter
+            size: root.metrics.chevronSize
+            name: "caret-right"
+            color: value.color
+            rotation: root.unfolded ? 90 : 0
         }
 
         Icon {

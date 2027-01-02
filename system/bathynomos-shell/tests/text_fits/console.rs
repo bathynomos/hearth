@@ -23,6 +23,7 @@ use bathynomos_library::{
 use bathynomos_recipe::{Kind, Recipe};
 use bathynomos_shell::audio;
 use bathynomos_shell::bridge::controller::ffi::QAbstractListModel;
+use bathynomos_shell::cards::{self, LookId};
 use bathynomos_shell::clock::{self, Date, Time};
 use bathynomos_shell::controller::{Installed, Services, ShellController};
 use bathynomos_shell::drives::{Drive, DriveId};
@@ -543,6 +544,8 @@ pub struct Console {
     _asked_of_home: async_channel::Receiver<home_devices::Command>,
     /// What is asked of the program that offers the logs.
     offers: async_channel::Receiver<logs::Command>,
+    /// What is asked about the card of another console.
+    cards: async_channel::Receiver<cards::Command>,
     offer: OfferId,
     /// How many folders were read.
     listings: u32,
@@ -739,6 +742,7 @@ impl Console {
         // Nothing carries the effects out.
         let (home_devices, asked_of_home) = async_channel::unbounded();
         let (logs, offers) = async_channel::unbounded();
+        let (cards, card_commands) = async_channel::unbounded();
         let services = Services {
             supervisor: async_channel::unbounded().0,
             power: async_channel::unbounded().0,
@@ -761,6 +765,7 @@ impl Console {
             bluetooth: async_channel::unbounded().0,
             network: async_channel::unbounded().0,
             logs,
+            cards,
         };
         let installed = Installed {
             avatars: AVATARS.into(),
@@ -776,6 +781,7 @@ impl Console {
             _asked_of_home: asked_of_home,
             listings: 0,
             offers,
+            cards: card_commands,
             offer: OfferId::default(),
         };
         // The controllers are no longer waited for.
@@ -800,6 +806,17 @@ impl Console {
         self.now += 1000;
         let now = self.now;
         self.controller.pin_mut().handle(now, input);
+    }
+
+    /// Answers the last look for a release.
+    pub fn find_release(&mut self, found: Option<cards::Found>) {
+        let mut last = LookId::default();
+        while let Ok(command) = self.cards.try_recv() {
+            if let cards::Command::Look(look, _) = command {
+                last = look;
+            }
+        }
+        self.input(Input::Card(cards::Report::Looked(last, found)));
     }
 
     /// Tells of the last offer of the logs.

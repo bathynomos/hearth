@@ -40,6 +40,8 @@ WindowContent {
         switch (shell.settingsPlace) {
         case Shell.AtUpdateStage:
             return `update, step ${shell.updateStep}`;
+        case Shell.AtOtherConsole:
+            return `another console, step ${shell.otherConsoleStep}`;
         case Shell.AtProblemReport:
             return `problem report, step ${shell.logsStep}`;
         case Shell.AtFactoryReset:
@@ -72,7 +74,8 @@ WindowContent {
     readonly property bool playerOrderOpen: shell.settingsOpen && shell.settingsPlace === Shell.AtPlayerOrder
     readonly property bool addingDeviceOpen: shell.settingsOpen && shell.settingsPlace === Shell.AtAddingDevice
     readonly property bool reportOpen: shell.settingsOpen && shell.settingsPlace === Shell.AtProblemReport
-    readonly property bool stageOpen: resetOpen || reportOpen || updateOpen || pairingOpen || playerOrderOpen || addingDeviceOpen
+    readonly property bool otherConsoleOpen: shell.settingsOpen && shell.settingsPlace === Shell.AtOtherConsole
+    readonly property bool stageOpen: resetOpen || otherConsoleOpen || reportOpen || updateOpen || pairingOpen || playerOrderOpen || addingDeviceOpen
     readonly property bool settingsOpen: shell.settingsOpen && !stageOpen
     readonly property bool setupOpen: shell.firstBootOpen || shell.installerOpen
     // Whether no layer is over home, so that it shows its focus. A launch is
@@ -200,6 +203,17 @@ WindowContent {
                 active: root.takesFocus && root.resetOpen
                 showsFocus: root.showsFocus
                 visible: root.resetOpen
+            }
+
+            OtherConsoleStage {
+                id: otherConsoleStage
+
+                anchors.fill: parent
+                shell: root.shell
+                metrics: metrics
+                active: root.takesFocus && root.otherConsoleOpen
+                showsFocus: root.showsFocus
+                visible: root.otherConsoleOpen
             }
 
             ProblemReportStage {
@@ -564,7 +578,7 @@ WindowContent {
                     if (root.addingDeviceOpen)
                         return addDeviceStage.hints;
                     if (root.stageOpen)
-                        return root.updateOpen ? updateStage.hints : root.reportOpen ? reportStage.hints : resetStage.hints;
+                        return root.updateOpen ? updateStage.hints : root.otherConsoleOpen ? otherConsoleStage.hints : root.reportOpen ? reportStage.hints : resetStage.hints;
                     if (root.settingsOpen)
                         return settings.hints;
                     if (root.shell.addOpen)
@@ -755,6 +769,12 @@ WindowContent {
     }
 
     PrepareDriveDialog {
+        shell: root.shell
+        metrics: metrics
+        active: root.shell.screen === Shell.SettingsScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+    }
+
+    PrepareCardDialog {
         shell: root.shell
         metrics: metrics
         active: root.shell.screen === Shell.SettingsScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0

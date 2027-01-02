@@ -673,6 +673,7 @@ Each page in this section returns to its row with B. A list page (language, phys
 | *Software* (section) | | | | |
 | System update `caret-right` | Opens [the stage of the update](lifecycle.md#update), on the step it is at | "Update online or from a USB drive." | Installable and updatable, then Network and wireless | systemd-sysupdate |
 | Look for updates | Toggle, on a console with the hardware for a network | On. "Looks online, in your catalogues too, and tells you when there is an update. Nothing is downloaded until you choose to." | Network and wireless | shell ([lifecycle.md](lifecycle.md#update)) |
+| Prepare another console `caret-right` | [Another console](#another-console) | "Makes the microSD card or the USB drive that installs BathynomOS on it." | Installable and updatable | `bathynomos-card` |
 | About `caret-right` | [About](#about) | — | One game | — |
 | Problem report `caret-right` | [Problem report](#problem-report) (hidden without the hardware for a network) | "Gives your phone a file that helps to find what goes wrong." | Network and wireless | `bathynomos-logs` |
 | Developer mode | Toggle, off by default, see [Developer mode](#developer-mode) | "Runs games with engines that you bring." | Developer mode and polish | shell |
@@ -965,6 +966,31 @@ Paragraphs (descriptions, body text, text pages such as legal notices and a lice
 The licence list names components, emulator cores included, by their project names. This is a legal obligation and one of the deliberate exceptions to checklist item 26 ([experience.md](experience.md#principles)); it is reachable only from About.
 
 Back: from a text page to its row; from the list to the About row; from About to the System section.
+
+## Another console
+
+Settings > System > Prepare another console. T4 Stage, icon only where the table says. Milestone: Installable and updatable. It writes the microSD card or the USB drive that installs BathynomOS on another console ([ADR 0113](../adr/0113-a-console-prepares-another.md)).
+
+| State | Left | Right |
+|---|---|---|
+| Looking | "Prepare another console" | Spinner, "Looking for the latest version…" |
+| No release | Icon `network`, "Prepare another console", "Connect the console in Settings › Network, or plug in a USB drive that holds the files of a version of BathynomOS." | "Try again" while the console is connected, or nothing |
+| Consoles | "Prepare another console", "Choose the console to install BathynomOS on." | The list of the consoles |
+| Cards | The name of the console. What to insert, or "Choose the microSD card to prepare, of at least <size>. Everything on it will be erased.", then the version and where it comes from | The list of the cards, or nothing, with the icon `hard-drive` at the left |
+| Writing | "Preparing the card", and that the player can play in the meantime | A ProgressBar and the percentage |
+| Ready | "The card is ready", and what to do with it | "Done", "Prepare another one" |
+| Failed | Icon `warning-circle`, "The card couldn't be prepared", and what to try | "Try again" |
+
+Where the other console is a PC, the texts say "USB drive" and "drive" in place of "microSD card" and "card".
+
+- **The consoles are grouped by maker.** The row of a maker has the number of its models as its value, and A shows them under it or hides them; one maker at a time is unfolded. A maker of a single model shows that model at once, and so does the PC. A model that was sold with another screen later has a second row, "With its later screen".
+- **Only the consoles that the version can install** show.
+- **The cards are the drives that can be taken out**, but for those that keep games of this console and the one that holds the version. One that is too small is greyed, "Too small". They follow what is plugged in.
+- **A on a card** opens a T6 dialog, "Erase <card>?", with its size as the subtitle, "Everything on it will be erased. It will then install BathynomOS on another console.", buttons Cancel (focused) and "Erase and prepare". It closes if the card is taken out.
+- **The writing is a [write in progress](navigation.md#system-events)**, and goes on when the player leaves the stage, which shows it again when it opens. The end shows on the stage, or in a [notice](feedback.md#the-card-of-another-console).
+- **When the network or the drive that had the version goes**, the stage looks again, from any of its lists.
+
+Hints: B Back, and A with the label of the button, or "Choose" on a row. Back: from the cards to the consoles, else to the row of Settings.
 
 ## Problem report
 

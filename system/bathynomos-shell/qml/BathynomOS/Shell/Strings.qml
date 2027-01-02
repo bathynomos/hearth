@@ -23,6 +23,8 @@ QtObject {
     readonly property string close: qsTr("Close")
     //: The name of a player who chose none: %1 is a number, from 1.
     readonly property string defaultName: qsTr("Profile %1")
+    //: A page that writes the memory card or the USB drive that installs BathynomOS on another console.
+    readonly property string otherConsole: qsTr("Prepare another console")
     //: A page that gives the player a file, which tells others what went wrong on the console.
     readonly property string problemReport: qsTr("Problem report")
     //: The panel, and the button that opens it, for the order and the filters of the library.
@@ -1386,6 +1388,12 @@ QtObject {
             return qsTr("Wait until the import finishes");
         case Shell.WaitForUpdate:
             return qsTr("Wait until the update finishes");
+        case Shell.WaitForCard:
+            return qsTr("Wait until the card or the drive is ready");
+        case Shell.CardReady:
+            return qsTr("The card or the drive for the other console is ready");
+        case Shell.CardNotReady:
+            return qsTr("The card or the drive for the other console couldn't be prepared");
         case Shell.WaitForInstallation:
             return qsTr("Wait until the installation finishes");
         case Shell.WaitForEngine:

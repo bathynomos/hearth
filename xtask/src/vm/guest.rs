@@ -272,7 +272,8 @@ pub fn payload_files(scenario: Scenario) -> &'static [&'static str] {
         | Scenario::FactoryReset
         | Scenario::ResetPowerCut
         | Scenario::Recovery
-        | Scenario::ProblemReport => &[GAMEPAD_BINARY],
+        | Scenario::ProblemReport
+        | Scenario::OtherConsole => &[GAMEPAD_BINARY],
         Scenario::Wireless => &[
             RADIOS_BINARY,
             RADIOS_BLUETOOTH,
@@ -604,6 +605,7 @@ fn gamepad_unit(scenario: Scenario, machine: Machine<'_>) -> String {
         }
         Scenario::MachineFit => "machine-fit".to_owned(),
         Scenario::ProblemReport => "problem-report".to_owned(),
+        Scenario::OtherConsole => "other-console".to_owned(),
         Scenario::Profiles => format!("profiles /run/payload/{PLAY_RECORDING}"),
         Scenario::Achievements => format!("achievements /run/payload/{PLAY_RECORDING}"),
         Scenario::MyDevices => {
@@ -1504,6 +1506,7 @@ pub fn credentials(scenario: Scenario, machine: Machine<'_>, journal_port: u32) 
         ]),
         Scenario::Controller
         | Scenario::ProblemReport
+        | Scenario::OtherConsole
         | Scenario::TwoDiscs
         | Scenario::SeveralConsoles
         | Scenario::MachineFit => credentials.extend([
@@ -1767,6 +1770,7 @@ pub fn kernel_cmdline(serial_port: &str, scenario: Scenario, machine: Machine<'_
         }
         Scenario::Controller
         | Scenario::ProblemReport
+        | Scenario::OtherConsole
         | Scenario::Install
         | Scenario::TwoDiscs
         | Scenario::SeveralConsoles

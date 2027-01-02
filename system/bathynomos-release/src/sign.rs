@@ -11,7 +11,7 @@ use tempfile::TempDir;
 use crate::arch::Arch;
 use crate::command::{recreate_dir, run_command, spawn_error};
 use crate::disk::{self, BOOT_PARTITION};
-use crate::files::{self, FAMILIES, IMAGE_ID, ReleaseFiles, UpdateFiles, image_id};
+use crate::files::{self, FAMILIES, ReleaseFiles, UpdateFiles};
 
 /// The keyring of systemd-sysupdate in the system partition, which is mounted on `/usr`.
 const KEYRING: &str = "/lib/systemd/import-pubring.pgp";
@@ -47,20 +47,14 @@ pub fn sign(args: &Args) -> Result<()> {
     let releases = Arch::ALL
         .into_iter()
         .map(|arch| ReleaseFiles::find(&names, &args.version, arch))
+        .chain(
+            FAMILIES
+                .into_iter()
+                .map(|family| ReleaseFiles::of_family(&names, &args.version, family)),
+        )
         .collect::<Result<Vec<_>>>()?;
-    let families = FAMILIES
-        .into_iter()
-        .map(|family| {
-            UpdateFiles::find(&names, &image_id(Some(family)), &args.version, Arch::Arm64)
-        })
-        .collect::<Result<Vec<_>>>()?;
-    let updates: Vec<_> = releases
-        .iter()
-        .map(|files| &files.update)
-        .chain(&families)
-        .collect();
-    let expected: usize = updates.iter().map(|files| files.names().len()).sum();
-    if names.len() != expected + releases.len() {
+    let expected: usize = releases.iter().map(ReleaseFiles::count).sum();
+    if names.len() != expected {
         bail!(
             "{} holds files of something else than {}: {}",
             args.dir.display(),
@@ -77,20 +71,15 @@ pub fn sign(args: &Args) -> Result<()> {
     }
     check_boot_key(args)?;
     recreate_dir(&args.signed)?;
-    for files in &updates {
-        println!("checking {}", files.system);
-        check_system(args, files)?;
+    for files in &releases {
+        println!("checking {}", files.update.system);
+        check_system(args, &files.update)?;
     }
     for files in &releases {
         println!("signing {}", files.medium);
         sign_release(args, files)?;
-    }
-    for files in &families {
-        println!("signing {}", files.kernel);
-        sign_kernel(args, files)?;
-    }
-    for files in &updates {
-        for name in [&files.hash_tree, &files.system] {
+        let update = [&files.update.hash_tree, &files.update.system];
+        for name in update.into_iter().chain(&files.loaders) {
             fs::copy(args.dir.join(name), args.signed.join(name))
                 .with_context(|| format!("failed to copy {name}"))?;
         }
@@ -139,10 +128,10 @@ fn sign_release(args: &Args, files: &ReleaseFiles) -> Result<()> {
     let work = work_dir(args)?;
     let work = work.path();
     let medium = work.join("medium.raw");
-    decompress(&args.dir.join(&files.medium), &medium)?;
+    files::decompress(&args.dir.join(&files.medium), &medium)?;
     let boot = BootPartition::open(&medium)?;
 
-    let kernel_on_medium = format!("EFI/Linux/{IMAGE_ID}_{}.efi", args.version);
+    let kernel_on_medium = format!("EFI/Linux/{}_{}.efi", files.image, args.version);
     let copy = work.join("kernel.efi");
     boot.read(&kernel_on_medium, &copy)?;
     let kernel = &files.update.kernel;
@@ -229,8 +218,8 @@ fn check_system(args: &Args, files: &UpdateFiles) -> Result<()> {
     let work = work_dir(args)?;
     let system = work.path().join("system.raw");
     let hash_tree = work.path().join("hash-tree.raw");
-    decompress(&args.dir.join(&files.system), &system)?;
-    decompress(&args.dir.join(&files.hash_tree), &hash_tree)?;
+    files::decompress(&args.dir.join(&files.system), &system)?;
+    files::decompress(&args.dir.join(&files.hash_tree), &hash_tree)?;
 
     let kernel = fs::read(args.dir.join(&files.kernel))
         .with_context(|| format!("failed to read {}", files.kernel))?;
@@ -269,15 +258,6 @@ fn check_update_keyring(system: &Path, keyring: &Path) -> Result<()> {
 /// disk image.
 fn work_dir(args: &Args) -> Result<TempDir> {
     tempfile::tempdir_in(&args.signed).context("failed to create a directory")
-}
-
-fn decompress(compressed: &Path, file: &Path) -> Result<()> {
-    run_command(
-        Command::new("zstd")
-            .args(["--quiet", "--decompress", "-o"])
-            .arg(file)
-            .arg(compressed),
-    )
 }
 
 /// The hash of the system that a kernel image starts. It has a command line for each of its

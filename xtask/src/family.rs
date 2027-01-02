@@ -33,10 +33,7 @@ pub struct CardArgs {
 pub fn card(args: &CardArgs) -> Result<()> {
     let root = repo_root();
     let family = Family::open(&root, &args.family)?;
-    let loader = family
-        .output
-        .join("loaders")
-        .join(format!("{}.bin", args.machine));
+    let loader = family.loaders().join(format!("{}.bin", args.machine));
     if !loader.is_file() {
         bail!(
             "no boot loader is built for a machine named {}: {} is missing",
@@ -83,6 +80,11 @@ impl Family {
             bail!("no family of machines is named {name}");
         }
         Ok(family)
+    }
+
+    /// Where the boot loader of each of its machines is, once it is built.
+    pub fn loaders(&self) -> PathBuf {
+        self.output.join("loaders")
     }
 
     /// Builds the packages that its image takes in place of others, and the boot loader of each

@@ -68,6 +68,7 @@ mod earlier_saves;
 mod elsewhere;
 mod home_saves;
 pub(super) mod my_devices;
+mod other_console;
 mod sending;
 
 const UNIT: &str = "bathynomos-game-1.service";
@@ -375,6 +376,7 @@ impl Console {
                 | Subject::UpdateOn(_)
                 | Subject::Controller(_)
                 | Subject::GamesDrives
+                | Subject::Card
                 | Subject::Storage
                 | Subject::Engines
                 | Subject::Battery => None,
@@ -19952,6 +19954,7 @@ impl Console {
         self.input(Input::GamesDrives(GamesDrives {
             partitions,
             disks: disks.iter().copied().map(games_disk).collect(),
+            removable: Vec::new(),
         }))
     }
 

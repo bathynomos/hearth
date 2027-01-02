@@ -17,6 +17,7 @@ use bathynomos_games::{Engines, Games, ProfileId, SystemId};
 use bathynomos_library::{BathynomosApps, Catalogues, Profile};
 use bathynomos_shell::about;
 use bathynomos_shell::bridge::host::Host;
+use bathynomos_shell::cards;
 use bathynomos_shell::catalogues;
 use bathynomos_shell::controller::{Installed, Services, ShellController};
 use bathynomos_shell::covers::Covers;
@@ -185,6 +186,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     let (catalogues, catalogue_commands) = async_channel::unbounded();
     let (updates, update_commands) = async_channel::unbounded();
     let (installer, disks) = async_channel::unbounded();
+    let (cards, card_commands) = async_channel::unbounded();
     let (logs, logs_commands) = async_channel::unbounded();
     let (home_devices, home_commands) = async_channel::unbounded();
     let (unlocks, achievement_commands) = async_channel::unbounded();
@@ -375,12 +377,13 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                 let bluetooth_report = report.clone();
                 let network_report = report.clone();
                 let network_time_report = report.clone();
+                let card_report = report.clone();
                 let logs_report = report.clone();
                 let storage_report = report.clone();
                 let (holds, held) = async_channel::unbounded();
                 let storage = storage::Storage {
                     library: Arc::clone(&store),
-                    holds,
+                    holds: holds.clone(),
                     open_drive: drives::open_root,
                 };
                 let follow_system = future::join5(
@@ -436,9 +439,14 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                                 )
                                 .await;
                             },
-                            storage::serve(storage, storage_commands, move |report| {
-                                storage_report(Input::Storage(report))
-                            }),
+                            future::join(
+                                storage::serve(storage, storage_commands, move |report| {
+                                    storage_report(Input::Storage(report))
+                                }),
+                                cards::serve(card_commands, holds, move |report| {
+                                    card_report(Input::Card(report));
+                                }),
+                            ),
                         ),
                         future::join(
                             installation::serve(cli.installation, disks, move |report| {
@@ -509,6 +517,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
         installer,
         bluetooth,
         network,
+        cards,
         logs,
     };
     let installed = Installed {

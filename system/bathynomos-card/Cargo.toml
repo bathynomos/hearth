@@ -1,0 +1,20 @@
+[package]
+name = "bathynomos-card"
+description = "Writes the card or the drive that installs BathynomOS on another console"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+bathynomos-release = { path = "../bathynomos-release" }
+bathynomos-system = { path = "../bathynomos-system" }
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true

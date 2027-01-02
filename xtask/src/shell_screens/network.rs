@@ -135,7 +135,14 @@ pub fn capture_all(
     take("update-not-downloaded", STILL, &|layout, frame| {
         layout.shows_stage(frame)
     })?;
-    presses(&["ui_back", "ui_down", "ui_down", "ui_down", "ui_accept"])?;
+    presses(&[
+        "ui_back",
+        "ui_down",
+        "ui_down",
+        "ui_down",
+        "ui_down",
+        "ui_accept",
+    ])?;
     // No unit prepares the file here.
     take("problem-report", STILL, &|layout, frame| {
         layout.shows_stage(frame)

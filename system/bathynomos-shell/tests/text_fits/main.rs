@@ -18,6 +18,8 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use bathynomos_achievements::talk::End;
+use bathynomos_card::machines::MACHINES;
+use bathynomos_card::release::{Release, Source};
 use bathynomos_components::Component;
 use bathynomos_design::avatars::COLLECTIONS;
 use bathynomos_design::text_entry::{self, Charset, Kind, Limit, Phase, Request};
@@ -32,8 +34,9 @@ use bathynomos_library::{
     TitleKind, Transfer, TransferFailure, TransferProgress, TransferRequest,
 };
 use bathynomos_shell::achievements::{LATEST, NotSignedIn, Overview, Report as Unlocks, Signed};
+use bathynomos_shell::cards;
 use bathynomos_shell::catalogues::{self, NoCatalogue};
-use bathynomos_shell::drives::{DriveId, GamesDrives, GamesPartition};
+use bathynomos_shell::drives::{DriveId, GamesDrives, GamesPartition, RemovableDisk};
 use bathynomos_shell::first_boot::Step;
 use bathynomos_shell::home_devices::{self, NotAdded, PlaysOn, Seen};
 use bathynomos_shell::importer::{Found, Place, Report};
@@ -257,6 +260,7 @@ fn fits_at(scale: UiScale) -> Result<()> {
     airplane_mode(&mut check, scale)?;
     system_update(&mut check, scale)?;
     problem_report(&mut check, scale)?;
+    other_console(&mut check, scale)?;
     engines(&mut check, scale)?;
     engine_files(&mut check, scale)?;
     library(&mut check, scale)?;
@@ -633,6 +637,7 @@ fn games_drives(check: &mut Check, scale: UiScale) -> Result<()> {
         Input::GamesDrives(GamesDrives {
             partitions,
             disks: vec![disk("sda"), disk("sdb")],
+            removable: Vec::new(),
         })
     };
     let open = || -> Result<Console> {
@@ -745,6 +750,7 @@ fn game_page_with_drives(check: &mut Check, scale: UiScale) -> Result<()> {
     console.input(Input::GamesDrives(GamesDrives {
         partitions: partitions.into(),
         disks: Vec::new(),
+        removable: Vec::new(),
     }));
     let known = DriveReport::Known(drives.to_vec());
     console.input(Input::Storage(storage::Report::Drive(known)));
@@ -1273,7 +1279,7 @@ fn problem_report(check: &mut Check, scale: UiScale) -> Result<()> {
         console.input(cable(network::WiredLink::Unplugged));
         // Past Network, which a port for a cable brings.
         console.open_section(6);
-        console.presses(&[Action::Down; 3]);
+        console.presses(&[Action::Down; 4]);
         Ok(console)
     };
     let mut console = open()?;
@@ -1296,6 +1302,83 @@ fn problem_report(check: &mut Check, scale: UiScale) -> Result<()> {
     console.input(cable(network::WiredLink::Connected));
     console.report_logs(News::Ended);
     check.home(&mut console, "ProblemReportStage", "problem report, failed");
+    Ok(())
+}
+
+/// Settings > System > Prepare another console, with a card then with a drive, from the
+/// network then from a drive.
+fn other_console(check: &mut Check, scale: UiScale) -> Result<()> {
+    const STAGE: &str = "OtherConsoleStage";
+    let disk = |name: &str, size| RemovableDisk {
+        disk: Disk {
+            name: name.into(),
+            model: Some(DISK.into()),
+            size,
+            drive: name.into(),
+        },
+        mounts: Vec::new(),
+    };
+    let held = RemovableDisk {
+        mounts: vec!["/run/media/release".into()],
+        ..disk("sda", 64_000_000_000)
+    };
+    let removable = |removable: Vec<RemovableDisk>| {
+        Input::GamesDrives(GamesDrives {
+            disks: removable.iter().map(|card| card.disk.clone()).collect(),
+            removable,
+            ..GamesDrives::default()
+        })
+    };
+    let cards = || vec![disk("sdb", 2_000_398_934_016), disk("sdc", 1_000_000_000)];
+    for (place, is_online) in [("the network", true), ("a drive", false)] {
+        for (console_kind, downs) in [("a PC", 0), ("a handheld", 1)] {
+            let what = |step: &str| format!("another console, {console_kind} from {place}: {step}");
+            let mut console = Console::new(1, scale)?;
+            console.input(cable(network::WiredLink::Unplugged));
+            console.open_section(6);
+            console.presses(&[Action::Down; 2]);
+            check.home(&mut console, "SettingsView", "settings, another console");
+            console.press(Action::Accept);
+            check.home(&mut console, STAGE, &what("no version"));
+            let (source, release) = if is_online {
+                console.input(cable(network::WiredLink::Connected));
+                (Source::Online, None)
+            } else {
+                console.input(removable(vec![held.clone()]));
+                let directory = Source::Directory("/run/media/release".into());
+                (directory, Some(held.clone()))
+            };
+            check.home(&mut console, STAGE, &what("looking"));
+            console.find_release(Some(cards::Found {
+                source,
+                release: Release {
+                    version: "10.12.14".into(),
+                    machines: MACHINES.iter().map(|machine| machine.id).collect(),
+                },
+            }));
+            console.presses(&vec![Action::Down; downs]);
+            if downs > 0 {
+                check.home(&mut console, STAGE, &what("makers"));
+                // The last model of the maker, which is the longest way down.
+                console.press(Action::Accept);
+                console.presses(&[Action::Down; 9]);
+                check.home(&mut console, STAGE, &what("models"));
+            }
+            console.press(Action::Accept);
+            check.home(&mut console, STAGE, &what("no card"));
+            console.input(removable(release.into_iter().chain(cards()).collect()));
+            check.home(&mut console, STAGE, &what("cards"));
+            console.press(Action::Accept);
+            check.home(&mut console, "PrepareCardDialog", &what("erase"));
+            console.presses(&[Action::Right, Action::Accept]);
+            console.input(Input::Card(cards::Report::Progress(100)));
+            check.home(&mut console, STAGE, &what("written"));
+            console.input(Input::Card(cards::Report::Written));
+            check.home(&mut console, STAGE, &what("ready"));
+            console.input(Input::Card(cards::Report::NotWritten));
+            check.home(&mut console, STAGE, &what("failed"));
+        }
+    }
     Ok(())
 }
 

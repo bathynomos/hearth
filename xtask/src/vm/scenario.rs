@@ -109,8 +109,8 @@ const GAMEPAD_IDENTIFIER: &str = "bathynomos-test-gamepad";
 /// What it logs to ask the harness for a television unplugged, or plugged in.
 const UNPLUG_TELEVISION: &str = "unplug the television";
 const PLUG_TELEVISION: &str = "plug the television in";
-const UNPLUG_GAMES_DRIVE: &str = "unplug the drive for games";
-const PLUG_GAMES_DRIVE: &str = "plug the drive for games in";
+const UNPLUG_SECOND_DRIVE: &str = "unplug the second drive";
+const PLUG_SECOND_DRIVE: &str = "plug the second drive in";
 const UNPLUG_NETWORK: &str = "unplug the network cable";
 const PLUG_NETWORK: &str = "plug the network cable in";
 const SCAN_CODE: &str = "scan the code";
@@ -292,6 +292,13 @@ pub const HOME_CONSOLES: u32 = 3;
 /// The picture that the problem report scenario asks for, whose code the harness reads.
 pub const CODE_PICTURE: &str = "problem-report";
 const PROBLEM_REPORT_PICTURES: [&str; 1] = [CODE_PICTURE];
+/// The pictures that the other console scenario asks for.
+const OTHER_CONSOLE_PICTURES: [&str; 4] = [
+    "other-consoles",
+    "card-to-erase",
+    "card-writing",
+    "card-ready",
+];
 
 /// The picture that every console asks for as it joins a home. The lists that it shows next
 /// differ from it by their words only, and those of the game that is sent are of one side.
@@ -567,6 +574,11 @@ pub enum Scenario {
     /// picture of the screen and takes the file, as a phone does, and nothing listens any more
     /// once the player leaves.
     ProblemReport,
+    /// With a gamepad and no network, the player opens "Prepare another console" in Settings,
+    /// with a USB drive that holds a release, chooses a console under its maker, then the card
+    /// that is plugged in, and confirms that it is erased. The card then holds what the release
+    /// has for that console.
+    OtherConsole,
     /// On a console without games, a USB drive has the address of a catalogue, whose server a
     /// cable leads to. The player looks for it by its address typed with the controller, adds it
     /// from the drive and installs the app that it offers. Its download, which the server gives a
@@ -801,6 +813,7 @@ impl Scenario {
             Self::Catalogue => &CATALOGUE_PICTURES,
             Self::PlayerEngine => &PLAYER_ENGINE_PICTURES,
             Self::ProblemReport => &PROBLEM_REPORT_PICTURES,
+            Self::OtherConsole => &OTHER_CONSOLE_PICTURES,
             Self::MyDevices | Self::HomePairing => &MY_DEVICES_PICTURES,
             _ => &[],
         }
@@ -833,7 +846,20 @@ impl Scenario {
         (self.updates() && self != Self::OnlineUpdate)
             || self.imports()
             || self.starts_usb_drive()
-            || matches!(self, Self::Services | Self::ResetPowerCut)
+            || matches!(
+                self,
+                Self::Services | Self::ResetPowerCut | Self::OtherConsole
+            )
+    }
+
+    /// The size in bytes of the drive that is plugged in while the guest runs.
+    pub fn second_drive_size(self) -> Option<u64> {
+        match self {
+            Self::GamesDrive => Some(4 << 30),
+            // The smallest card that the console accepts.
+            Self::OtherConsole => Some(30_000_000_000),
+            _ => None,
+        }
     }
 
     /// Whether the firmware starts the USB drive, as the internal disk has no boot files.
@@ -1584,6 +1610,7 @@ pub fn evaluate(scenario: Scenario, machine: Machine<'_>, observations: &Observa
             }
         }
         Scenario::ProblemReport
+        | Scenario::OtherConsole
         | Scenario::HomeService
         | Scenario::HomeServer
         | Scenario::HomePairing => {
@@ -2400,10 +2427,10 @@ pub enum Request<'a> {
     UnplugTelevision,
     /// `plug the television in`
     PlugTelevision,
-    /// `unplug the drive for games`
-    UnplugGamesDrive,
-    /// `plug the drive for games in`
-    PlugGamesDrive,
+    /// `unplug the second drive`
+    UnplugSecondDrive,
+    /// `plug the second drive in`
+    PlugSecondDrive,
     /// `unplug the network cable`
     UnplugNetwork,
     /// `plug the network cable in`
@@ -2458,8 +2485,8 @@ impl fmt::Display for Request<'_> {
             Self::Capture(name) => write!(f, "take the picture {name}"),
             Self::UnplugTelevision => f.write_str(UNPLUG_TELEVISION),
             Self::PlugTelevision => f.write_str(PLUG_TELEVISION),
-            Self::UnplugGamesDrive => f.write_str(UNPLUG_GAMES_DRIVE),
-            Self::PlugGamesDrive => f.write_str(PLUG_GAMES_DRIVE),
+            Self::UnplugSecondDrive => f.write_str(UNPLUG_SECOND_DRIVE),
+            Self::PlugSecondDrive => f.write_str(PLUG_SECOND_DRIVE),
             Self::UnplugNetwork => f.write_str(UNPLUG_NETWORK),
             Self::PlugNetwork => f.write_str(PLUG_NETWORK),
             Self::ScanCode => f.write_str(SCAN_CODE),
@@ -2484,8 +2511,8 @@ pub fn request(entry: &Entry) -> Option<Request<'_>> {
     match entry.text("MESSAGE")? {
         UNPLUG_TELEVISION => Some(Request::UnplugTelevision),
         PLUG_TELEVISION => Some(Request::PlugTelevision),
-        UNPLUG_GAMES_DRIVE => Some(Request::UnplugGamesDrive),
-        PLUG_GAMES_DRIVE => Some(Request::PlugGamesDrive),
+        UNPLUG_SECOND_DRIVE => Some(Request::UnplugSecondDrive),
+        PLUG_SECOND_DRIVE => Some(Request::PlugSecondDrive),
         UNPLUG_NETWORK => Some(Request::UnplugNetwork),
         PLUG_NETWORK => Some(Request::PlugNetwork),
         SCAN_CODE => Some(Request::ScanCode),
@@ -3362,13 +3389,13 @@ mod tests {
             ),
             (
                 GAMEPAD_UNIT,
-                "unplug the drive for games",
-                Some(Request::UnplugGamesDrive),
+                "unplug the second drive",
+                Some(Request::UnplugSecondDrive),
             ),
             (
                 GAMEPAD_UNIT,
-                "plug the drive for games in",
-                Some(Request::PlugGamesDrive),
+                "plug the second drive in",
+                Some(Request::PlugSecondDrive),
             ),
             (
                 GAMEPAD_UNIT,

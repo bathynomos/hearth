@@ -2689,6 +2689,161 @@
     </message>
 </context>
 <context>
+    <name>OtherConsoleStage</name>
+    <message>
+        <source>Back</source>
+        <translation>Назад</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>Выбрать</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <extracomment>The last button of a sequence of screens, which has nothing more to do.</extracomment>
+        <translation>Готово</translation>
+    </message>
+    <message>
+        <source>Prepare another one</source>
+        <extracomment>A button: prepares another console, or another card for the same one.</extracomment>
+        <translation>Подготовить ещё</translation>
+    </message>
+    <message>
+        <source>PC</source>
+        <extracomment>Any computer, among the consoles to install BathynomOS on.</extracomment>
+        <translation>ПК</translation>
+    </message>
+    <message>
+        <source>microSD card</source>
+        <translation>Карта microSD</translation>
+    </message>
+    <message>
+        <source>USB drive</source>
+        <translation>USB-накопитель</translation>
+    </message>
+    <message>
+        <source>Preparing the card</source>
+        <translation>Подготовка карты</translation>
+    </message>
+    <message>
+        <source>Preparing the drive</source>
+        <translation>Подготовка накопителя</translation>
+    </message>
+    <message>
+        <source>The card is ready</source>
+        <translation>Карта готова</translation>
+    </message>
+    <message>
+        <source>The drive is ready</source>
+        <translation>Накопитель готов</translation>
+    </message>
+    <message>
+        <source>The card couldn&apos;t be prepared</source>
+        <translation>Не удалось подготовить карту</translation>
+    </message>
+    <message>
+        <source>The drive couldn&apos;t be prepared</source>
+        <translation>Не удалось подготовить накопитель</translation>
+    </message>
+    <message>
+        <source>Connect the console in Settings&#xa0;›&#xa0;Network, or plug in a USB drive that holds the files of a version of BathynomOS.</source>
+        <translation>Подключите консоль в меню «Настройки&#xa0;›&#xa0;Сеть» или вставьте USB-накопитель с файлами версии BathynomOS.</translation>
+    </message>
+    <message>
+        <source>Choose the console to install BathynomOS on.</source>
+        <translation>Выберите консоль, на которую нужно установить BathynomOS.</translation>
+    </message>
+    <message>
+        <source>Insert a microSD card of at least %1 in this console.</source>
+        <extracomment>%1 is a size, such as &quot;30 GB&quot;.</extracomment>
+        <translation>Вставьте в эту консоль карту microSD объёмом не менее %1.</translation>
+    </message>
+    <message>
+        <source>Plug in a USB drive of at least %1.</source>
+        <extracomment>%1 is a size, such as &quot;30 GB&quot;.</extracomment>
+        <translation>Подключите USB-накопитель объёмом не менее %1.</translation>
+    </message>
+    <message>
+        <source>Choose the microSD card to prepare, of at least %1. Everything on it will be erased.</source>
+        <extracomment>%1 is a size, such as &quot;30 GB&quot;.</extracomment>
+        <translation>Выберите карту microSD для подготовки, объёмом не менее %1. Всё содержимое будет стёрто.</translation>
+    </message>
+    <message>
+        <source>Choose the USB drive to prepare, of at least %1. Everything on it will be erased.</source>
+        <extracomment>%1 is a size, such as &quot;30 GB&quot;.</extracomment>
+        <translation>Выберите USB-накопитель для подготовки, объёмом не менее %1. Всё содержимое будет стёрто.</translation>
+    </message>
+    <message>
+        <source>Version %1 will be downloaded.</source>
+        <extracomment>%1 is the version of BathynomOS that the other console gets.</extracomment>
+        <translation>Версия %1 будет загружена.</translation>
+    </message>
+    <message>
+        <source>Version %1 will be copied from the USB drive that holds it.</source>
+        <extracomment>%1 is the version of BathynomOS that the other console gets.</extracomment>
+        <translation>Версия %1 будет скопирована с USB-накопителя, на котором она находится.</translation>
+    </message>
+    <message>
+        <source>Leave the card in and keep the console connected to the network. You can play in the meantime.</source>
+        <translation>Не вынимайте карту и не отключайте консоль от сети. Тем временем можно играть.</translation>
+    </message>
+    <message>
+        <source>Leave the card and the USB drive in. You can play in the meantime.</source>
+        <translation>Не вынимайте карту и USB-накопитель. Тем временем можно играть.</translation>
+    </message>
+    <message>
+        <source>Leave the drive in and keep the console connected to the network. You can play in the meantime.</source>
+        <translation>Не вынимайте накопитель и не отключайте консоль от сети. Тем временем можно играть.</translation>
+    </message>
+    <message>
+        <source>Leave both drives in. You can play in the meantime.</source>
+        <translation>Не вынимайте оба накопителя. Тем временем можно играть.</translation>
+    </message>
+    <message>
+        <source>Take it out, plug it into the other PC, then start that PC from it.</source>
+        <translation>Извлеките его, подключите к другому ПК и запустите этот ПК с накопителя.</translation>
+    </message>
+    <message>
+        <source>Take it out and put it in the %1, then turn that console on. If its screen stays dark, prepare the card again for the same model with its other screen, if the list has one.</source>
+        <extracomment>%1 is the name of a console, such as &quot;Anbernic RG35XX H&quot;.</extracomment>
+        <translation>Извлеките её, вставьте в консоль %1 и включите эту консоль. Если экран останется тёмным, подготовьте карту ещё раз для той же модели с другим экраном, если она есть в списке.</translation>
+    </message>
+    <message>
+        <source>The download or the writing stopped. Check the network, then try again. If it stops again, use another card or drive.</source>
+        <translation>Загрузка или запись прервалась. Проверьте сеть и повторите попытку. Если это повторится, возьмите другую карту или накопитель.</translation>
+    </message>
+    <message>
+        <source>The copy or the writing stopped. If it stops again, use another card or drive.</source>
+        <translation>Копирование или запись прервалась. Если это повторится, возьмите другую карту или накопитель.</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Повторить</translation>
+    </message>
+    <message>
+        <source>Looking for the latest version…</source>
+        <translation>Поиск последней версии…</translation>
+    </message>
+    <message>
+        <source>With its later screen</source>
+        <extracomment>Under the model of a console that its maker also sold with another screen later.</extracomment>
+        <translation>С более новым экраном</translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln models</source>
+        <translation>
+            <numerusform>%Ln модель</numerusform>
+            <numerusform>%Ln модели</numerusform>
+            <numerusform>%Ln моделей</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Too small</source>
+        <extracomment>Of a memory card or a drive.</extracomment>
+        <translation>Мало места</translation>
+    </message>
+</context>
+<context>
     <name>PairingStage</name>
     <message>
         <source>Back</source>
@@ -2829,6 +2984,23 @@
         <source>Power</source>
         <extracomment>The title of the menu to sleep, restart or power off.</extracomment>
         <translation>Питание</translation>
+    </message>
+</context>
+<context>
+    <name>PrepareCardDialog</name>
+    <message>
+        <source>Erase and prepare</source>
+        <extracomment>A button: erases a card or a drive, then writes BathynomOS on it for another console.</extracomment>
+        <translation>Стереть и подготовить</translation>
+    </message>
+    <message>
+        <source>Erase %1?</source>
+        <extracomment>%1 is the name of a memory card or of a drive, such as &quot;SanDisk Extreme&quot;.</extracomment>
+        <translation>Стереть %1?</translation>
+    </message>
+    <message>
+        <source>Everything on it will be erased. It will then install BathynomOS on another console.</source>
+        <translation>Всё содержимое будет стёрто. После этого с него можно будет установить BathynomOS на другую консоль.</translation>
     </message>
 </context>
 <context>
@@ -3853,6 +4025,10 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Looks online, in your catalogues too, and tells you when there is an update. Nothing is downloaded until you choose to.</source>
         <translation>Проверяет обновления в интернете и каталогах и сообщает о них. Без вашего согласия ничего не загружается.</translation>
+    </message>
+    <message>
+        <source>Makes the microSD card or the USB drive that installs BathynomOS on it.</source>
+        <translation>Создаёт карту microSD или USB-накопитель для установки BathynomOS на неё.</translation>
     </message>
     <message>
         <source>Gives your phone a file that helps to find what goes wrong.</source>
@@ -5458,6 +5634,11 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>Кто играет?</translation>
     </message>
     <message>
+        <source>Prepare another console</source>
+        <extracomment>A page that writes the memory card or the USB drive that installs BathynomOS on another console.</extracomment>
+        <translation>Подготовить другую консоль</translation>
+    </message>
+    <message>
         <source>Problem report</source>
         <extracomment>A page that gives the player a file, which tells others what went wrong on the console.</extracomment>
         <translation>Отчёт о проблеме</translation>
@@ -5568,6 +5749,18 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>Wait until the update finishes</source>
         <translation>Дождитесь окончания обновления</translation>
+    </message>
+    <message>
+        <source>Wait until the card or the drive is ready</source>
+        <translation>Подождите, пока карта или накопитель не будут готовы</translation>
+    </message>
+    <message>
+        <source>The card or the drive for the other console is ready</source>
+        <translation>Карта или накопитель для другой консоли готовы</translation>
+    </message>
+    <message>
+        <source>The card or the drive for the other console couldn&apos;t be prepared</source>
+        <translation>Не удалось подготовить карту или накопитель для другой консоли</translation>
     </message>
     <message>
         <source>Wait until the installation finishes</source>

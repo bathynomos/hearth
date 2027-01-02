@@ -49,6 +49,7 @@ use crate::achievements_view::AchievementsView;
 use crate::audio::VolumeSender;
 use crate::backlight::BrightnessCommand;
 use crate::callouts::{Callout, Control, Side};
+use crate::cards;
 use crate::catalogues::{self, NoRecipe};
 use crate::catalogues_view::{CatalogueView, CataloguesView};
 use crate::clock::{self, time_zones};
@@ -75,6 +76,7 @@ use crate::logind::PowerCommand;
 use crate::logs;
 use crate::my_devices_view::{self, MyDevicesView};
 use crate::network_view::NetworkView;
+use crate::other_console_view::OtherConsoleView;
 use crate::player_engines;
 use crate::recipes;
 use crate::saves_view::{EarlierSavesView, SaveView};
@@ -138,6 +140,7 @@ pub struct Services {
     pub installer: Sender<String>,
     pub bluetooth: Sender<bluetooth::Command>,
     pub network: Sender<network::Command>,
+    pub cards: Sender<cards::Command>,
     pub logs: Sender<logs::Command>,
 }
 
@@ -852,6 +855,10 @@ impl ShellController {
             (before.devices != after.devices, Self::devices_changed),
             (before.storage != after.storage, Self::storage_changed),
             (before.drives != after.drives, Self::drives_changed),
+            (
+                before.other_console != after.other_console,
+                Self::other_console_changed,
+            ),
             (before.engines != after.engines, Self::engines_changed),
             (
                 before.engine_files != after.engine_files,
@@ -1171,6 +1178,12 @@ impl ShellController {
             Effect::Achievements(command) => {
                 if self.services.achievements.try_send(command).is_err() {
                     error!("nothing keeps the achievements any more");
+                }
+                return;
+            }
+            Effect::Card(command) => {
+                if self.services.cards.try_send(command).is_err() {
+                    error!("nothing prepares other consoles any more");
                 }
                 return;
             }
@@ -3397,6 +3410,10 @@ impl ShellController {
         &self.view.drives
     }
 
+    pub(crate) fn other_console_view(&self) -> &OtherConsoleView {
+        &self.view.other_console
+    }
+
     pub(crate) fn engine_files_view(&self) -> &[FileView] {
         &self.view.engine_files
     }
@@ -3613,6 +3630,7 @@ struct View {
     network: NetworkView,
     storage: StorageView,
     drives: DrivesView,
+    other_console: OtherConsoleView,
     engines: EnginesView,
     /// Apart from the rest: there may be many.
     engine_files: Vec<FileView>,
@@ -5223,6 +5241,7 @@ impl NoticeView {
                 Subject::AppUpdates => -13,
                 Subject::Engines => -14,
                 Subject::HomeDevices => -15,
+                Subject::Card => -16,
                 Subject::Drive(DriveId(drive)) => numbered_subject(drive, -16),
                 Subject::UpdateOn(DriveId(drive)) => numbered_subject(drive, -17),
                 Subject::Transfer(id) => numbered_subject(id.number(), -18),
@@ -5558,6 +5577,7 @@ impl View {
             network: NetworkView::of(shell),
             storage: StorageView::of(shell),
             drives: DrivesView::of(shell),
+            other_console: OtherConsoleView::of(shell),
             engines: EnginesView::of(shell),
             engine_files: FileView::all(shell),
             devices: DevicesView::of(shell),
@@ -5613,6 +5633,7 @@ impl View {
         self.import = self.import.after(&before.import);
         self.storage = self.storage.after(&before.storage);
         self.drives = self.drives.after(&before.drives);
+        self.other_console = self.other_console.after(&before.other_console);
         self.engines = self.engines.after(&before.engines);
         if !self.buttons_page.open {
             self.buttons_page = ButtonsPageView {
@@ -5733,6 +5754,7 @@ fn dialog_kind(dialog: Option<Dialog>) -> ffi::Dialog {
         Some(Confirm::DeletePrevious { .. }) => ffi::Dialog::DeletePreviousDialog,
         Some(Confirm::ForgetDrive { .. }) => ffi::Dialog::ForgetDriveDialog,
         Some(Confirm::PrepareDrive) => ffi::Dialog::PrepareDriveDialog,
+        Some(Confirm::PrepareCard) => ffi::Dialog::PrepareCardDialog,
         Some(
             Confirm::DeveloperMode
             | Confirm::AddEngine
@@ -5914,6 +5936,7 @@ fn settings_place(place: Place) -> ffi::SettingsPlace {
         Place::LegalNotices => ffi::SettingsPlace::AtLegalNotices,
         Place::Licences(_) => ffi::SettingsPlace::AtLicences,
         Place::LicenceText(_) => ffi::SettingsPlace::AtLicenceText,
+        Place::OtherConsole => ffi::SettingsPlace::AtOtherConsole,
         Place::Logs => ffi::SettingsPlace::AtProblemReport,
         Place::FactoryReset(_) => ffi::SettingsPlace::AtFactoryReset,
     }
@@ -5947,6 +5970,7 @@ fn settings_page_focus(shell: &Shell) -> i32 {
         Place::About(AboutRow::LegalNotices) => 0,
         Place::About(AboutRow::Licences) => 1,
         Place::Licences(component) | Place::LicenceText(component) => index(component),
+        Place::OtherConsole => optional_index(shell.other_console_focus()),
         Place::Logs if shell.logs_step().is_some_and(LogsStep::has_button) => 0,
         Place::FactoryReset(ResetButton::Back) => 0,
         Place::FactoryReset(ResetButton::Erase) => 1,
@@ -6037,6 +6061,7 @@ fn settings_row(row: SettingsRow) -> ffi::SettingsRow {
         SettingsRow::SystemUpdate => ffi::SettingsRow::SystemUpdateRow,
         SettingsRow::LookForUpdates => ffi::SettingsRow::LookForUpdatesRow,
         SettingsRow::About => ffi::SettingsRow::AboutRow,
+        SettingsRow::OtherConsole => ffi::SettingsRow::OtherConsoleRow,
         SettingsRow::Logs => ffi::SettingsRow::ProblemReportRow,
         SettingsRow::DeveloperMode => ffi::SettingsRow::DeveloperModeRow,
         SettingsRow::Engines => ffi::SettingsRow::EnginesRow,
@@ -6448,6 +6473,9 @@ fn notice_kind(kind: &NoticeKind) -> ffi::NoticeKind {
         NoticeKind::Charging(_) => ffi::NoticeKind::Charging,
         NoticeKind::Charged => ffi::NoticeKind::Charged,
         NoticeKind::WaitForUpdate => ffi::NoticeKind::WaitForUpdate,
+        NoticeKind::WaitForCard => ffi::NoticeKind::WaitForCard,
+        NoticeKind::CardReady => ffi::NoticeKind::CardReady,
+        NoticeKind::CardNotReady => ffi::NoticeKind::CardNotReady,
         NoticeKind::WaitForInstallation => ffi::NoticeKind::WaitForInstallation,
         NoticeKind::WaitForEngine => ffi::NoticeKind::WaitForEngine,
         NoticeKind::ConnectToUpdate => ffi::NoticeKind::ConnectToUpdate,

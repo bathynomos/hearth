@@ -2674,6 +2674,160 @@
     </message>
 </context>
 <context>
+    <name>OtherConsoleStage</name>
+    <message>
+        <source>Back</source>
+        <translation>Terug</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>Kiezen</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <extracomment>The last button of a sequence of screens, which has nothing more to do.</extracomment>
+        <translation>Klaar</translation>
+    </message>
+    <message>
+        <source>Prepare another one</source>
+        <extracomment>A button: prepares another console, or another card for the same one.</extracomment>
+        <translation>Nog een voorbereiden</translation>
+    </message>
+    <message>
+        <source>PC</source>
+        <extracomment>Any computer, among the consoles to install BathynomOS on.</extracomment>
+        <translation>Pc</translation>
+    </message>
+    <message>
+        <source>microSD card</source>
+        <translation>microSD-kaart</translation>
+    </message>
+    <message>
+        <source>USB drive</source>
+        <translation>USB-stick</translation>
+    </message>
+    <message>
+        <source>Preparing the card</source>
+        <translation>Kaart voorbereiden</translation>
+    </message>
+    <message>
+        <source>Preparing the drive</source>
+        <translation>USB-stick voorbereiden</translation>
+    </message>
+    <message>
+        <source>The card is ready</source>
+        <translation>De kaart is klaar</translation>
+    </message>
+    <message>
+        <source>The drive is ready</source>
+        <translation>De USB-stick is klaar</translation>
+    </message>
+    <message>
+        <source>The card couldn&apos;t be prepared</source>
+        <translation>De kaart kon niet worden voorbereid</translation>
+    </message>
+    <message>
+        <source>The drive couldn&apos;t be prepared</source>
+        <translation>De USB-stick kon niet worden voorbereid</translation>
+    </message>
+    <message>
+        <source>Connect the console in Settings&#xa0;›&#xa0;Network, or plug in a USB drive that holds the files of a version of BathynomOS.</source>
+        <translation>Verbind de console via Instellingen&#xa0;›&#xa0;Netwerk, of sluit een USB-stick aan met de bestanden van een versie van BathynomOS.</translation>
+    </message>
+    <message>
+        <source>Choose the console to install BathynomOS on.</source>
+        <translation>Kies de console waarop je BathynomOS wilt installeren.</translation>
+    </message>
+    <message>
+        <source>Insert a microSD card of at least %1 in this console.</source>
+        <extracomment>%1 is a size, such as &quot;30 GB&quot;.</extracomment>
+        <translation>Plaats een microSD-kaart van minstens %1 in deze console.</translation>
+    </message>
+    <message>
+        <source>Plug in a USB drive of at least %1.</source>
+        <extracomment>%1 is a size, such as &quot;30 GB&quot;.</extracomment>
+        <translation>Sluit een USB-stick van minstens %1 aan.</translation>
+    </message>
+    <message>
+        <source>Choose the microSD card to prepare, of at least %1. Everything on it will be erased.</source>
+        <extracomment>%1 is a size, such as &quot;30 GB&quot;.</extracomment>
+        <translation>Kies de microSD-kaart die je wilt voorbereiden, van minstens %1. Alles erop wordt gewist.</translation>
+    </message>
+    <message>
+        <source>Choose the USB drive to prepare, of at least %1. Everything on it will be erased.</source>
+        <extracomment>%1 is a size, such as &quot;30 GB&quot;.</extracomment>
+        <translation>Kies de USB-stick die je wilt voorbereiden, van minstens %1. Alles erop wordt gewist.</translation>
+    </message>
+    <message>
+        <source>Version %1 will be downloaded.</source>
+        <extracomment>%1 is the version of BathynomOS that the other console gets.</extracomment>
+        <translation>Versie %1 wordt gedownload.</translation>
+    </message>
+    <message>
+        <source>Version %1 will be copied from the USB drive that holds it.</source>
+        <extracomment>%1 is the version of BathynomOS that the other console gets.</extracomment>
+        <translation>Versie %1 wordt gekopieerd van de USB-stick waar die op staat.</translation>
+    </message>
+    <message>
+        <source>Leave the card in and keep the console connected to the network. You can play in the meantime.</source>
+        <translation>Laat de kaart zitten en houd de console verbonden met het netwerk. Je kunt intussen spelen.</translation>
+    </message>
+    <message>
+        <source>Leave the card and the USB drive in. You can play in the meantime.</source>
+        <translation>Laat de kaart en de USB-stick zitten. Je kunt intussen spelen.</translation>
+    </message>
+    <message>
+        <source>Leave the drive in and keep the console connected to the network. You can play in the meantime.</source>
+        <translation>Laat de USB-stick zitten en houd de console verbonden met het netwerk. Je kunt intussen spelen.</translation>
+    </message>
+    <message>
+        <source>Leave both drives in. You can play in the meantime.</source>
+        <translation>Laat beide USB-sticks zitten. Je kunt intussen spelen.</translation>
+    </message>
+    <message>
+        <source>Take it out, plug it into the other PC, then start that PC from it.</source>
+        <translation>Haal hem eruit, sluit hem aan op de andere pc en start die pc ermee op.</translation>
+    </message>
+    <message>
+        <source>Take it out and put it in the %1, then turn that console on. If its screen stays dark, prepare the card again for the same model with its other screen, if the list has one.</source>
+        <extracomment>%1 is the name of a console, such as &quot;Anbernic RG35XX H&quot;.</extracomment>
+        <translation>Haal hem eruit, plaats hem in de console %1 en zet die console aan. Blijft het scherm zwart, bereid de kaart dan opnieuw voor met hetzelfde model en het andere scherm, als de lijst dat heeft.</translation>
+    </message>
+    <message>
+        <source>The download or the writing stopped. Check the network, then try again. If it stops again, use another card or drive.</source>
+        <translation>Het downloaden of schrijven is gestopt. Controleer het netwerk en probeer het opnieuw. Gebeurt het weer, gebruik dan een andere kaart of USB-stick.</translation>
+    </message>
+    <message>
+        <source>The copy or the writing stopped. If it stops again, use another card or drive.</source>
+        <translation>Het kopiëren of schrijven is gestopt. Gebeurt het weer, gebruik dan een andere kaart of USB-stick.</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Opnieuw</translation>
+    </message>
+    <message>
+        <source>Looking for the latest version…</source>
+        <translation>Nieuwste versie zoeken…</translation>
+    </message>
+    <message>
+        <source>With its later screen</source>
+        <extracomment>Under the model of a console that its maker also sold with another screen later.</extracomment>
+        <translation>Met het nieuwere scherm</translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln models</source>
+        <translation>
+            <numerusform>%Ln model</numerusform>
+            <numerusform>%Ln modellen</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Too small</source>
+        <extracomment>Of a memory card or a drive.</extracomment>
+        <translation>Te klein</translation>
+    </message>
+</context>
+<context>
     <name>PairingStage</name>
     <message>
         <source>Back</source>
@@ -2814,6 +2968,23 @@
         <source>Power</source>
         <extracomment>The title of the menu to sleep, restart or power off.</extracomment>
         <translation>Aan/uit</translation>
+    </message>
+</context>
+<context>
+    <name>PrepareCardDialog</name>
+    <message>
+        <source>Erase and prepare</source>
+        <extracomment>A button: erases a card or a drive, then writes BathynomOS on it for another console.</extracomment>
+        <translation>Wissen en voorbereiden</translation>
+    </message>
+    <message>
+        <source>Erase %1?</source>
+        <extracomment>%1 is the name of a memory card or of a drive, such as &quot;SanDisk Extreme&quot;.</extracomment>
+        <translation>%1 wissen?</translation>
+    </message>
+    <message>
+        <source>Everything on it will be erased. It will then install BathynomOS on another console.</source>
+        <translation>Alles erop wordt gewist. Daarna kun je er BathynomOS mee installeren op een andere console.</translation>
     </message>
 </context>
 <context>
@@ -3835,6 +4006,10 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Looks online, in your catalogues too, and tells you when there is an update. Nothing is downloaded until you choose to.</source>
         <translation>Zoekt online, ook in je catalogi, en meldt als er een update is. Er wordt niets gedownload tot je dat zelf kiest.</translation>
+    </message>
+    <message>
+        <source>Makes the microSD card or the USB drive that installs BathynomOS on it.</source>
+        <translation>Maakt de microSD-kaart of USB-stick die BathynomOS erop installeert.</translation>
     </message>
     <message>
         <source>Gives your phone a file that helps to find what goes wrong.</source>
@@ -5423,6 +5598,11 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>Wie speelt?</translation>
     </message>
     <message>
+        <source>Prepare another console</source>
+        <extracomment>A page that writes the memory card or the USB drive that installs BathynomOS on another console.</extracomment>
+        <translation>Andere console voorbereiden</translation>
+    </message>
+    <message>
         <source>Problem report</source>
         <extracomment>A page that gives the player a file, which tells others what went wrong on the console.</extracomment>
         <translation>Probleemrapport</translation>
@@ -5533,6 +5713,18 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>Wait until the update finishes</source>
         <translation>Wacht tot de update klaar is</translation>
+    </message>
+    <message>
+        <source>Wait until the card or the drive is ready</source>
+        <translation>Wacht tot de kaart of het station klaar is</translation>
+    </message>
+    <message>
+        <source>The card or the drive for the other console is ready</source>
+        <translation>De kaart of het station voor de andere console is klaar</translation>
+    </message>
+    <message>
+        <source>The card or the drive for the other console couldn&apos;t be prepared</source>
+        <translation>De kaart of het station voor de andere console kon niet worden voorbereid</translation>
     </message>
     <message>
         <source>Wait until the installation finishes</source>

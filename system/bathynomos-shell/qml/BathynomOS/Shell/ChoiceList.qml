@@ -8,8 +8,8 @@ EvenList {
     id: root
 
     required property bool showsFocus
-    // A `{ player, icon, picture, locked, text, avatar, detail, value, checked, held, busy }`
-    // for each row; all but the text may be left out.
+    // A `{ player, icon, picture, locked, text, avatar, detail, value, checked, held, busy,
+    // folds, unfolded, nested }` for each row; all but the text may be left out.
     required property var rows
     property color checkColor: Tokens.textPrimary
 
@@ -32,6 +32,7 @@ EvenList {
         detail: entry?.detail ?? ""
         value: entry?.value ?? ""
         checked: entry?.checked ?? false
+        folds: entry?.folds ?? false
     }
 
     Repeater {
@@ -59,6 +60,9 @@ EvenList {
             checked: modelData.checked ?? false
             held: modelData.held ?? false
             busy: modelData.busy ?? false
+            folds: modelData.folds ?? false
+            unfolded: modelData.unfolded ?? false
+            nested: modelData.nested ?? false
             checkColor: root.checkColor
             focused: place === root.focusIndex && root.showsFocus
         }

@@ -11,11 +11,10 @@ use std::{fs, io};
 use async_io::Timer;
 use futures_util::future::{self, Either};
 use serde::Deserialize;
-use tracing::{error, info, warn};
+use tracing::{error, info};
 use zbus::Connection;
 
-use crate::logind;
-use bathynomos_system::bus::RECONNECT_AFTER;
+use crate::long_unit;
 use bathynomos_system::{bus, system_units};
 
 /// What the installer shares with `bathynomos-install@.service`.
@@ -157,30 +156,8 @@ async fn install(
     progress: &Path,
     report: impl Fn(u8),
 ) -> Result<(), system_units::Error> {
-    let run = async {
-        let mut bus = connect().await?;
-        let mut lost = false;
-        loop {
-            let _awake = logind::stay_awake(&bus).await;
-            match system_units::run(&bus, &unit(disk)).await {
-                Err(system_units::Error::Lost) => {
-                    warn!("the bus went away: still installing");
-                    lost = true;
-                }
-                // systemd may come back to the bus after the shell does.
-                Err(system_units::Error::Bus(error)) if lost => {
-                    warn!(%error, "systemd does not answer: still installing");
-                }
-                ended => return ended,
-            }
-            bus = loop {
-                Timer::after(RECONNECT_AFTER).await;
-                if let Ok(bus) = connect().await {
-                    break bus;
-                }
-            };
-        }
-    };
+    let unit = unit(disk);
+    let run = long_unit::run(connect, &unit);
     match future::select(pin!(run), pin!(follow(progress, report))).await {
         Either::Left((result, _)) => result,
         Either::Right((never, _)) => match never {},
@@ -238,6 +215,7 @@ mod tests {
     use zbus::object_server::SignalEmitter;
 
     use super::*;
+    use crate::logind;
     use bathynomos_system::system_units::Listed;
 
     const DEFINITIONS: &str = concat!(

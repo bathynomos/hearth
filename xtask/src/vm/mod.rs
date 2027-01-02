@@ -3,10 +3,10 @@
 mod budget;
 mod endurance;
 mod film;
-mod games_drive;
 mod guest;
 mod journal;
 mod online;
+mod other_console;
 mod output;
 mod phone;
 mod picture;
@@ -19,6 +19,7 @@ mod receiver;
 mod report;
 mod save;
 mod scenario;
+mod second_drive;
 mod sound;
 mod television;
 mod touch;
@@ -39,7 +40,6 @@ use serde_json::json;
 use self::budget::Usage;
 use self::endurance::Endurance;
 use self::film::Film;
-use self::games_drive::GamesDrive;
 use self::online::Server;
 use self::output::Output;
 use self::picture::{Content, Picture};
@@ -51,6 +51,7 @@ use self::scenario::{
     Boot, CODE_PICTURE, CompositorRun, CoreDump, HOME_CONSOLES, Machine, Observations, Request,
     Scenario, TouchTarget, Verdict,
 };
+use self::second_drive::SecondDrive;
 use self::sound::Sound;
 use self::television::Television;
 use self::twin::{Dmi, TWINS_DIR, Twin};
@@ -319,9 +320,14 @@ impl ResultsDir {
         self.0.join("usb-drive.img")
     }
 
-    /// Drive that the games drive scenario prepares for games.
-    fn games_drive(&self) -> PathBuf {
-        self.0.join("games-drive.img")
+    /// Drive that the console erases in the scenarios that plug a second one in.
+    fn second_drive(&self) -> PathBuf {
+        self.0.join("second-drive.img")
+    }
+
+    /// The release on the USB drive of the other console scenario.
+    fn release(&self) -> PathBuf {
+        self.0.join("release")
     }
 
     /// What the internal disk holds before the scenarios that start a USB drive.
@@ -842,6 +848,10 @@ fn run_once(
                 .collect();
             make_usb_drive(drive, &games)?;
         }
+        Some(drive) if args.scenario == Scenario::OtherConsole => {
+            let release = other_console::make_release(&repo_root(), results.release())?;
+            make_usb_drive(drive, &[release])?;
+        }
         Some(drive) => make_usb_drive(drive, args.update.as_slice())?,
         None => {}
     }
@@ -961,8 +971,10 @@ fn run_once(
         .transpose()?;
 
     let mut screenshots = Vec::new();
-    let mut games_drive = (args.scenario == Scenario::GamesDrive)
-        .then(|| GamesDrive::create(results.games_drive()))
+    let mut second_drive = args
+        .scenario
+        .second_drive_size()
+        .map(|size| SecondDrive::create(results.second_drive(), size))
         .transpose()?;
     let mut television =
         television.map(|(_, output)| Television::new(results.television_socket(), output.mode));
@@ -991,12 +1003,12 @@ fn run_once(
                 .as_mut()
                 .context("the scenario leaves the television plugged in")?
                 .plug(request == Request::PlugTelevision),
-            Request::UnplugGamesDrive | Request::PlugGamesDrive => {
-                let drive = games_drive
+            Request::UnplugSecondDrive | Request::PlugSecondDrive => {
+                let drive = second_drive
                     .as_mut()
-                    .context("the scenario has no drive for games")?;
+                    .context("the scenario has no second drive")?;
                 let mut qmp = Qmp::connect(&results.qmp_socket())?;
-                if request == Request::PlugGamesDrive {
+                if request == Request::PlugSecondDrive {
                     drive.plug_in(&mut qmp)
                 } else {
                     drive.unplug(&mut qmp)
@@ -1140,6 +1152,12 @@ fn run_once(
                         let dmi = twin.as_ref().and_then(|twin| twin.dmi.as_ref());
                         check_self_test(results, drive, dmi, touch_screen.is_some()).err()
                     })
+                    .flatten()
+                    .map(|err| format!("{err:#}"))
+            })
+            .or_else(|| {
+                (args.scenario == Scenario::OtherConsole)
+                    .then(|| other_console::check_card(&results.second_drive()).err())
                     .flatten()
                     .map(|err| format!("{err:#}"))
             })

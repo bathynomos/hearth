@@ -307,6 +307,8 @@ Item {
                 case Shell.NothingSelected:
                 case Shell.WaitForImport:
                 case Shell.WaitForUpdate:
+                case Shell.WaitForCard:
+                case Shell.CardReady:
                 case Shell.WaitForInstallation:
                 case Shell.WaitForEngine:
                 case Shell.UpdateFound:

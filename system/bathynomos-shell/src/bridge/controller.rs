@@ -280,6 +280,7 @@ pub mod ffi {
         AtLegalNotices,
         AtLicences,
         AtLicenceText,
+        AtOtherConsole,
         AtProblemReport,
         AtFactoryReset,
     }
@@ -354,6 +355,7 @@ pub mod ffi {
         ChargeLimitRow,
         SystemUpdateRow,
         LookForUpdatesRow,
+        OtherConsoleRow,
         AboutRow,
         ProblemReportRow,
         DeveloperModeRow,
@@ -733,6 +735,7 @@ pub mod ffi {
         DeleteSaveDialog,
         ForgetDriveDialog,
         PrepareDriveDialog,
+        PrepareCardDialog,
         /// A question about developer mode or an engine (`engineQuestion`).
         EngineDialog,
         StopImportDialog,
@@ -1224,6 +1227,9 @@ pub mod ffi {
         Charging,
         Charged,
         WaitForUpdate,
+        WaitForCard,
+        CardReady,
+        CardNotReady,
         WaitForInstallation,
         WaitForEngine,
         ConnectToUpdate,
@@ -1263,6 +1269,20 @@ pub mod ffi {
         SuccessTone,
         WarningTone,
         DangerTone,
+    }
+
+    /// What the stage that prepares another console shows.
+    #[qenum]
+    #[namespace = "bathynomos::Shell"]
+    enum OtherConsoleStep {
+        NoOtherConsole,
+        LookingForRelease,
+        NoRelease,
+        ChoosingConsole,
+        ChoosingCard,
+        WritingCard,
+        CardIsReady,
+        CardFailed,
     }
 
     /// How far the stage that offers the logs is.
@@ -1578,6 +1598,14 @@ pub mod ffi {
         #[qproperty(bool, settings_open, READ = settings_open, NOTIFY = settings_open_changed)]
         #[qproperty(bool, makes_room, READ = makes_room, NOTIFY = settings_open_changed)]
         #[qproperty(SettingsPlace, settings_place, READ = settings_place, NOTIFY = settings_place_changed)]
+        #[qproperty(OtherConsoleStep, other_console_step, READ = other_console_step, NOTIFY = other_console_changed)]
+        #[qproperty(i32, other_console_percent, READ = other_console_percent, NOTIFY = other_console_changed)]
+        #[qproperty(QString, other_console_version, READ = other_console_version, NOTIFY = other_console_changed)]
+        #[qproperty(bool, other_console_online, READ = other_console_online, NOTIFY = other_console_changed)]
+        #[qproperty(QList_QVariant, console_rows, READ = console_rows, NOTIFY = other_console_changed)]
+        #[qproperty(QMap_QString_QVariant, other_console, READ = other_console, NOTIFY = other_console_changed)]
+        #[qproperty(QList_QVariant, cards, READ = cards, NOTIFY = other_console_changed)]
+        #[qproperty(QMap_QString_QVariant, asked_card, READ = asked_card, NOTIFY = other_console_changed)]
         #[qproperty(LogsStep, logs_step, READ = logs_step, NOTIFY = logs_changed)]
         #[qproperty(QString, logs_address, READ = logs_address, NOTIFY = logs_changed)]
         #[qproperty(UpdateStep, update_step, READ = update_step, NOTIFY = update_changed)]
@@ -2453,6 +2481,24 @@ pub mod ffi {
         fn avatar_marked(self: &ShellController) -> QString;
         /// Where the focus is on the Settings screen.
         fn settings_place(self: &ShellController) -> SettingsPlace;
+        fn other_console_step(self: &ShellController) -> OtherConsoleStep;
+        /// How much of the card is written.
+        fn other_console_percent(self: &ShellController) -> i32;
+        /// The version of the system that the other console is prepared with, and whether
+        /// it comes from the network rather than from a drive.
+        fn other_console_version(self: &ShellController) -> QString;
+        fn other_console_online(self: &ShellController) -> bool;
+        /// The consoles to choose from, as maps: `name`, empty for a PC, `models`, how many
+        /// a row that folds holds, 0 for a console, `unfolded`, `nested`, whether it shows
+        /// under its maker, `laterScreen`, and `isCard`, whether it starts from a card.
+        fn console_rows(self: &ShellController) -> QList_QVariant;
+        /// The one chosen: `name` and `isCard` likewise, and `minSize`, that of its card.
+        fn other_console(self: &ShellController) -> QMap_QString_QVariant;
+        /// The cards and the drives to prepare it with, as maps: `name`, `size` and
+        /// `tooSmall`.
+        fn cards(self: &ShellController) -> QList_QVariant;
+        /// The one that `PrepareCardDialog` is about; it stands while that fades out.
+        fn asked_card(self: &ShellController) -> QMap_QString_QVariant;
         fn logs_step(self: &ShellController) -> LogsStep;
         fn logs_address(self: &ShellController) -> QString;
         fn update_step(self: &ShellController) -> UpdateStep;
@@ -2967,6 +3013,8 @@ pub mod ffi {
         fn profiles_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn settings_place_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn other_console_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn logs_changed(self: Pin<&mut ShellController>);
         #[qsignal]

@@ -56,6 +56,7 @@ mod network;
 mod no_controller;
 mod notices;
 mod options;
+mod other_console;
 mod player_order;
 mod profiles;
 mod program_keyboard;
@@ -138,6 +139,7 @@ use my_devices::MyDevices;
 use network::{Connections, Networks};
 use no_controller::NoController;
 use options::GameConditions;
+use other_console::{OtherConsole, OtherConsoleAccept};
 use profiles::ProfilesAccept;
 use program_keyboard::ProgramKeyboard;
 use settings::Conditions;
@@ -188,6 +190,7 @@ pub use options::{
     AdditionsPage, ButtonChoice, ButtonsFocus, ButtonsPage, GameOption, GamePage, Options,
     PreviousRow,
 };
+pub use other_console::{ConsoleRow, OtherConsoleStep, ReadyButton};
 pub use profiles::{ProfileRow, Profiles, ProfilesPlace};
 pub use recipe::{RecipePage, RecipeRefusal, RecipeRow, Supply, SupplyFrom};
 pub use sending::Receiver;
@@ -626,6 +629,8 @@ pub enum Input {
     AdditionLines(usize),
     /// What an update of the system comes to.
     Update(updates::Report),
+    /// What becomes of the card for another console.
+    Card(crate::cards::Report),
     /// What becomes of the offer of the logs.
     Logs(crate::logs::Report),
 }
@@ -870,6 +875,9 @@ pub enum Effect {
     /// answers.
     LookForUpdateOnline,
     ApplyUpdate(Update),
+    /// Looks for a release to prepare another console with, or writes its card;
+    /// `Input::Card` answers.
+    Card(crate::cards::Command),
     /// Offers the logs to a phone on the network; `Input::Logs` answers.
     OfferLogs(OfferId),
     /// Ends the offer under way.
@@ -1005,6 +1013,8 @@ pub enum Confirm {
     ForgetDrive { id: GamesDriveId },
     /// Erase the disk chosen to keep games on it; over Settings.
     PrepareDrive,
+    /// Erase the card chosen to install another console; over the stage that prepares it.
+    PrepareCard,
     /// Delete the focused save, whose game is not on the console; over the list
     /// of them. It may go from the other devices too when it is `shared`.
     DeleteSave { shared: bool },
@@ -1106,6 +1116,7 @@ impl Confirm {
             | Self::ReturnToSave
             | Self::ForgetDrive { .. }
             | Self::PrepareDrive
+            | Self::PrepareCard
             | Self::DeveloperMode
             | Self::AddEngine
             | Self::StopEngine
@@ -1735,6 +1746,7 @@ enum Accepts {
     Licence(usize),
     Reset(ResetButton),
     Update(UpdateStep, UpdateButton),
+    OtherConsole(OtherConsoleAccept),
     /// Asks for a new code.
     Logs,
     Entry(MenuEntry),
@@ -1874,6 +1886,7 @@ pub struct Shell {
     elsewhere: Elsewhere,
     app_updates: AppUpdates,
     my_devices: MyDevices,
+    other_console: OtherConsole,
     logs: Logs,
     engine_work: EngineWork,
     file_browser: Option<FileBrowser>,
@@ -2042,6 +2055,7 @@ impl Shell {
             elsewhere: Elsewhere::default(),
             app_updates: AppUpdates::default(),
             my_devices: MyDevices::default(),
+            other_console: OtherConsole::default(),
             logs: Logs::default(),
             engine_work: EngineWork::default(),
             file_browser: None,
@@ -3302,6 +3316,7 @@ impl Shell {
                 .filter(|_| self.sleep != Sleep::Asleep),
             self.save_deadline_ms(),
             self.update_deadline_ms(),
+            self.other_console_deadline_ms(),
             self.logs_deadline_ms(),
             self.late_download_ms(),
             self.app_updates_deadline_ms(),
@@ -3362,6 +3377,7 @@ impl Shell {
                     | Input::WifiLacksFiles(_)
                     | Input::NetworkTime(_)
                     | Input::Update(_)
+                    | Input::Card(_)
                     | Input::Logs(_)
                     | Input::Disks(_)
                     | Input::Installation(_)
@@ -3452,6 +3468,7 @@ impl Shell {
         effects.extend(self.follow_test());
         effects.extend(self.follow_devices());
         effects.extend(self.follow_my_devices());
+        effects.extend(self.follow_other_console());
         effects.extend(self.follow_logs());
         effects.extend(self.follow_player_order());
         effects.extend(self.follow_radios());
@@ -4272,6 +4289,10 @@ impl Shell {
             Input::Recipe(report) => self.recipe_reported(report),
             Input::Catalogue(report) => self.catalogue_reported(report),
             Input::HomeDevices(report) => self.devices_reported(report),
+            Input::Card(report) => {
+                self.card_reported(report);
+                Vec::new()
+            }
             Input::Logs(report) => {
                 self.logs_reported(report);
                 Vec::new()
@@ -4965,6 +4986,9 @@ impl Shell {
                 Place::ControllerTest | Place::PlayerOrder => Accepts::Nothing,
                 Place::Pairing => Accepts::PairDevice,
                 Place::MyDevices(place) => self.my_devices_accepts(place),
+                Place::OtherConsole => self
+                    .other_console_accepts()
+                    .map_or(Accepts::Nothing, Accepts::OtherConsole),
                 Place::Logs if self.logs_step().is_some_and(LogsStep::has_button) => Accepts::Logs,
                 Place::Logs => Accepts::Nothing,
                 Place::FactoryReset(button) => Accepts::Reset(button),
@@ -5161,8 +5185,8 @@ impl Shell {
     }
 
     /// Whether something is written that sleep or a restart would break: an
-    /// import or a transfer that copies from a drive, an engine, an update or
-    /// an installation.
+    /// import or a transfer that copies from a drive, an engine, an update, an
+    /// installation or the card of another console.
     pub fn writing(&self) -> bool {
         self.import.copying().is_some()
             || self.engine_work.is_under_way()
@@ -5170,6 +5194,7 @@ impl Shell {
             || self.update.applying()
             || self.installing()
             || self.preparing_disk().is_some()
+            || self.other_console.is_writing()
     }
 
     /// Tells the open game when the console begins to work, and when it is done.
@@ -5261,6 +5286,8 @@ impl Shell {
             (NoticeKind::WaitForInstallation, Subject::Installation)
         } else if self.preparing_disk().is_some() {
             (NoticeKind::WaitForDrive, Subject::GamesDrives)
+        } else if self.other_console.is_writing() {
+            (NoticeKind::WaitForCard, Subject::Card)
         } else if self.transfers.moves_now() {
             (NoticeKind::WaitForMove, Subject::Import)
         } else if self.files_to_supply().is_some() {
@@ -6599,6 +6626,7 @@ impl Shell {
                 Vec::new()
             }
             (Place::MyDevices(place), _) => self.act_my_devices(place, action, repeat),
+            (Place::OtherConsole, _) => self.act_other_console(action, repeat),
             (Place::Logs, _) => self.act_logs(action, repeat),
             (Place::PlayerOrder, Act::Accept) => self.assign_player(),
             (Place::Pairing, Act::Accept) => self.pair_focused(),
@@ -6911,6 +6939,7 @@ impl Shell {
                 | Place::LegalNotices
                 | Place::Licences(_)
                 | Place::LicenceText(_)
+                | Place::OtherConsole
                 | Place::Logs
                 | Place::FactoryReset(_)
                 | Place::UpdateStage { .. } => None,
@@ -7455,6 +7484,7 @@ impl Shell {
             (Confirm::DeletePrevious { game }, _) => self.delete_previous(game),
             (Confirm::ForgetDrive { id }, _) => self.forget_drive(id),
             (Confirm::PrepareDrive, _) => self.prepare_drive(),
+            (Confirm::PrepareCard, _) => self.prepare_card(),
             (Confirm::DeveloperMode, _) => self.turn_on_developer_mode(),
             (Confirm::AddEngine, _) => self.add_engine(),
             (Confirm::StopEngine | Confirm::StopFiles, _) => self.stop_engine(),
