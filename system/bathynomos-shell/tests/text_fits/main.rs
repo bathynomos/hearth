@@ -449,7 +449,7 @@ fn settings(check: &mut Check, scale: UiScale) -> Result<()> {
         ("Controllers", 6),
         ("Storage", 1),
         ("Language and region", 5),
-        ("System", 4),
+        ("System", 5),
     ];
     for (index, (section, rows)) in sections.into_iter().enumerate() {
         check.home(

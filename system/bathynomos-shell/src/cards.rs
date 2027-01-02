@@ -1,6 +1,6 @@
 //! The card or the drive that installs BathynomOS on another console: the release that it is
 //! made from, and its writing, which a unit of the system does
-//! ([ADR 0113](../../../docs/adr/0113-a-console-prepares-another.md)).
+//! ([ADR 0115](../../../docs/adr/0115-a-console-prepares-another.md)).
 
 use std::convert::Infallible;
 use std::path::{Path, PathBuf};

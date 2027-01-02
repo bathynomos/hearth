@@ -1,6 +1,6 @@
 [Unit]
 Description=Write the installer of another console on /dev/%I
-# Erases the disk: never the one the system runs from (ADR 0113).
+# Erases the disk: never the one the system runs from (ADR 0115).
 AssertPathExists=/dev/bathynomos/install/%I
 # A disk that is unplugged ends the writing at once. The program tells the next card of a
 # reader, or a disk that took the name meanwhile, from the one that the player chose.

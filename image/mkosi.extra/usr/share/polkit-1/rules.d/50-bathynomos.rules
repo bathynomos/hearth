@@ -84,7 +84,7 @@ polkit.addRule(function (action, subject) {
 });
 
 // The shell prepares the card of another console, which erases it. The unit refuses the
-// disk the system runs from (ADR 0113).
+// disk the system runs from (ADR 0115).
 polkit.addRule(function (action, subject) {
     if (action.id === "org.freedesktop.systemd1.manage-units" &&
         /^bathynomos-write-card@[a-z0-9]+\.service$/.test(action.lookup("unit")) &&

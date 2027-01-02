@@ -969,7 +969,7 @@ Back: from a text page to its row; from the list to the About row; from About to
 
 ## Another console
 
-Settings > System > Prepare another console. T4 Stage, icon only where the table says. Milestone: Installable and updatable. It writes the microSD card or the USB drive that installs BathynomOS on another console ([ADR 0113](../adr/0113-a-console-prepares-another.md)).
+Settings > System > Prepare another console. T4 Stage, icon only where the table says. Milestone: Installable and updatable. It writes the microSD card or the USB drive that installs BathynomOS on another console ([ADR 0115](../adr/0115-a-console-prepares-another.md)).
 
 | State | Left | Right |
 |---|---|---|

@@ -85,7 +85,7 @@ fn pack(version: &str, family: Option<&str>) -> Result<()> {
 }
 
 /// Copies the boot loaders that a console puts on the card of each machine of `family`
-/// (ADR 0113).
+/// (ADR 0115).
 fn copy_loaders(root: &Path, release: &Path, family: &str, version: &str) -> Result<()> {
     let loaders = Family::open(root, family)?.loaders();
     for machine in MACHINES.iter().filter(|it| it.family == Some(family)) {

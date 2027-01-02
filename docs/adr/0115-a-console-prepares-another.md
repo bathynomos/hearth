@@ -1,4 +1,4 @@
-# 0113: A console prepares the card of another
+# 0115: A console prepares the card of another
 
 Status: accepted (2027-01-02). Extends [0008](0008-no-in-house-privileged-code.md) (one more unit that writes a disk) and [0060](0060-releases-signed-outside-ci.md) (the files of a release). Amends [0069](0069-a-family-with-a-kernel-of-its-own.md): a release holds the card of each family.
 
