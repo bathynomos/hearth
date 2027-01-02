@@ -301,7 +301,13 @@ impl Stage {
 
     /// Reads a book to the listener, whose files are these.
     pub fn listen(&mut self, listening: Listening, files: Vec<Track>) {
-        self.close_book();
+        let is_same = |it: &Listening| it.id() == listening.id();
+        if self.listening.as_ref().is_some_and(is_same) {
+            // It goes on from a place that was found since.
+            self.leave_book();
+        } else {
+            self.close_book();
+        }
         self.show_cover();
         let (file, at) = listening.heard();
         let speed = listening.speed();

@@ -12,8 +12,10 @@ mod router;
 
 use std::fmt;
 use std::io::{self, Read as _};
+use std::panic::resume_unwind;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::thread;
 use std::time::Duration;
 
 use bathynomos_kit::http::{self, ANSWER_WITHIN};
@@ -35,7 +37,7 @@ pub(crate) use self::route::{Path, agent_of};
 use crate::shelf::{self, Shelf, ShelfId};
 
 /// How the application names itself to a server.
-const NAME: &str = "BathynomOS Reader";
+const NAME: &str = "BathynomOS";
 /// How many times the address that the reader typed may lead to another one.
 const MOST_REDIRECTS: u32 = 5;
 /// Larger than any page of a book, in bytes.
@@ -310,6 +312,21 @@ impl Account {
     }
 }
 
+impl From<bathynomos_kit::jellyfin::Account> for Account {
+    /// One who signed in for something else than books is known there too.
+    fn from(account: bathynomos_kit::jellyfin::Account) -> Self {
+        Self {
+            kind: Kind::Jellyfin,
+            address: account.address().to_owned(),
+            side: Side::Home,
+            other: None,
+            router: None,
+            name: account.session.name.clone(),
+            key: Secret::Jellyfin(account),
+        }
+    }
+}
+
 impl servers::Account for Account {
     /// What belongs to this reader is kept under it, and not for another: two
     /// words, whatever the name holds.
@@ -382,6 +399,26 @@ pub fn find(typed: &str, tunnel: Option<&dyn Tunnel>, guest: Option<&dyn Guest>)
         router,
         ..found
     })
+}
+
+/// Every server that answers there, as [`find`] does for one: a machine often has several.
+/// A catalogue is only looked for when there is nothing else, as some have one too.
+/// Those of Jellyfin have more than books: they are looked for elsewhere.
+pub fn find_all(typed: &str) -> Result<Vec<Found>> {
+    let typed = without_name(typed.trim().trim_end_matches('/'));
+    let agent = agent(MOST_REDIRECTS);
+    let find = |kind| find_one(&typed, &[kind], None, &agent);
+    let (komga, kavita) = thread::scope(|scope| {
+        let komga = scope.spawn(|| find(Kind::Komga));
+        let kavita = find(Kind::Kavita);
+        let komga = komga.join().unwrap_or_else(|panic| resume_unwind(panic));
+        (komga, kavita)
+    });
+    let found: Vec<_> = [komga, kavita].into_iter().flatten().collect();
+    if found.is_empty() {
+        return Ok(vec![find(Kind::Opds)?]);
+    }
+    Ok(found)
 }
 
 /// Nothing leads to the server.

@@ -37,6 +37,26 @@ QtObject {
         return pattern.replace(/%([1-9])/g, (_, place) => parts[place - 1]);
     }
 
+    // Why a server does not let the player in, or is not found.
+    function serverTrouble(trouble: int): string {
+        switch (trouble) {
+        case MediaSpace.NothingThere:
+            return qsTr("No server that can be used here was found. Check the address.");
+        case MediaSpace.Unreachable:
+            return qsTr("It does not answer. Check that it is on, and on the same network.");
+        case MediaSpace.Untrusted:
+            return qsTr("Its certificate is not one that can be trusted.");
+        case MediaSpace.Starting:
+            return qsTr("It is not ready yet. Try again in a moment.");
+        case MediaSpace.Refused:
+            return qsTr("It does not accept this name or this password.");
+        case MediaSpace.NoTokens:
+            return qsTr("It does not let applications in with this account.");
+        default:
+            return qsTr("It failed. Try again later.");
+        }
+    }
+
     function numbered(title: var): string {
         if (title?.volume !== undefined)
             //: %1 is the number of a volume of comics.

@@ -20,7 +20,7 @@ use ureq::{Agent, Body, RequestBuilder};
 use uuid::Uuid;
 
 use super::file::{Ask, Files};
-use super::{Error, LARGEST_ANSWER, NAME, Result, Site, answered, bytes};
+use super::{Error, LARGEST_ANSWER, Result, Site, answered, bytes};
 use crate::archive::{self, Source};
 use crate::naming::{self, Name};
 use crate::novel::PAGES;
@@ -29,10 +29,6 @@ use crate::shelf::{
     Shelf, ShelfId,
 };
 
-const APPLICATION: Application = Application {
-    name: NAME,
-    version: crate::VERSION,
-};
 /// How many series a row of the home screen shows at most.
 const ROW: usize = 20;
 /// How many books or series are asked for at once.
@@ -59,7 +55,7 @@ const WIDEST_COVER: &str = "600";
 
 pub(super) fn answers(site: &Site) -> Result<Option<String>> {
     // Nobody signs in yet.
-    let server = Server::new(APPLICATION, &site.address, "");
+    let server = Server::new(Application::BATHYNOMOS, &site.address, "");
     match server.through(site.agent.clone()).identify() {
         Ok(server) => Ok(Some(server.address().to_owned())),
         Err(
@@ -73,7 +69,8 @@ pub(super) fn answers(site: &Site) -> Result<Option<String>> {
 
 pub(super) fn sign_in(site: &Site, name: &str, password: &str) -> Result<Account> {
     let device = Uuid::new_v4().to_string();
-    let server = Server::new(APPLICATION, &site.address, &device).through(site.agent.clone());
+    let server =
+        Server::new(Application::BATHYNOMOS, &site.address, &device).through(site.agent.clone());
     let session = server.sign_in(name, password)?;
     Ok(Account::new(&server, session))
 }
@@ -273,7 +270,7 @@ impl Jellyfin {
     pub(super) fn new(account: &Account, agent: Agent, shelf: ShelfId) -> Self {
         Self {
             client: Client {
-                server: account.server(APPLICATION).through(agent),
+                server: account.server(Application::BATHYNOMOS).through(agent),
                 session: account.session.clone(),
             },
             shelf,

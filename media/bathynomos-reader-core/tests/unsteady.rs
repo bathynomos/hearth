@@ -20,6 +20,7 @@ use bathynomos_reader_core::copier::{Copier, Step};
 use bathynomos_reader_core::copies::{Copies, Copy, Store};
 use bathynomos_reader_core::drive::Drives;
 use bathynomos_reader_core::gallery::{Asked as Picture, Gallery, Limits, Reply, Subject};
+use bathynomos_reader_core::lectern::{Lectern, Sign};
 use bathynomos_reader_core::library::Library;
 use bathynomos_reader_core::marks::{Choice, Marks, Owed};
 use bathynomos_reader_core::naming::Name;
@@ -1943,5 +1944,59 @@ fn a_server_without_books_is_linked_by_who_speaks_to_it() -> TestResult {
     assert_eq!(shelf.libraries()?, []);
     let asked = asked.try_iter().flatten().next();
     assert!(asked.is_some_and(|it| it.starts_with("get /reader")));
+    Ok(())
+}
+
+/// The servers that are linked while the program runs are worked for like the others, and
+/// those that the reader signs in to again.
+#[test]
+fn a_place_is_kept_for_a_server_that_has_just_been_linked() -> TestResult {
+    // It takes no place for now.
+    let (server, asked) = serve(|first| match first {
+        _ if first.contains("/read-progress") => plain(AWAY, ""),
+        _ if first.contains("/ondeck") => plain(200, r#"{"content":[],"last":true}"#),
+        _ => blake(first),
+    })?;
+    let account = sign_in(server)?;
+    let state = tempfile::tempdir()?;
+    let kept = || Kept::new(state.path().to_owned());
+    let drives = Arc::new(Drives::new(DRIVES, kept().places()?));
+    let store = Store::new(state.path().join("books"));
+    let library = Library::new(&kept(), store, None, None, None, drives)?;
+    let preferences = Preferences {
+        pairs: false,
+        arrangement: Arrangement::Qwerty,
+        text: Text::default(),
+    };
+    let (tells, told) = mpsc::channel();
+    let tell = Arc::new(move |news| tells.send(news).is_ok());
+    let reader = Arc::clone(&library);
+    let mut lectern = Lectern::new(reader, kept(), preferences, Limits::default(), tell)?;
+    let within = Duration::from_secs(10);
+    for (page, goes_on) in [(1, true), (0, false)] {
+        let shelf = library.link(&account)?;
+        let series = Key {
+            shelf,
+            id: "blake".to_owned(),
+        };
+        let first = library.details(&series)?.books.swap_remove(0).key;
+        lectern.open(series.clone(), Some(first));
+        while lectern.is_opening() {
+            lectern.learn(told.recv_timeout(within)?);
+        }
+        lectern.with_pages(|pages| pages.turn(goes_on));
+        lectern.with_pages(|pages| {
+            pages.toggle_controls();
+            pages.leave();
+        });
+        lectern.take_signs();
+        while !lectern.take_signs().contains(&Sign::Kept) {
+            lectern.learn(told.recv_timeout(within)?);
+        }
+        assert_eq!(library.started(shelf)?[0].progress.page, page);
+        assert_eq!(library.details(&series)?.books[0].progress.page, page);
+        let is_told = |asked: Asked| asked[0].contains("book-1/read-progress");
+        while !is_told(asked.recv_timeout(within)?) {}
+    }
     Ok(())
 }

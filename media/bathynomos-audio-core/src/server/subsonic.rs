@@ -22,7 +22,7 @@ use crate::lyrics::Lyrics;
 
 /// The version of the protocol that brought the tokens.
 const PROTOCOL: &str = "1.13.0";
-const CLIENT: &str = "BathynomOS Audio";
+const CLIENT: &str = "BathynomOS";
 /// The port of Navidrome when it was given none.
 const USUAL_PORT: u16 = 4533;
 const PING: &str = "/rest/ping";

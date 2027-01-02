@@ -21,8 +21,8 @@ use uuid::Uuid;
 use crate::copier::Step;
 use crate::copies::Copies;
 use crate::drive::{self, Place};
-use crate::library::Library;
-use crate::marks::{Choice, Known, Marks, Owed};
+use crate::library::{Attendant, Library};
+use crate::marks::{Choice, Marks, Owed};
 use crate::novel::Novels;
 use crate::novel::text::Sheets;
 use crate::reading::Habit;
@@ -107,14 +107,10 @@ impl Kept {
         self.0.join(ACTIVITY)
     }
 
-    /// What the servers have not heard yet.
-    fn marks(&self) -> io::Result<Notes<Known>> {
-        Notes::open(self.0.join(MARKS))
-    }
-
-    /// The last places in the novels of the servers.
-    fn novels(&self) -> io::Result<Notes<Progress>> {
-        Notes::open(self.0.join(NOVELS))
+    /// What the servers have not heard yet, and the last places in their novels.
+    pub(crate) fn owed(&self) -> io::Result<Owed> {
+        let marks = Notes::open(self.0.join(MARKS))?;
+        Ok(Owed::new(marks, Notes::open(self.0.join(NOVELS))?))
     }
 }
 
@@ -137,7 +133,6 @@ struct Desk {
     kept: Kept,
     habits: Mutex<Notes<Habit>>,
     servers: Mutex<Servers<Account>>,
-    owed: Arc<Owed>,
     /// The genres of each server that have a row, which are others each day.
     genres: Mutex<HashMap<ShelfId, (Date, Vec<Category>)>>,
     tell: Tell,
@@ -154,7 +149,7 @@ fn desks(desks: &Desks) -> MutexGuard<'_, HashMap<ShelfId, Sender<Order>>> {
 struct Attendants {
     desk: Arc<Desk>,
     desks: Desks,
-    marks: HashMap<ShelfId, Marks>,
+    marks: Mutex<HashMap<ShelfId, Marks>>,
     /// Dropped by the last of those that tell the servers.
     done: Sender<()>,
 }
@@ -179,28 +174,41 @@ fn attend(desk: &Arc<Desk>) -> io::Result<Sender<Order>> {
 }
 
 impl Attendants {
-    /// Starts to work for a server.
-    fn join(&mut self, server: ShelfId) -> io::Result<()> {
+    fn marks(&self) -> MutexGuard<'_, HashMap<ShelfId, Marks>> {
+        self.marks.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl Attendant for Attendants {
+    fn join(&self, server: ShelfId) -> io::Result<()> {
+        let mut marks = self.marks();
+        if marks.contains_key(&server) {
+            return Ok(());
+        }
         let desk = &self.desk;
         let heard = Arc::clone(&desk.tell);
-        let marks = Marks::open(
-            Arc::clone(&desk.owed),
+        let of_server = Marks::open(
+            Arc::clone(desk.library.owed()),
             Arc::clone(&desk.shelves),
             server,
             Box::new(move || {
-                heard(News::Settled(server));
+                heard(News::Heard(server));
             }),
             self.done.clone(),
         )?;
-        self.marks.insert(server, marks);
         desks(&self.desks).insert(server, attend(desk)?);
+        marks.insert(server, of_server);
         Ok(())
     }
 
-    fn leave(&mut self, server: ShelfId) {
+    fn leave(&self, server: ShelfId) {
         desks(&self.desks).remove(&server);
-        self.marks.remove(&server);
-        self.desk.library.leave(server);
+        self.marks().remove(&server);
+        self.desk.chosen().remove(&server);
+    }
+
+    fn forget(&self, catalogue: &str) -> io::Result<()> {
+        self.desk.habits().forget_all(catalogue)
     }
 }
 
@@ -214,10 +222,8 @@ impl Workers {
         tell: Tell,
     ) -> io::Result<Self> {
         let (done, written) = mpsc::channel();
-        let owed = Arc::new(Owed::new(kept.marks()?, kept.novels()?));
         let desk = Arc::new(Desk {
             servers: Mutex::new(servers),
-            owed,
             genres: Mutex::default(),
             shelves: Arc::clone(library.shelves()),
             library,
@@ -228,13 +234,13 @@ impl Workers {
         });
         let desks = Desks::default();
         self::desks(&desks).insert(DRIVES, attend(&desk)?);
-        let mut attendants = Attendants {
+        let attendants = Arc::new(Attendants {
             desk: Arc::clone(&desk),
             desks: Arc::clone(&desks),
-            marks: HashMap::new(),
+            marks: Mutex::default(),
             done,
-        };
-        let (owed, shelves) = (Arc::clone(&desk.owed), Arc::clone(&desk.shelves));
+        });
+        let (owed, shelves) = (Arc::clone(desk.library.owed()), Arc::clone(&desk.shelves));
         let tell = Arc::clone(&desk.tell);
         desk.library.watch(move |copies, step| {
             tell(match step {
@@ -242,13 +248,11 @@ impl Workers {
                 Step::Book => copied(copies, &owed, &shelves),
             });
         });
-        for server in desk.shelves.servers() {
-            attendants.join(server)?;
-        }
+        desk.library.employ(&attendants)?;
         let (writer, orders) = mpsc::channel();
         thread::Builder::new()
             .name("writer".to_owned())
-            .spawn(move || desk.write(&orders, &mut attendants))?;
+            .spawn(move || desk.write(&orders, &attendants))?;
         Ok(Self {
             desks,
             writer: Some(writer),
@@ -342,7 +346,7 @@ impl Desk {
             }
             Order::Started(request, id) => {
                 self.tell_copies(id);
-                let started = self.started(id).map(|started| HomeRows {
+                let started = self.library.started(id).map(|started| HomeRows {
                     started,
                     ..HomeRows::default()
                 });
@@ -383,7 +387,7 @@ impl Desk {
             Order::Details(request, key) => {
                 let mut inside = shelf(key.shelf).and_then(|it| it.open(&key.id));
                 if let Ok(Inside::Books(details)) = &mut inside {
-                    self.recall(&mut details.books);
+                    self.library.recall(&mut details.books);
                 }
                 News::Details(request, inside)
             }
@@ -473,12 +477,7 @@ impl Desk {
     }
 
     /// Links the server of this account, in the place of the one `before`, if any.
-    fn link(
-        &self,
-        account: Account,
-        before: Option<ShelfId>,
-        attendants: &mut Attendants,
-    ) -> shelf::Result<()> {
+    fn link(&self, account: Account, before: Option<ShelfId>) -> shelf::Result<()> {
         let owner = account.owner();
         let is_other = |id: &ShelfId| self.shelves.owner(*id).as_ref() != Some(&owner);
         let moved = before.filter(is_other);
@@ -487,13 +486,7 @@ impl Desk {
             .into_iter()
             .chain(self.shelves.of_owner(&owner))
             .collect();
-        let id = self.shelves.link(&account)?;
-        self.library.join(id)?;
-        attendants.join(id)?;
-        for id in &replaced {
-            attendants.leave(*id);
-            self.chosen().remove(id);
-        }
+        let id = self.library.link(&account)?;
         let kept = self.servers().link(account.clone(), before.as_deref());
         if let Err(error) = kept {
             warn!(%error, "this server will have to be linked again");
@@ -504,24 +497,12 @@ impl Desk {
             account,
         });
         // The reader does not wait for that.
-        moved.map_or(Ok(()), |moved| self.forget(moved))
-    }
-
-    /// The server may not know yet where the reader is; and the copies are to know
-    /// what it does.
-    fn recall(&self, books: &mut [Book]) {
-        self.owed.recall(&self.shelves, books);
-        let shelf = books.first().map(|book| book.key.shelf);
-        if let Some(copies) = shelf.and_then(|shelf| self.shelves.copies(shelf))
-            && let Err(error) = copies.refresh(books)
-        {
-            warn!(%error, "the copies do not know where the reader is");
-        }
+        Ok(moved.map_or(Ok(()), |moved| self.library.remove(moved))?)
     }
 
     fn tell_copies(&self, id: ShelfId) {
         if let Some(copies) = self.shelves.copies(id) {
-            (self.tell)(copied(&copies, &self.owed, &self.shelves));
+            (self.tell)(copied(&copies, self.library.owed(), &self.shelves));
         }
     }
 
@@ -538,16 +519,8 @@ impl Desk {
         changed
     }
 
-    /// The books that are under way.
-    fn started(&self, id: ShelfId) -> shelf::Result<Vec<Book>> {
-        let mut started = self.shelves.of(id)?.started()?;
-        self.recall(&mut started);
-        started.retain(|book| !book.progress.finished);
-        Ok(started)
-    }
-
     fn home(&self, id: ShelfId) -> shelf::Result<HomeRows> {
-        let started = self.started(id)?;
+        let started = self.library.started(id)?;
         let shelf = self.shelves.of(id)?;
         if id == DRIVES {
             let latest = vec![(None, shelf.latest(None)?)];
@@ -609,24 +582,10 @@ impl Desk {
         self.genres.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn sign_out(&self, id: ShelfId, attendants: &mut Attendants) -> shelf::Result<()> {
-        attendants.leave(id);
+    fn sign_out(&self, id: ShelfId) -> shelf::Result<()> {
         let owner = self.shelves.owner(id).ok_or(shelf::Error::Gone)?;
         let unlinked = self.servers().unlink(&owner);
-        self.forget(id).and(Ok(unlinked?))
-    }
-
-    /// Forgets a server, and what is only known here of its books.
-    fn forget(&self, id: ShelfId) -> shelf::Result<()> {
-        self.chosen().remove(&id);
-        let catalogue = self.shelves.catalogue(id);
-        let unlinked = self.shelves.unlink(id);
-        // The server does not know them, and their names may hold its key.
-        let forgotten = catalogue.map_or(Ok(()), |catalogue| {
-            let owed = self.owed.forget_all(&catalogue);
-            owed.and(self.habits().forget_all(&catalogue))
-        });
-        Ok(unlinked.and(forgotten)?)
+        Ok(self.library.remove(id).and(unlinked)?)
     }
 
     fn keep(&self, file: &str, content: &impl serde::Serialize) {
@@ -652,8 +611,10 @@ impl Desk {
             return self.shelves.of(DRIVES)?.mark(&book.id, progress);
         }
         let name = self.shelves.lasting_name(book).ok_or(shelf::Error::Gone)?;
-        let marks = attendants.marks.get(&book.shelf);
-        note(marks.ok_or(shelf::Error::Gone)?, &name)?;
+        {
+            let marks = attendants.marks();
+            note(marks.get(&book.shelf).ok_or(shelf::Error::Gone)?, &name)?;
+        }
         match self.shelves.copies(book.shelf) {
             Some(copies) => copies.mark(&book.id, progress),
             None => Ok(()),
@@ -662,7 +623,7 @@ impl Desk {
 
     /// Writes where the reader is, and what they chose. The books are opened and
     /// closed there too, in the order that the reader does it.
-    fn write(self: &Arc<Self>, orders: &Receiver<Order>, attendants: &mut Attendants) {
+    fn write(self: &Arc<Self>, orders: &Receiver<Order>, attendants: &Attendants) {
         for order in without_passed(orders) {
             let written = match order {
                 Order::Mark {
@@ -693,12 +654,10 @@ impl Desk {
                 Order::UncopySeries(series) => {
                     self.change_copies(series.shelf, |it| it.drop_series(&series.id))
                 }
-                Order::Link { account, before } => {
-                    self.link(account, before, attendants).inspect_err(|_| {
-                        (self.tell)(News::NotLinked);
-                    })
-                }
-                Order::SignOut(server) => self.sign_out(server, attendants),
+                Order::Link { account, before } => self.link(account, before).inspect_err(|_| {
+                    (self.tell)(News::NotLinked);
+                }),
+                Order::SignOut(server) => self.sign_out(server),
                 Order::Rename(server, name) => self.rename(server, name),
                 Order::Habit(series, habit) => self
                     .shelves

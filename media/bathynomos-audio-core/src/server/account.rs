@@ -7,7 +7,7 @@ use std::thread;
 
 use bathynomos_kit::address::first;
 use bathynomos_kit::http;
-use bathynomos_kit::jellyfin as kit;
+use bathynomos_kit::jellyfin::{self as kit, Application};
 use bathynomos_kit::servers;
 use serde::{Deserialize, Serialize};
 use tracing::warn;
@@ -47,14 +47,15 @@ impl Found {
     }
 }
 
-/// Looks for a server of any kind at an address as the listener types it. `agent` asks.
-pub fn find(typed: &str, agent: &Agent) -> http::Result<Found> {
+/// Looks for the servers at an address as the listener types it: a machine often has several.
+/// `agent` asks.
+pub fn find(typed: &str, agent: &Agent) -> http::Result<Vec<Found>> {
     let device = Uuid::new_v4().to_string();
     // Each takes its time when nothing answers.
-    let found = thread::scope(|scope| {
+    let asked = thread::scope(|scope| {
         let each = [
             scope.spawn(|| {
-                let found = kit::Server::at(jellyfin::APPLICATION, typed, &device, agent);
+                let found = kit::Server::at(Application::BATHYNOMOS, typed, &device, agent);
                 found.map(Found::Jellyfin)
             }),
             scope.spawn(|| subsonic::at(typed, agent).map(Found::Subsonic)),
@@ -62,7 +63,11 @@ pub fn find(typed: &str, agent: &Agent) -> http::Result<Found> {
         ];
         each.map(|it| it.join().unwrap_or_else(|panic| resume_unwind(panic)))
     });
-    first(found.into_iter())
+    let (found, troubles): (Vec<_>, Vec<_>) = asked.into_iter().partition(Result::is_ok);
+    if found.is_empty() {
+        return first(troubles.into_iter()).map(|found| vec![found]);
+    }
+    Ok(found.into_iter().flatten().collect())
 }
 
 /// A listener who is signed in, to be kept from one run to the next.
@@ -102,7 +107,7 @@ impl Account {
         let agent = keys.agent(&self.address);
         match self.access.clone() {
             Access::Jellyfin(account) => {
-                let server = account.server(jellyfin::APPLICATION).through(agent);
+                let server = account.server(Application::BATHYNOMOS).through(agent);
                 let server = jellyfin::Server::new(server, account.session);
                 Arc::new(Scoped::new(server, scope))
             }
@@ -140,7 +145,7 @@ impl Account {
         move || {
             match (self.access, key) {
                 (Access::Jellyfin(account), _) => {
-                    let server = account.server(jellyfin::APPLICATION).through(agent);
+                    let server = account.server(Application::BATHYNOMOS).through(agent);
                     server.sign_out(&account.session)?;
                 }
                 (Access::Audiobookshelf(account), Some(key)) => {

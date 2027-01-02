@@ -180,6 +180,10 @@ fn parts_of(song: &str) -> (&str, &str) {
     song.split_once('/').unwrap_or((song, ""))
 }
 
+fn progress_of(book: &str) -> String {
+    format!("api/me/progress/{book}")
+}
+
 impl super::Server for Server {
     fn songs(&self) -> Result<Vec<Song>> {
         let mut songs = Vec::new();
@@ -270,19 +274,23 @@ impl super::Server for Server {
         Ok(stops.into())
     }
 
+    fn stop_of(&self, shelf: &str) -> Result<Option<Stop>> {
+        match self.get::<Progress>(&progress_of(shelf), &[]) {
+            Err(Error::Http(http::Error::Missing)) => Ok(None),
+            known => Ok(known?.into()),
+        }
+    }
+
     fn stop_at(&self, stop: &Stop) -> Result<()> {
-        let path = format!("api/me/progress/{}", stop.shelf);
-        let known = match self.get::<Progress>(&path, &[]) {
-            Err(Error::Http(http::Error::Missing)) => None,
-            known => Some(known?),
-        };
         // They went on from another device.
-        if known.is_some_and(|it| it.last_update > stop.heard.as_millisecond()) {
+        let heard = stop.heard.as_millisecond();
+        let known = self.stop_of(&stop.shelf)?;
+        if known.is_some_and(|it| it.heard.as_millisecond() > heard) {
             return Ok(());
         }
         self.call(|bearer| {
             self.agent
-                .patch(self.url(&path))
+                .patch(self.url(&progress_of(&stop.shelf)))
                 .header(AUTHORIZATION, bearer)
                 .send_json(answers::told(stop))
         })?;

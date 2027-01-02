@@ -12,12 +12,12 @@ use std::time::{Duration, Instant};
 
 use bathynomos_film_core::directories::Directories;
 use bathynomos_film_core::downloads::{self, Downloads, Progress};
-use bathynomos_film_core::jellyfin::APPLICATION;
 use bathynomos_film_core::library::{
     Episode, EpisodeVideo, Kind, Library, Pictures, Title, Watched,
 };
 use bathynomos_film_core::pictures;
 use bathynomos_kit::files;
+use bathynomos_kit::jellyfin::Application;
 use bathynomos_kit::jellyfin::{Account, Server};
 use serde_json::json;
 
@@ -58,7 +58,7 @@ fn serve(shelf: &SharedShelf) -> std::io::Result<Server> {
             let _ = reply(stream, &shelf);
         }
     });
-    Ok(Server::new(APPLICATION, &address, "device"))
+    Ok(Server::new(Application::BATHYNOMOS, &address, "device"))
 }
 
 fn reply(mut stream: TcpStream, shelf: &SharedShelf) -> std::io::Result<()> {
@@ -238,7 +238,7 @@ fn a_film_goes_on_where_it_was_cut_and_plays_without_the_server() -> TestResult 
     // Another run of the application, without the server.
     let downloads = open(
         directory.path(),
-        &Server::new(APPLICATION, "http://127.0.0.1:9", "device"),
+        &Server::new(Application::BATHYNOMOS, "http://127.0.0.1:9", "device"),
     )?;
     wait(|| !downloads.is_empty());
     let local = downloads.local("film").ok_or("the film is not here")?;

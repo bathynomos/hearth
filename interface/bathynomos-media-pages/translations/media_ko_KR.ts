@@ -568,6 +568,18 @@
         <translation>팔로우 취소</translation>
     </message>
     <message>
+        <source>Add a server</source>
+        <translation>서버 추가</translation>
+    </message>
+    <message>
+        <source>Sign in again</source>
+        <translation>다시 로그인</translation>
+    </message>
+    <message>
+        <source>Remove this server</source>
+        <translation>이 서버 제거</translation>
+    </message>
+    <message>
         <source>Listen</source>
         <translation>듣기</translation>
     </message>
@@ -588,6 +600,19 @@
         <translation>뒤로</translation>
     </message>
     <message>
+        <source>Servers</source>
+        <translation>서버</translation>
+    </message>
+    <message>
+        <source>Sign in</source>
+        <translation>로그인</translation>
+    </message>
+    <message>
+        <source>Which one of %1?</source>
+        <extracomment>%1 is the address of a machine, which has several servers.</extracomment>
+        <translation>%1의 어떤 서버인가요?</translation>
+    </message>
+    <message>
         <source>Podcasts for “%1”</source>
         <extracomment>%1 is what the player looked for.</extracomment>
         <translation>“%1” 팟캐스트</translation>
@@ -597,12 +622,33 @@
         <translation>지금 재생 중</translation>
     </message>
     <message>
+        <source>Cancel</source>
+        <translation>취소</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>제거</translation>
+    </message>
+    <message>
+        <source>Remove %1?</source>
+        <extracomment>%1 is the name of a server.</extracomment>
+        <translation>%1을(를) 제거할까요?</translation>
+    </message>
+    <message>
+        <source>What it holds stays on the server. To have it here again, you will need to sign in.</source>
+        <translation>내용은 서버에 그대로 남습니다. 여기서 다시 이용하려면 로그인해야 합니다.</translation>
+    </message>
+    <message>
         <source>OK</source>
         <translation>확인</translation>
     </message>
     <message>
         <source>Your podcasts could not be saved</source>
         <translation>팟캐스트를 저장하지 못했습니다</translation>
+    </message>
+    <message>
+        <source>Your servers could not be saved</source>
+        <translation>서버를 저장하지 못했습니다</translation>
     </message>
     <message>
         <source>This book did not open</source>
@@ -656,8 +702,31 @@
         <translation>취소</translation>
     </message>
     <message>
+        <source>Where is your server?</source>
+        <translation>서버가 어디에 있나요?</translation>
+    </message>
+    <message>
+        <source>Your user name on %1</source>
+        <extracomment>%1 is the name of a program of a server, such as &quot;Jellyfin&quot;.</extracomment>
+        <translation>%1 사용자 이름</translation>
+    </message>
+    <message>
+        <source>Your email address on %1</source>
+        <extracomment>%1 is the name of a program of a server, such as &quot;Komga&quot;.</extracomment>
+        <translation>%1 이메일 주소</translation>
+    </message>
+    <message>
+        <source>Your password on %1</source>
+        <extracomment>%1 is the name of a program of a server, such as &quot;Jellyfin&quot;.</extracomment>
+        <translation>%1 비밀번호</translation>
+    </message>
+    <message>
         <source>Which podcast do you want to add?</source>
         <translation>어떤 팟캐스트를 추가할까요?</translation>
+    </message>
+    <message>
+        <source>Its address on your network, such as 192.168.1.5, or its name on the internet.</source>
+        <translation>네트워크의 주소(예: 192.168.1.5) 또는 인터넷에서의 이름입니다.</translation>
     </message>
     <message>
         <source>Searching…</source>
@@ -666,6 +735,10 @@
     <message>
         <source>Its name, or the address of its feed.</source>
         <translation>이름이나 피드 주소를 입력하세요.</translation>
+    </message>
+    <message>
+        <source>Signing in…</source>
+        <translation>로그인 중…</translation>
     </message>
     <message>
         <source>No podcast was found. Check its name, or type the address of its feed.</source>
@@ -802,6 +875,34 @@
 ----------
 %1 is a series of books, and %2 &quot;Volume 3&quot; or &quot;Chapter 12&quot;.</extracomment>
         <translation>%1 · %2</translation>
+    </message>
+    <message>
+        <source>No server that can be used here was found. Check the address.</source>
+        <translation>여기서 사용할 수 있는 서버를 찾지 못했습니다. 주소를 확인하세요.</translation>
+    </message>
+    <message>
+        <source>It does not answer. Check that it is on, and on the same network.</source>
+        <translation>응답하지 않습니다. 켜져 있고 같은 네트워크에 있는지 확인하세요.</translation>
+    </message>
+    <message>
+        <source>Its certificate is not one that can be trusted.</source>
+        <translation>인증서를 신뢰할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>It is not ready yet. Try again in a moment.</source>
+        <translation>아직 준비되지 않았습니다. 잠시 후 다시 시도하세요.</translation>
+    </message>
+    <message>
+        <source>It does not accept this name or this password.</source>
+        <translation>이 이름 또는 비밀번호를 받아들이지 않습니다.</translation>
+    </message>
+    <message>
+        <source>It does not let applications in with this account.</source>
+        <translation>이 계정으로는 앱이 로그인할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>It failed. Try again later.</source>
+        <translation>문제가 발생했습니다. 나중에 다시 시도하세요.</translation>
     </message>
     <message>
         <source>Volume %1</source>

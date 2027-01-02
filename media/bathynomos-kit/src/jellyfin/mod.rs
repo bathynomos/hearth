@@ -26,6 +26,14 @@ pub struct Application {
     pub version: &'static str,
 }
 
+impl Application {
+    /// One for all that is read, heard and watched: a server has one account for them.
+    pub const BATHYNOMOS: Self = Self {
+        name: "BathynomOS",
+        version: env!("CARGO_PKG_VERSION"),
+    };
+}
+
 /// A server, whoever is signed in. Its calls block.
 #[derive(Debug, Clone)]
 pub struct Server {

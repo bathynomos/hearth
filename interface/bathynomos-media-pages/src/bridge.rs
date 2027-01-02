@@ -65,7 +65,29 @@ pub mod ffi {
         SoundShows,
         FilmShows,
         SearchShows,
-        FoundShows,
+        /// The podcasts that were found, or the servers.
+        ListShows,
+    }
+
+    /// What a list that is no medium holds.
+    #[qenum(MediaSpace)]
+    enum Listing {
+        FoundPodcasts,
+        LinkedServers,
+        /// Those that are at one address.
+        FoundServers,
+    }
+
+    /// What the words that are typed are for.
+    #[qenum(MediaSpace)]
+    enum Purpose {
+        ForPodcast,
+        ForAddress,
+        /// Who the player is on a server.
+        ForName,
+        /// The same, where it is an email address.
+        ForMail,
+        ForPassword,
     }
 
     #[qenum(MediaSpace)]
@@ -97,6 +119,9 @@ pub mod ffi {
         Find,
         Follow,
         Unfollow,
+        AddServer,
+        SignIn,
+        RemoveServer,
     }
 
     /// The buttons that a key stands for, in the order of a controller's.
@@ -226,12 +251,18 @@ pub mod ffi {
         Refused,
         Unreachable,
         Failed,
-        /// None has this name, or none is at this address.
-        NoPodcast,
         /// The feed of the podcast to follow does not answer, or is none.
         NotFollowed,
         /// The podcasts that are followed are not kept as the player wants them.
         NotKept,
+        /// The certificate of the server is not one that the system accepts.
+        Untrusted,
+        Starting,
+        /// No podcast has this name, or nothing that is known answers at this address.
+        NothingThere,
+        /// The server does not let applications in with this account.
+        NoTokens,
+        ServersNotKept,
     }
 
     // SAFETY: the declarations below are generated into C++ by cxx-qt and implemented
@@ -244,12 +275,15 @@ pub mod ffi {
         #[qproperty(Shown, shown)]
         // Nothing was told yet of what the player has.
         #[qproperty(bool, waiting)]
-        // What is typed to look for a podcast, why it found none, and whether an answer is
-        // waited for.
+        // What is typed, why nothing came of it, and whether an answer is waited for.
         #[qproperty(*mut TextEntryView, text_entry, READ = text_entry, CONSTANT)]
         #[qproperty(Trouble, search_trouble)]
         #[qproperty(bool, searching)]
-        // The words that found the podcasts of the page.
+        // What it is for, and the server where the player signs in with it.
+        #[qproperty(Purpose, purpose)]
+        #[qproperty(QString, server)]
+        // What the page of a list holds, and what was typed to find it.
+        #[qproperty(Listing, listing)]
         #[qproperty(QString, sought)]
         // A podcast is on its way among the others.
         #[qproperty(bool, following)]
@@ -258,12 +292,12 @@ pub mod ffi {
         #[qproperty(QList_QVariant, home)]
         #[qproperty(QList_QVariant, medium)]
         #[qproperty(QList_QVariant, title)]
-        #[qproperty(QList_QVariant, found)]
+        #[qproperty(QList_QVariant, listed)]
         // The section and the entry that have the focus on each.
         #[qproperty(QPoint, home_focus)]
         #[qproperty(QPoint, medium_focus)]
         #[qproperty(QPoint, title_focus)]
-        #[qproperty(QPoint, found_focus)]
+        #[qproperty(QPoint, listed_focus)]
         // The media that have a page, and the one whose page is open.
         #[qproperty(QList_QVariant, media)]
         #[qproperty(Medium, open_medium)]
@@ -281,6 +315,9 @@ pub mod ffi {
         #[qproperty(bool, opening)]
         // Why the last one did not come, until the player has read it.
         #[qproperty(Trouble, trouble)]
+        // The player is asked whether to remove the server of the page: the answer that has
+        // the focus, 0 to keep it and 1 to remove it, or -1 when nothing is asked.
+        #[qproperty(i32, removal_focus)]
         // The book that is read, as `crate::book` tells it; empty for none.
         #[qproperty(QMap_QString_QVariant, book)]
         // What is heard, as `crate::sound` tells it; empty for nothing.
@@ -449,6 +486,9 @@ pub mod ffi {
         /// The player has read why a book did not open, or a podcast was not followed.
         #[qinvokable]
         fn forget_trouble(self: Pin<&mut MediaSpace>);
+        /// A finger answers whether to remove the server.
+        #[qinvokable]
+        fn answer_removal(self: Pin<&mut MediaSpace>, removes: bool);
     }
 
     impl cxx_qt::Threading for MediaSpace {}

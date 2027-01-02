@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use bathynomos_audio_core::book::Mark;
 use bathynomos_audio_core::library::{Clue, InBook, Kind};
-use bathynomos_audio_core::server::account::{Account, Password, find, sign_in};
+use bathynomos_audio_core::server::account::{Account, Password, sign_in};
 use bathynomos_audio_core::server::keys::Keyring;
 use bathynomos_audio_core::server::{Error, Row, Stop};
 use bathynomos_kit::http;
@@ -15,6 +15,7 @@ use jiff::Timestamp;
 use serde_json::{Value, json};
 
 use crate::Outcome;
+use crate::account::find;
 use crate::server::{Answer, Request, serve};
 
 /// Its keys are counted, and only the last one lets the listener in.
@@ -128,7 +129,7 @@ fn progress(book: &str, episode: Option<&str>) -> Value {
 
 fn signed_in(shelf: &Shelf) -> Result<Account, Box<dyn std::error::Error>> {
     let here = shelf.clone();
-    let found = find(&serve(move |request| here.answer(request))?, &http::agent())?;
+    let found = find(&serve(move |request| here.answer(request))?)?;
     assert_eq!(found.name(), "Audiobookshelf");
     Ok(sign_in(
         &found,
@@ -245,7 +246,7 @@ fn where_the_listener_stopped_goes_both_ways() -> Outcome {
 
 #[test]
 fn a_server_that_takes_no_password_says_so() -> Outcome {
-    let found = find(&serve(|_| (200, status(&["openid"])))?, &http::agent())?;
+    let found = find(&serve(|_| (200, status(&["openid"])))?)?;
     let refused = sign_in(
         &found,
         "Ada",
@@ -254,10 +255,7 @@ fn a_server_that_takes_no_password_says_so() -> Outcome {
     );
     assert!(matches!(refused, Err(Error::NoTokens)));
     let wrong = Shelf::default();
-    let found = find(
-        &serve(move |request| wrong.answer(request))?,
-        &http::agent(),
-    )?;
+    let found = find(&serve(move |request| wrong.answer(request))?)?;
     let refused = sign_in(&found, "Ada", &Password("wrong".to_owned()), &http::agent());
     assert!(matches!(refused, Err(Error::Http(http::Error::Refused))));
     Ok(())

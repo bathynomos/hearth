@@ -1,40 +1,61 @@
 //! Books and comics, on the drives and on the servers of the reader.
 
-use std::iter;
-use std::sync::Arc;
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::{io, iter};
 
+use bathynomos_audio_core::server::Trouble;
+use bathynomos_kit::servers::Account as _;
 use bathynomos_reader_core::drive::Drives;
+use bathynomos_reader_core::library::Library;
 use bathynomos_reader_core::shelf::{Cover, Error, Key, Result, Series, Shelf, ShelfId};
 use bathynomos_reader_core::shelves::Shelves;
 use bathynomos_reader_core::state::DRIVES;
 use tracing::warn;
 
 use crate::page::Section;
+use crate::servers::{self, Account, Served};
 use crate::source::Source;
 use crate::space::{Collection, Told};
 use crate::title::{Id, Picture, Title};
 
 pub struct Books {
-    shelves: Arc<Shelves>,
+    library: Arc<Library>,
     drives: Arc<Drives>,
+    /// What each server told at last, by its account.
+    served: Mutex<BTreeMap<String, Collection>>,
 }
 
 impl Books {
-    /// The `drives` are on the shelves too.
-    pub fn new(shelves: Arc<Shelves>, drives: Arc<Drives>) -> Self {
-        Self { shelves, drives }
+    /// The `drives` are in the library too.
+    pub fn new(library: Arc<Library>, drives: Arc<Drives>) -> Self {
+        Self {
+            library,
+            drives,
+            served: Mutex::default(),
+        }
+    }
+
+    fn shelves(&self) -> &Shelves {
+        self.library.shelves()
+    }
+
+    fn served(&self) -> MutexGuard<'_, BTreeMap<String, Collection>> {
+        self.served.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn of(&self, shelf: ShelfId) -> Result<Collection> {
-        let shelf = self.shelves.of(shelf)?;
+        let held = all(&*self.shelves().of(shelf)?)?;
+        // Last: the reader may leave a book meanwhile.
+        let started = self.library.started(shelf)?;
         Ok(Collection {
-            started: shelf.started()?.iter().map(Title::from).collect(),
-            held: all(&*shelf)?.iter().map(Title::from).collect(),
+            started: started.iter().map(Title::from).collect(),
+            held: held.iter().map(Title::from).collect(),
         })
     }
 
     fn told(&self, series: &Key) -> Result<Told> {
-        let details = self.shelves.of(series.shelf)?.details(&series.id)?;
+        let details = self.library.details(series)?;
         let year = details.series.year.map(|year| year.to_string());
         let facts = iter::once(details.authors.join(", "))
             .chain(year)
@@ -73,11 +94,10 @@ fn given<T>(result: Result<T>) -> Option<T> {
 
 impl Source for Books {
     fn collection(&self) -> Collection {
-        let shelves = iter::once(DRIVES).chain(self.shelves.servers());
-        let mut whole = Collection::default();
-        for of_shelf in shelves.filter_map(|shelf| given(self.of(shelf))) {
-            whole.started.extend(of_shelf.started);
-            whole.held.extend(of_shelf.held);
+        let mut whole = given(self.of(DRIVES)).unwrap_or_default();
+        for of_server in self.served().values() {
+            whole.started.extend_from_slice(&of_server.started);
+            whole.held.extend_from_slice(&of_server.held);
         }
         whole
     }
@@ -93,6 +113,19 @@ impl Source for Books {
         }
     }
 
+    fn left(&self, id: &Id) {
+        let Id::BookSeries(series) = id else {
+            return;
+        };
+        let Some(owner) = self.shelves().owner(series.shelf) else {
+            return;
+        };
+        let started = self.library.started(series.shelf);
+        if let (Some(started), Some(served)) = (given(started), self.served().get_mut(&owner)) {
+            served.started = started.iter().map(Title::from).collect();
+        }
+    }
+
     fn picture(&self, id: &Id, picture: Picture) -> Option<Vec<u8>> {
         let (shelf, cover) = match id {
             _ if picture != Picture::Cover => return None,
@@ -101,7 +134,51 @@ impl Source for Books {
             _ => return None,
         };
         // Those of the drives are kept by what shows them, if it is worth it.
-        given(self.shelves.cover(shelf, &cover, |_| None))
+        given(self.shelves().cover(shelf, &cover, |_| None))
+    }
+}
+
+impl Served for Books {
+    fn link(&self, account: &Account) -> io::Result<()> {
+        match account.books() {
+            Some(account) => {
+                // Another shelf has its books now.
+                self.served().remove(&account.owner());
+                self.library.link(&account).map(drop)
+            }
+            None => Ok(()),
+        }
+    }
+
+    fn unlink(&self, account: &Account) -> io::Result<()> {
+        let Some(account) = account.books() else {
+            return Ok(());
+        };
+        self.served().remove(&account.owner());
+        self.library.unlink(&account)
+    }
+
+    fn forget_others(&self) {
+        self.library.forget_others();
+    }
+
+    fn ask(&self, account: &Account) -> std::result::Result<bool, Trouble> {
+        let owner = account.books().map(|account| account.owner());
+        let shelf = owner.and_then(|owner| Some((self.shelves().of_owner(&owner)?, owner)));
+        let Some((shelf, owner)) = shelf else {
+            return Ok(false);
+        };
+        let told = self.of(shelf).map_err(|error| match &error {
+            Error::Server(error) => servers::trouble(error),
+            _ => Trouble::Failed,
+        })?;
+        let mut served = self.served();
+        // The player may have left it meanwhile.
+        if self.shelves().of_owner(&owner) != Some(shelf) || served.get(&owner) == Some(&told) {
+            return Ok(false);
+        }
+        served.insert(owner, told);
+        Ok(true)
     }
 }
 
@@ -135,8 +212,8 @@ mod tests {
         let drives = Arc::new(Drives::new(DRIVES, kept.places()?));
         drives.show(&[directory.path().join("comics")]);
         let store = Store::new(directory.path().join("copies"));
-        let shelves = Shelves::new(Arc::clone(&drives), store, kept.read()?);
-        let books = Books::new(Arc::new(shelves), drives);
+        let library = Library::new(&kept, store, None, None, None, Arc::clone(&drives))?;
+        let books = Books::new(library, drives);
 
         let collection = books.collection();
         let [blake] = &collection.held[..] else {

@@ -12,7 +12,7 @@ use std::time::Duration;
 use bathynomos_film_core::companions::Companions;
 use bathynomos_film_core::decoder::{self, Decoder};
 use bathynomos_film_core::drive::Contents;
-use bathynomos_film_core::jellyfin::{APPLICATION, Server, Session};
+use bathynomos_film_core::jellyfin::{Server, Session};
 use bathynomos_film_core::language::Language;
 use bathynomos_film_core::library::{Kind, People, Watched};
 use bathynomos_film_core::owed::{LeftHere, Mark, Owed, Said};
@@ -24,6 +24,7 @@ use bathynomos_film_core::source::{ChoiceOf, Left, LiveChannel, OnServer, Source
 use bathynomos_film_core::tracks::{Choice, List, Purpose, Row, TastedSubtitles, Tracks, Wishes};
 use bathynomos_kit::activity::{Item, ItemDetails, Kind as ActivityKind};
 use bathynomos_kit::jellyfin::Account;
+use bathynomos_kit::jellyfin::Application;
 use bathynomos_kit::notes::Notes;
 use bathynomos_kit::worker::Worker;
 use jiff::Timestamp;
@@ -61,7 +62,7 @@ fn session() -> serde_json::Result<Session> {
 }
 
 fn account(address: &str) -> serde_json::Result<Account> {
-    let server = bathynomos_kit::jellyfin::Server::new(APPLICATION, address, "theirs");
+    let server = bathynomos_kit::jellyfin::Server::new(Application::BATHYNOMOS, address, "theirs");
     Ok(Account::new(&server, session()?))
 }
 

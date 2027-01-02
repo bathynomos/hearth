@@ -570,6 +570,18 @@
         <translation>Dejar de seguir</translation>
     </message>
     <message>
+        <source>Add a server</source>
+        <translation>Añadir un servidor</translation>
+    </message>
+    <message>
+        <source>Sign in again</source>
+        <translation>Iniciar sesión de nuevo</translation>
+    </message>
+    <message>
+        <source>Remove this server</source>
+        <translation>Quitar este servidor</translation>
+    </message>
+    <message>
         <source>Listen</source>
         <translation>Escuchar</translation>
     </message>
@@ -590,6 +602,19 @@
         <translation>Atrás</translation>
     </message>
     <message>
+        <source>Servers</source>
+        <translation>Servidores</translation>
+    </message>
+    <message>
+        <source>Sign in</source>
+        <translation>Iniciar sesión</translation>
+    </message>
+    <message>
+        <source>Which one of %1?</source>
+        <extracomment>%1 is the address of a machine, which has several servers.</extracomment>
+        <translation>¿Cuál de %1?</translation>
+    </message>
+    <message>
         <source>Podcasts for “%1”</source>
         <extracomment>%1 is what the player looked for.</extracomment>
         <translation>Pódcasts para «%1»</translation>
@@ -599,12 +624,33 @@
         <translation>Reproduciendo ahora</translation>
     </message>
     <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Quitar</translation>
+    </message>
+    <message>
+        <source>Remove %1?</source>
+        <extracomment>%1 is the name of a server.</extracomment>
+        <translation>¿Quitar %1?</translation>
+    </message>
+    <message>
+        <source>What it holds stays on the server. To have it here again, you will need to sign in.</source>
+        <translation>Lo que contiene se queda en el servidor. Para volver a tenerlo aquí, tendrás que iniciar sesión.</translation>
+    </message>
+    <message>
         <source>OK</source>
         <translation>Aceptar</translation>
     </message>
     <message>
         <source>Your podcasts could not be saved</source>
         <translation>No se han podido guardar tus pódcasts</translation>
+    </message>
+    <message>
+        <source>Your servers could not be saved</source>
+        <translation>No se han podido guardar tus servidores</translation>
     </message>
     <message>
         <source>This book did not open</source>
@@ -658,8 +704,31 @@
         <translation>Cancelar</translation>
     </message>
     <message>
+        <source>Where is your server?</source>
+        <translation>¿Dónde está tu servidor?</translation>
+    </message>
+    <message>
+        <source>Your user name on %1</source>
+        <extracomment>%1 is the name of a program of a server, such as &quot;Jellyfin&quot;.</extracomment>
+        <translation>Tu nombre de usuario en %1</translation>
+    </message>
+    <message>
+        <source>Your email address on %1</source>
+        <extracomment>%1 is the name of a program of a server, such as &quot;Komga&quot;.</extracomment>
+        <translation>Tu dirección de correo en %1</translation>
+    </message>
+    <message>
+        <source>Your password on %1</source>
+        <extracomment>%1 is the name of a program of a server, such as &quot;Jellyfin&quot;.</extracomment>
+        <translation>Tu contraseña en %1</translation>
+    </message>
+    <message>
         <source>Which podcast do you want to add?</source>
         <translation>¿Qué pódcast quieres añadir?</translation>
+    </message>
+    <message>
+        <source>Its address on your network, such as 192.168.1.5, or its name on the internet.</source>
+        <translation>Su dirección en tu red, como 192.168.1.5, o su nombre en internet.</translation>
     </message>
     <message>
         <source>Searching…</source>
@@ -668,6 +737,10 @@
     <message>
         <source>Its name, or the address of its feed.</source>
         <translation>Su nombre o la dirección de su feed.</translation>
+    </message>
+    <message>
+        <source>Signing in…</source>
+        <translation>Iniciando sesión…</translation>
     </message>
     <message>
         <source>No podcast was found. Check its name, or type the address of its feed.</source>
@@ -804,6 +877,34 @@
 ----------
 %1 is a series of books, and %2 &quot;Volume 3&quot; or &quot;Chapter 12&quot;.</extracomment>
         <translation>%1 · %2</translation>
+    </message>
+    <message>
+        <source>No server that can be used here was found. Check the address.</source>
+        <translation>No se ha encontrado ningún servidor que se pueda usar aquí. Comprueba la dirección.</translation>
+    </message>
+    <message>
+        <source>It does not answer. Check that it is on, and on the same network.</source>
+        <translation>No responde. Comprueba que está encendido y en la misma red.</translation>
+    </message>
+    <message>
+        <source>Its certificate is not one that can be trusted.</source>
+        <translation>Su certificado no es de confianza.</translation>
+    </message>
+    <message>
+        <source>It is not ready yet. Try again in a moment.</source>
+        <translation>Todavía no está listo. Vuelve a intentarlo en un momento.</translation>
+    </message>
+    <message>
+        <source>It does not accept this name or this password.</source>
+        <translation>No acepta este nombre o esta contraseña.</translation>
+    </message>
+    <message>
+        <source>It does not let applications in with this account.</source>
+        <translation>No deja entrar a las aplicaciones con esta cuenta.</translation>
+    </message>
+    <message>
+        <source>It failed. Try again later.</source>
+        <translation>Ha fallado. Vuelve a intentarlo más tarde.</translation>
     </message>
     <message>
         <source>Volume %1</source>

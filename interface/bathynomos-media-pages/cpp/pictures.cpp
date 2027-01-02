@@ -142,9 +142,11 @@ void Reply::finishPixels(std::uint32_t width, std::uint32_t height,
     if (pixels.empty() || pixels.size() != std::size_t { 4 } * width * height) {
         return;
     }
-    const QImage picture(pixels.data(), static_cast<int>(width), static_cast<int>(height),
-                         4 * static_cast<qsizetype>(width), QImage::Format_RGBA8888_Premultiplied);
-    m_picture.addResult(picture.copy());
+    const QImage given(pixels.data(), static_cast<int>(width), static_cast<int>(height),
+                       4 * static_cast<qsizetype>(width), QImage::Format_RGBA8888_Premultiplied);
+    QImage picture = given.copy();
+    m_shown->keep(m_address, picture);
+    m_picture.addResult(std::move(picture));
 }
 
 void providePictures(QQmlEngine &engine, const QString &name, std::size_t memory,
