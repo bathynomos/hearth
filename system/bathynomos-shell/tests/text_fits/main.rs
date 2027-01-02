@@ -1220,7 +1220,7 @@ fn system_update(check: &mut Check, scale: UiScale) -> Result<()> {
     console.input(Input::Update(updates::Report::Ready { version: version() }));
     check.home(&mut console, "UpdateStage", "the update ready");
     console.press(Action::Back);
-    console.presses(&[Action::Down; 3]);
+    console.presses(&[Action::Down; 4]);
     console.press(Action::Accept);
     check.home(
         &mut console,
@@ -1307,7 +1307,7 @@ fn problem_report(check: &mut Check, scale: UiScale) -> Result<()> {
 }
 
 /// Settings > System > Prepare another console, with a card then with a drive, from the
-/// network then from a drive.
+/// network then from a drive. Nothing has the focus while it looks, waits or writes.
 fn other_console(check: &mut Check, scale: UiScale) -> Result<()> {
     const STAGE: &str = "OtherConsoleStage";
     let disk = |name: &str, size| RemovableDisk {
@@ -1341,7 +1341,7 @@ fn other_console(check: &mut Check, scale: UiScale) -> Result<()> {
             console.presses(&[Action::Down; 2]);
             check.home(&mut console, "SettingsView", "settings, another console");
             console.press(Action::Accept);
-            check.home(&mut console, STAGE, &what("no version"));
+            check.home(&mut console, "UiText", &what("no version"));
             let (source, release) = if is_online {
                 console.input(cable(network::WiredLink::Connected));
                 (Source::Online, None)
@@ -1350,7 +1350,7 @@ fn other_console(check: &mut Check, scale: UiScale) -> Result<()> {
                 let directory = Source::Directory("/run/media/release".into());
                 (directory, Some(held.clone()))
             };
-            check.home(&mut console, STAGE, &what("looking"));
+            check.home(&mut console, "UiText", &what("looking"));
             console.find_release(Some(cards::Found {
                 source,
                 release: Release {
@@ -1370,14 +1370,14 @@ fn other_console(check: &mut Check, scale: UiScale) -> Result<()> {
                 check.home(&mut console, STAGE, &what("models"));
             }
             console.press(Action::Accept);
-            check.home(&mut console, STAGE, &what("no card"));
+            check.home(&mut console, "UiText", &what("no card"));
             console.input(removable(release.into_iter().chain(cards()).collect()));
             check.home(&mut console, STAGE, &what("cards"));
             console.press(Action::Accept);
             check.home(&mut console, "PrepareCardDialog", &what("erase"));
             console.presses(&[Action::Right, Action::Accept]);
             console.input(Input::Card(cards::Report::Progress(100)));
-            check.home(&mut console, STAGE, &what("written"));
+            check.home(&mut console, "UiText", &what("written"));
             console.input(Input::Card(cards::Report::Written));
             check.home(&mut console, STAGE, &what("ready"));
             console.input(Input::Card(cards::Report::NotWritten));
