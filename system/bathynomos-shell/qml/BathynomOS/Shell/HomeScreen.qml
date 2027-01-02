@@ -567,8 +567,18 @@ WindowContent {
                     }
                     if (recent.inSystemRow)
                         return metrics.narrow ? [open] : [back, open];
-                    if (recent.focusedGame >= 0)
-                        return [options, root.playHint(recent.focusedGame)];
+                    if (recent.focusedGame >= 0) {
+                        const play = root.playHint(recent.focusedGame);
+                        if (recent.focusedGame !== root.shell.suspendedGame)
+                            return [options, play];
+                        const close = {
+                            button: HintBar.Action,
+                            //: What a button does: closes the focused game or app, which is open.
+                            label: qsTr("Close")
+                        };
+                        // The system buttons leave room for two on their line.
+                        return metrics.narrow ? [close, play] : [options, close, play];
+                    }
                     return recent.libraryFocused || recent.focusedComing !== null ? [open] : [];
                 }
             }

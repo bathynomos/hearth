@@ -1733,6 +1733,11 @@
         <translation>옵션</translation>
     </message>
     <message>
+        <source>Close</source>
+        <extracomment>What a button does: closes the focused game or app, which is open.</extracomment>
+        <translation>종료</translation>
+    </message>
+    <message>
         <source>Cancel</source>
         <translation>취소</translation>
     </message>

@@ -20,12 +20,12 @@ TOP = {"meta", "global_event", "node"}
 META_IDS = {"root", "start", "quick_access", "playing"}
 META_ID_LISTS = {"writes", "over_game"}
 META = {"version", "sections"} | META_IDS | META_ID_LISTS
-VERSION = 18
+VERSION = 19
 GLOBAL = {"event", "phases", "when", "target", "over", "closes_layers", "effect"}
 GLOBAL_REQUIRED = {"event", "phases"}
 NODE = {"id", "kind", "template", "phase", "flow", "step", "trigger", "event", "spec", "entry", "back",
-        "back_reason", "back_hint", "back_inner", "home", "menu", "menu_else", "home_reason", "menu_hint", "editing",
-        "ended_by_events", "slots", "ends_with_game", "admits", "action"}
+        "back_reason", "back_hint", "back_inner", "back_inner_on", "home", "menu", "menu_else", "home_reason",
+        "menu_hint", "editing", "ended_by_events", "slots", "ends_with_game", "admits", "action"}
 NODE_REQUIRED = {"id", "kind", "spec", "entry", "back", "menu"}  # and `home` in the shell phase: invariant 6
 OVERLAY = {"id", "kind", "template", "phase", "trigger", "event", "spec", "entry", "action"}
 OVERLAY_REQUIRED = {"id", "kind", "spec", "entry", "trigger", "event"}
@@ -500,6 +500,8 @@ def check_nodes(gr, err, opener):
         b, h, m = n["back"], n.get("home"), n["menu"]
         if b == "none" and not n.get("back_reason"):
             err.add(i, "back = none without back_reason")
+        if "back_inner_on" in n and ("back_inner" not in n or n["back_inner_on"] not in ON_KINDS):
+            err.add(i, "back_inner_on without back_inner, or not a kind of element")
         if b in ("flow-opener", "previous-step") and not n.get("flow"):
             err.add(i, f"back = {b} outside a flow")
         if (h is not None) != gr.in_shell(i):
@@ -683,22 +685,23 @@ def accepts(on, element):
 
 
 def check_hint_count(gr, err, i):
-    """Invariant 8: at most three labels for any focused element, whatever the conditions. The count is
-    conservative: B's hint is counted for every element of a node that has one, though a `back_inner` such as
-    Home's applies to one row only, and the checker cannot tell the rows apart."""
+    """Invariant 8: at most three labels for any focused element, whatever the conditions. B's
+    hint is counted for every element, but where B acts on the elements of `back_inner_on` alone."""
     n = gr.nodes[i]
     fixed = set()
-    if n["back"] != "none" or "back_inner" in n:
-        fixed.add(n.get("back_hint", "Back"))
+    back_hint = n.get("back_hint", "Back")
+    if n["back"] != "none" or "back_inner" in n and "back_inner_on" not in n:
+        fixed.add(back_hint)
     if "menu_hint" in n:
         fixed.add(n["menu_hint"])
     acts = [a for a in gr.actions(i) if a["hint"] and a.get("hint_in") != "header" and not is_event(a)]
     for element in {a.get("on") for a in acts} | {None}:
         hinted = [a for a in acts if accepts(a.get("on"), element)]
         names = sorted({atom for a in hinted for atom, _ in atoms(a.get("when"))})
+        back = {back_hint} if element and n.get("back_inner_on") == element.partition(":")[0] else set()
         for values in itertools.product((True, False), repeat=len(names)):
             facts = dict(zip(names, values))
-            labels = fixed | {a["hint"] for a in hinted if holds(a.get("when"), facts)}
+            labels = fixed | back | {a["hint"] for a in hinted if holds(a.get("when"), facts)}
             if len(labels) > 3:
                 err.add(i, f"{len(labels)} hints for {element or 'any focus'}: {sorted(labels)}")
                 break

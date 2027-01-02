@@ -1718,6 +1718,11 @@
         <translation>Jouer</translation>
     </message>
     <message>
+        <source>Close</source>
+        <extracomment>What a button does: closes the focused game or app, which is open.</extracomment>
+        <translation>Fermer</translation>
+    </message>
+    <message>
         <source>Play without it</source>
         <extracomment>What A does while a game waits for a save that comes from another console.</extracomment>
         <translation>Jouer sans l’attendre</translation>

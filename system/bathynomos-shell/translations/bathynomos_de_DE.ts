@@ -1740,6 +1740,11 @@
         <translation>Optionen</translation>
     </message>
     <message>
+        <source>Close</source>
+        <extracomment>What a button does: closes the focused game or app, which is open.</extracomment>
+        <translation>Schließen</translation>
+    </message>
+    <message>
         <source>Cancel</source>
         <translation>Abbrechen</translation>
     </message>

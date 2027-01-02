@@ -6345,6 +6345,53 @@ fn the_options_close_the_suspended_game_once_confirmed() -> TestResult {
 }
 
 #[test]
+fn a_button_closes_the_suspended_game_from_its_tile_once_confirmed() -> TestResult {
+    let mut console = Console::new(20)?;
+    console.press(Action::Action);
+    assert_eq!(console.screen(), &home(), "no game is open");
+
+    console.suspend(0, UNIT);
+    console.press(Action::Right);
+    console.press(Action::Action);
+    assert_eq!(console.screen(), &home(), "another game has the focus");
+    console.press(Action::Down);
+    console.press(Action::Action);
+    assert_eq!(console.screen(), &home(), "a system button has the focus");
+    console.press(Action::Back);
+    console.press(Action::Left);
+
+    assert_eq!(console.sound(Action::Action), Some(Sound::Accept));
+    let asks = Some(Dialog::new(Confirm::Close));
+    assert_eq!(home_dialog(&console), asks);
+    console.press(Action::Action);
+    assert_eq!(home_dialog(&console), asks, "the dialog has no such button");
+    console.press(Action::Back);
+    assert_eq!(console.screen(), &home());
+
+    console.press(Action::Action);
+    console.press(Action::Right);
+    assert_eq!(console.press(Action::Accept), [Effect::CloseGame]);
+    assert_eq!(console.screen(), &home());
+    Ok(())
+}
+
+#[test]
+fn a_button_first_shows_the_suspended_game_scrolled_away() -> TestResult {
+    let mut console = Console::new(20)?;
+    console.suspend(0, UNIT);
+    console.input(Input::TouchScreen(true));
+    console.touch(Touch::Scrolled {
+        list: List::RecentRow,
+        shows_focus: false,
+    });
+    console.press(Action::Action);
+    assert_eq!(console.screen(), &home(), "the tile is out of view");
+    console.press(Action::Action);
+    assert_eq!(home_dialog(&console), Some(Dialog::new(Confirm::Close)));
+    Ok(())
+}
+
+#[test]
 fn the_options_stay_when_their_game_ends_by_itself() -> TestResult {
     let mut console = Console::new(20)?;
     console.suspend(0, UNIT);

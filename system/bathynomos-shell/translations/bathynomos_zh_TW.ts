@@ -1733,6 +1733,11 @@
         <translation>選項</translation>
     </message>
     <message>
+        <source>Close</source>
+        <extracomment>What a button does: closes the focused game or app, which is open.</extracomment>
+        <translation>關閉</translation>
+    </message>
+    <message>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>

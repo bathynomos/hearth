@@ -77,6 +77,7 @@ class Node:
     back_reason: str | None = None
     back_hint: str | None = None
     back_inner: str | None = None
+    back_inner_on: str | None = None
     menu_else: str | None = None
     home_reason: str | None = None
     menu_hint: str | None = None
@@ -393,7 +394,9 @@ HOME = [
            back_reason="The root of the stack: nothing to go back to. Boundary feedback plays.",
            back_inner="From the system row and from the profile button, B moves focus to the recent row, with the hint "
                       "Back.",
+           back_inner_on="button",
            actions=[*GAME_ACTIONS,
+                    press("Y", "Close", "Confirm (close)", on="game", when="game-suspended"),
                     event("installer-shown", PLAYING, clears_stack=True,
                           effect="the next window of an installer whose last one was in front, unless the player "
                                  "pressed a button since"),
@@ -1469,6 +1472,7 @@ def node_lines(n):
         ("step", n.step), ("trigger", "event" if n.event else None), ("event", n.event), ("spec", n.spec),
         ("entry.fresh", n.fresh), ("entry.return", n.ret), ("back", n.back),
         ("back_reason", n.back_reason), ("back_hint", n.back_hint), ("back_inner", n.back_inner),
+        ("back_inner_on", n.back_inner_on),
         ("home", n.home if in_shell(n) else None), ("menu", n.menu), ("menu_else", n.menu_else),
         ("home_reason", n.home_reason), ("menu_hint", n.menu_hint),
         ("editing", n.editing), ("ended_by_events", n.ended_by_events),

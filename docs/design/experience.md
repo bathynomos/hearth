@@ -159,10 +159,10 @@ The game starts the next time with the disc that was in the drive last. Bathynom
 
 ### Close a game
 
-From quick access (Close game) or the page of the suspended game:
+From the recent row (Y on the tile of the suspended game, with the hint "Close"), quick access (Close game) or the page of that game:
 
 1. Confirm dialog: art, "Close <title>?", "Progress since the game's last save will be lost." (another text while a save has failed, [feedback.md](feedback.md#storage)), buttons Cancel (focused) and Close game.
-2. Close game: from quick access, the shell first pauses the game and sends `show_home` if the game is in the foreground, and unmaps the menu on the `foreground` event; then it stops the game. Home's recent row shows with its first tile focused ([navigation.md](navigation.md#focus-on-entry)). When the game was not in the foreground, the screen under the menu stays. From the page of the game, the screen under the page stays. On "Close failed: the game is still open" ([notices](#notices)) the dialog closes as for a success, and the game stays suspended and first. The same when its save cannot be written as it closes; the dialog, opened again, then says what would be lost, and Close game closes it all the same ([ADR 0013](../adr/0013-game-saves.md#amended-2026-12-29)).
+2. Close game: from quick access, the shell first pauses the game and sends `show_home` if the game is in the foreground, and unmaps the menu on the `foreground` event; then it stops the game. Home's recent row shows with its first tile focused ([navigation.md](navigation.md#focus-on-entry)). When the game was not in the foreground, the screen under the menu stays. From the recent row, home stays. From the page of the game, the screen under the page stays. On "Close failed: the game is still open" ([notices](#notices)) the dialog closes as for a success, and the game stays suspended and first. The same when its save cannot be written as it closes; the dialog, opened again, then says what would be lost, and Close game closes it all the same ([ADR 0013](../adr/0013-game-saves.md#amended-2026-12-29)).
 
 ### Switch games
 

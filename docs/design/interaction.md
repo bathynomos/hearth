@@ -9,7 +9,7 @@ The shell receives semantic actions from the compositor ([`bathynomos-shell-v1`]
 | `accept` | A | Activate the focused element. The bottom face button, or the right one of a Nintendo controller ([Confirm button](#confirm-button)) |
 | `back` | B | Go back one level ([Button grammar](navigation.md#button-grammar)). The other one of these two buttons |
 | `option` | ≡ | Options of what has the focus ([Button grammar](navigation.md#button-grammar)); nothing where it has none |
-| `action` | Y | The screen's single action: sort and filter in the library, edit the focused profile in Profiles, back to the layout of Settings for the [buttons of a game](content.md#buttons-of-a-game); nothing elsewhere |
+| `action` | Y | The screen's single action: close the open game on home, sort and filter in the library, edit the focused profile in Profiles, back to the layout of Settings for the [buttons of a game](content.md#buttons-of-a-game); nothing elsewhere |
 | `context`, `select` | | No effect, but for `context` in text entry |
 | `up`, `down`, `left`, `right` | | Move focus; adjust a focused value with left and right |
 | `l1`, `r1` | L, R | Previous, next tab |
@@ -77,7 +77,7 @@ A, B, X and Y are the same drawings in the set's Xbox and Nintendo Switch folder
 | ["Who's playing?"](experience.md#whos-playing), the dialog that closes the open game to start another, the power menu, the critical battery dialog | Tap a profile, a row or a button | The focus moves to it, then it does what A does on it. With a controller or a keyboard connected, the first tap on a choice that closes a game only gives it the focus, even if it had it already, and a second tap chooses it. Nothing while a game, or an app that is not used by touch, is in front, nor under the dialog about a [lost controller](feedback.md#controller-lost-during-a-game). Back on a power menu that the power key opened closes it with quick access under it |
 
 - **When a tap acts.** On the lift of a finger that has not left the element nor moved further than `touchSlop`; one that did scrolls or does nothing, even if it comes back. The element is drawn pressed as soon as the finger lands. A second finger does nothing until the first one lifts.
-- **Focus.** It stays drawn, and a controller answers after a touch as before it. If a finger scrolled the focus out of view, a direction scrolls back to it and moves it, and A and ≡ only scroll back to it. A press, or a change of what is in front, stops a scroll under way, and the finger does nothing more until it lifts.
+- **Focus.** It stays drawn, and a controller answers after a touch as before it. If a finger scrolled the focus out of view, a direction scrolls back to it and moves it, and A, ≡ and Y on home only scroll back to it. A press, or a change of what is in front, stops a scroll under way, and the finger does nothing more until it lifts.
 - **Sizes.** What a finger takes is at least `touchTarget` high and wide, also where the drawing is smaller, and two of them never overlap. That is the height of a row and of a button, less than a [key](keyboard.md#sizes) has, because they are much wider.
 - **Sound.** A tap sounds as A does; the move of the focus that comes with it is silent.
 

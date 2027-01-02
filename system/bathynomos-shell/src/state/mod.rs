@@ -4669,6 +4669,9 @@ impl Shell {
         self.keep_installer_behind();
         match action {
             Action::Accept | Action::Option if focus_was_hidden => return Vec::new(),
+            Action::Action if focus_was_hidden && self.home.view == HomeView::Recent => {
+                return Vec::new();
+            }
             Action::Guide => {
                 self.guide_pressed_ms = Some(self.now_ms);
                 return Vec::new();
@@ -4711,7 +4714,9 @@ impl Shell {
                     let before = self.scene();
                     self.toggle_sorting();
                     let effects = self.reset_buttons();
-                    let acted = self.edit_profile() || !effects.is_empty();
+                    let acted = self.edit_profile()
+                        || self.ask_to_close_focused_game()
+                        || !effects.is_empty();
                     self.sound = self
                         .options_answer(&before)
                         .or(acted.then_some(Sound::Accept));
@@ -6430,6 +6435,19 @@ impl Shell {
             options: self.options(),
             dialog: Some(Dialog::new(confirm)),
         };
+    }
+
+    /// Y in the recent row, on the tile of the open game.
+    fn ask_to_close_focused_game(&mut self) -> bool {
+        let asks = self.screen == Screen::HOME
+            && self.home.view == HomeView::Recent
+            && !self.system_layer_open()
+            && self.suspended_game().is_some()
+            && self.focused_game() == self.suspended_game();
+        if asks {
+            self.ask(Confirm::Close);
+        }
+        asks
     }
 
     fn act_home(&mut self, action: Act, repeat: bool) -> Vec<Effect> {
