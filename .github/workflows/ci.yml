@@ -251,72 +251,12 @@ jobs:
           --ignored --test-threads=1
 
   games-systemd:
-    name: User units under a systemd user manager
+    name: User units
     needs: scope
     if: ${{ needs.scope.outputs.code == 'true' }}
-    # PrivatePIDs= needs systemd 257 or later.
-    runs-on: ubuntu-26.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Install the toolchain pinned in rust-toolchain.toml
-        uses: ./.github/actions/toolchain
-      - uses: ./.github/actions/packages
-        with:
-          # The init and the archive tools are those of the image: they start the engines of
-          # players and unpack downloads.
-          packages: libssl-dev catatonit dbus-user-session libarchive-tools squashfs-tools
-      - run: cargo clippy --package bathynomos-games --package bathynomos-sync --test systemd --locked -- -D warnings
-      - name: Build the checks
-        run: |
-          executable=$(cargo test --package bathynomos-games --test systemd --locked --no-run --message-format=json \
-            | jq --raw-output 'select(.profile.test and .target.name == "systemd") | .executable')
-          # Game units cannot execute from /home, which their sandbox replaces.
-          sudo install -D --mode=0755 "$executable" /usr/local/libexec/bathynomos-games-systemd
-          cargo build --package bathynomos-engine-init --package bathynomos-native --package bathynomos-retroachievements --locked
-          sudo install -D --mode=0755 --target-directory=/usr/bin target/debug/bathynomos-engine-init target/debug/bathynomos-native target/debug/bathynomos-retroachievements
-          sudo install -D --mode=0644 image/native/engine.toml /usr/share/bathynomos/engines/native.toml
-          sudo install -D --mode=0644 --target-directory=/usr/lib/bathynomos image/mkosi.extra/usr/lib/bathynomos/program-resolv.conf
-      - name: Start a user service manager
-        run: |
-          # Ubuntu confines unprivileged user namespaces, which PrivateUsers= needs.
-          sudo sysctl --write kernel.apparmor_restrict_unprivileged_userns=0
-          sudo loginctl enable-linger "$USER"
-          timeout 30 sh -c 'until [ -S "/run/user/$(id -u)/bus" ]; do sleep 1; done'
-      - name: Run the checks
-        run: |
-          # Closing a native game waits for all that is pending on the storage (issue 378), and
-          # the checks time the engine, not what the steps before left for the disk of the runner.
-          sync
-          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
-          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
-          # Stands for /var/lib/bathynomos, which game units see empty but for their own files.
-          sudo install -d --owner="$USER" /var/lib/bathynomos-games-check
-          /usr/local/libexec/bathynomos-games-systemd level2 /var/lib/bathynomos-games-check
-      - name: Check the unit of bathynomos-sync
-        run: |
-          executable=$(cargo test --package bathynomos-sync --test systemd --locked --no-run --message-format=json \
-            | jq --raw-output 'select(.profile.test and .target.name == "systemd") | .executable')
-          # The sandbox shows /usr/lib and one program.
-          sudo install -D --mode=0755 "$executable" /usr/lib/bathynomos/sync-check
-          cargo build --package bathynomos-sync --locked
-          sudo install -D --mode=0755 --target-directory=/usr/bin target/debug/bathynomos-sync
-          units=image/mkosi.extra/usr/lib/systemd/user
-          sudo install -D --mode=0644 --target-directory=/usr/lib/systemd/user "$units"/bathynomos-sync.*
-          # Here the loader of programs is a link to /lib, which the image does not need.
-          printf '[Service]\nBindReadOnlyPaths=/lib\n' \
-            | sudo install -D --mode=0644 /dev/stdin /etc/systemd/user/bathynomos-sync.service.d/loader.conf
-          echo library | sudo install -D --mode=0644 /dev/stdin /var/lib/bathynomos/library
-          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
-          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
-          systemctl --user daemon-reload
-          systemctl --user start bathynomos-sync.socket
-          /usr/lib/bathynomos/sync-check
-      - name: Show the journal of the units
-        if: failure()
-        run: |
-          systemctl --version
-          journalctl --user --no-pager --since=-30min --unit='bathynomos-game-*' --unit='bathynomos-install-*' --unit='bathynomos-sync.*'
+    uses: ./.github/workflows/units.yml
+    with:
+      runner: ubuntu-26.04
 
   dependencies:
     name: Dependency policy

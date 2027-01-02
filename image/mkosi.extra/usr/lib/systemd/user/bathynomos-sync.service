@@ -34,9 +34,10 @@ LimitCORE=0
 # What the network sends is parsed here. The program sees its own file and the
 # libraries, and nothing else of the console: what it shares comes over its
 # socket, as messages and as open files. Through /proc, a file that it was
-# given to read could be opened again to be written.
+# given to read could be opened again to be written. The loader of programs is in
+# /lib64 on x86-64, and in /lib on ARM.
 TemporaryFileSystem=/:ro
-BindReadOnlyPaths=/usr/lib /lib64 /usr/bin/bathynomos-sync
+BindReadOnlyPaths=/usr/lib /lib -/lib64 /usr/bin/bathynomos-sync
 InaccessiblePaths=-/proc -/sys -/dev -/run
 PrivateUsers=yes
 PrivatePIDs=yes
