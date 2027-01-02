@@ -88,7 +88,10 @@ fn pack(version: &str, family: Option<&str>) -> Result<()> {
 /// (ADR 0115).
 fn copy_loaders(root: &Path, release: &Path, family: &str, version: &str) -> Result<()> {
     let loaders = Family::open(root, family)?.loaders();
-    for machine in MACHINES.iter().filter(|it| it.family == Some(family)) {
+    for machine in MACHINES.iter() {
+        if machine.family.is_none_or(|it| it.name != family) {
+            continue;
+        }
         let name = loader_name(family, version, machine.id);
         if machine.parts(version).iter().any(|part| part.file == name) {
             let loader = loaders.join(format!("{}.bin", machine.id));

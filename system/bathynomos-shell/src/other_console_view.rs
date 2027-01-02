@@ -19,6 +19,8 @@ pub struct OtherConsoleView {
     rows: Vec<RowView>,
     /// The console chosen; none before.
     console: Option<&'static Machine>,
+    /// Whether what starts that console is out of reach.
+    lacks_hekate: bool,
     cards: Vec<CardView>,
     /// The card that a dialog asks to erase.
     asked: Option<CardView>,
@@ -78,6 +80,7 @@ impl OtherConsoleView {
             online: shell.other_console_online(),
             rows: RowView::all(shell),
             console,
+            lacks_hekate: shell.lacks_hekate(),
             cards: if choosing {
                 shell.cards().into_iter().map(card).collect()
             } else {
@@ -182,15 +185,17 @@ impl ShellController {
     }
 
     pub(crate) fn other_console(&self) -> QVariantMap {
-        let console = self.other_console_view().console;
+        let view = self.other_console_view();
         let entries = |console: &Machine| {
             map([
                 ("name", QVariant::from(&QString::from(name(console)))),
                 ("isCard", QVariant::from(&(console.medium == Medium::Card))),
                 ("minSize", QVariant::from(&bytes(console.min_size()))),
+                ("needsHekate", QVariant::from(&console.needs_hekate())),
+                ("lacksHekate", QVariant::from(&view.lacks_hekate)),
             ])
         };
-        console.map(entries).unwrap_or_default()
+        view.console.map(entries).unwrap_or_default()
     }
 
     pub(crate) fn cards(&self) -> QList<QVariant> {

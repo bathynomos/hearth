@@ -13,6 +13,8 @@ Type=oneshot
 # program starts: nothing else gives it the right to write on a disk.
 User=bathynomos
 ExecStart=/usr/bin/bathynomos-card
+# The same file for both, which systemd then opens once, to read too.
+StandardInput=file:/dev/%I
 StandardOutput=file:/dev/%I
 StandardError=journal
 # A game goes on meanwhile.

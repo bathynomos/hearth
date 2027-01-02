@@ -1333,7 +1333,7 @@ fn other_console(check: &mut Check, scale: UiScale) -> Result<()> {
     };
     let cards = || vec![disk("sdb", 2_000_398_934_016), disk("sdc", 1_000_000_000)];
     for (place, is_online) in [("the network", true), ("a drive", false)] {
-        for (console_kind, downs) in [("a PC", 0), ("a handheld", 1)] {
+        for (console_kind, downs) in [("a PC", 0), ("a handheld", 1), ("a Switch", 2)] {
             let what = |step: &str| format!("another console, {console_kind} from {place}: {step}");
             let mut console = Console::new(1, scale)?;
             console.input(cable(network::WiredLink::Unplugged));
@@ -1359,10 +1359,11 @@ fn other_console(check: &mut Check, scale: UiScale) -> Result<()> {
                         .iter()
                         .map(|machine| machine.id)
                         .collect(),
+                    brings_hekate: false,
                 },
             }));
             console.presses(&vec![Action::Down; downs]);
-            if downs > 0 {
+            if downs == 1 {
                 check.home(&mut console, STAGE, &what("makers"));
                 // The last model of the maker, which is the longest way down.
                 console.press(Action::Accept);
@@ -1370,6 +1371,10 @@ fn other_console(check: &mut Check, scale: UiScale) -> Result<()> {
                 check.home(&mut console, STAGE, &what("models"));
             }
             console.press(Action::Accept);
+            if downs == 2 && !is_online {
+                check.home(&mut console, "UiText", &what("no hekate"));
+                console.input(cable(network::WiredLink::Connected));
+            }
             check.home(&mut console, "UiText", &what("no card"));
             console.input(removable(release.into_iter().chain(cards()).collect()));
             check.home(&mut console, STAGE, &what("cards"));

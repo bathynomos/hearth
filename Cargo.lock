@@ -447,6 +447,7 @@ dependencies = [
  "signal-hook",
  "tempfile",
  "tracing",
+ "zip",
 ]
 
 [[package]]

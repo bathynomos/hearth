@@ -17,6 +17,7 @@ serde_json.workspace = true
 signal-hook = "0.3"
 tempfile.workspace = true
 tracing.workspace = true
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [lints]
 workspace = true

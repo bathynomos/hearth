@@ -16,6 +16,32 @@ pub enum Medium {
     Card,
 }
 
+/// What starts the image of a family on its machines.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Loader {
+    /// A file of the release for each model, which goes over the image.
+    OfModel,
+    /// hekate, which its author publishes and no release holds.
+    Hekate,
+}
+
+/// Machines that share an image of their own (ADR 0069).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Family {
+    /// Its name in the files of a release.
+    pub name: &'static str,
+    pub loader: Loader,
+}
+
+const H700: Family = Family {
+    name: "h700",
+    loader: Loader::OfModel,
+};
+const SWITCH: Family = Family {
+    name: "switch",
+    loader: Loader::Hekate,
+};
+
 /// A console, or one of those that share a name but not their screen.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Machine {
@@ -29,8 +55,8 @@ pub struct Machine {
     /// for it lights.
     pub later_screen: bool,
     pub medium: Medium,
-    /// The family of its image (ADR 0069).
-    pub family: Option<&'static str>,
+    /// None for what starts the image of every machine.
+    pub family: Option<Family>,
 }
 
 const PC: Machine = Machine {
@@ -49,12 +75,21 @@ const fn h700(id: &'static str, model: &'static str, later_screen: bool) -> Mach
         model: Some(model),
         later_screen,
         medium: Medium::Card,
-        family: Some("h700"),
+        family: Some(H700),
     }
 }
 
+const NINTENDO_SWITCH: Machine = Machine {
+    id: "switch",
+    maker: Some("Nintendo"),
+    model: Some("Switch"),
+    later_screen: false,
+    medium: Medium::Card,
+    family: Some(SWITCH),
+};
+
 /// In the order in which the player chooses among them.
-pub const MACHINES: [Machine; 20] = [
+pub const MACHINES: [Machine; 21] = [
     PC,
     h700("rg28xx", "RG28XX", false),
     h700("rg34xx", "RG34XX", false),
@@ -75,6 +110,7 @@ pub const MACHINES: [Machine; 20] = [
     h700("rg40xx-v-v2", "RG40XX V", true),
     h700("rgcubexx", "RG CubeXX", false),
     h700("rg-sp", "RG SP", false),
+    NINTENDO_SWITCH,
 ];
 
 /// A file of a release, and where it goes on the disk.
@@ -111,16 +147,24 @@ impl Machine {
                 offset: None,
             }];
         };
-        vec![
-            Part {
-                file: files::card_name(family, version),
-                offset: None,
-            },
-            Part {
-                file: files::loader_name(family, version, self.id),
+        let mut parts = vec![Part {
+            file: files::card_name(family.name, version),
+            offset: None,
+        }];
+        if family.loader == Loader::OfModel {
+            parts.push(Part {
+                file: files::loader_name(family.name, version, self.id),
                 offset: Some(H700_LOADER_OFFSET),
-            },
-        ]
+            });
+        }
+        parts
+    }
+
+    /// Whether its card also takes the files of hekate.
+    #[must_use]
+    pub fn needs_hekate(&self) -> bool {
+        self.family
+            .is_some_and(|family| family.loader == Loader::Hekate)
     }
 }
 
@@ -140,7 +184,7 @@ mod tests {
             .collect();
         let offered: BTreeSet<_> = MACHINES
             .iter()
-            .filter(|machine| machine.family == Some("h700"))
+            .filter(|machine| machine.family == Some(H700))
             .map(|machine| machine.id)
             .collect();
         assert_eq!(offered, built);

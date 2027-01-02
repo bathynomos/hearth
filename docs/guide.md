@@ -47,6 +47,8 @@ If Windows then offers to format the drive, refuse: it cannot read all of it, wh
 
 **From a console that has BathynomOS already**, you need no computer for this. Open **Settings > System > Prepare another console**, choose the PC or the console to install, then the USB drive or the card, which is erased. The console downloads the latest version, or takes it from a USB drive that holds its files.
 
+The card of a Switch also needs [hekate](https://github.com/CTCaer/hekate), which starts BathynomOS on a console that can run it. BathynomOS does not include it: the console that prepares the card downloads the latest version from its author. Without a network, copy its archive, `hekate_ctcaer_….zip`, next to the files of BathynomOS on the USB drive.
+
 ## 3. Start the computer from the drive
 
 These settings belong to the computer, not to BathynomOS, so their names change from one maker to another. If you do not find them, search for the model of your computer with "boot menu" and "Secure Boot".

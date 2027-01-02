@@ -1,6 +1,6 @@
 //! systemd-pull, which the updates of the console go through too: it reads a file of a
 //! release, checks it against the list that the key of the releases signed, and writes what
-//! it holds.
+//! it holds. It also reads what others publish.
 
 use std::fs;
 use std::io;
@@ -16,6 +16,28 @@ const PROGRAM: &str = "/usr/lib/systemd/systemd-pull";
 const POLL_INTERVAL: Duration = Duration::from_millis(500);
 /// What it says of its progress once all of a file is read, in percent.
 const READ: u8 = 80;
+
+/// What a file must match to be used.
+#[derive(Debug, Clone, Copy)]
+pub enum Check<'a> {
+    /// The signed list of its release.
+    Signature,
+    /// This SHA-256 digest, in hexadecimal.
+    Digest(&'a str),
+    /// Nothing: the server it comes from is trusted for it.
+    Server,
+}
+
+impl Check<'_> {
+    fn argument(self) -> String {
+        let verify = match self {
+            Self::Signature => "signature",
+            Self::Digest(digest) => digest,
+            Self::Server => "no",
+        };
+        format!("--verify={verify}")
+    }
+}
 
 /// How to start systemd-pull.
 #[derive(Debug, Clone)]
@@ -39,9 +61,9 @@ impl Pull {
         }
     }
 
-    fn command(&self, url: &str, offset: Option<u64>, output: Stdio) -> Command {
+    fn command(&self, url: &str, check: Check, offset: Option<u64>, output: Stdio) -> Command {
         let mut command = Command::new(&self.program);
-        command.args(["raw", "--direct", "--verify=signature"]);
+        command.args(["raw", "--direct"]).arg(check.argument());
         if let Some(offset) = offset {
             command.arg(format!("--offset={offset}"));
         }
@@ -50,8 +72,8 @@ impl Pull {
     }
 
     /// Writes the content of the small file at `url` to `output`, within `limit`.
-    pub fn read(&self, url: &str, output: Stdio, limit: Duration) -> Result<()> {
-        let mut pull = Running::start(&mut self.command(url, None, output))?;
+    pub fn read(&self, url: &str, check: Check, output: Stdio, limit: Duration) -> Result<()> {
+        let mut pull = Running::start(&mut self.command(url, check, None, output))?;
         let end = Instant::now() + limit;
         while !pull.has_ended()? {
             if Instant::now() >= end {
@@ -62,7 +84,7 @@ impl Pull {
         Ok(())
     }
 
-    /// Writes the content of the file at `url` to `output`, `offset` bytes after its start,
+    /// Writes the content of the file of a release at `url` to `output`, `offset` bytes after its start,
     /// and tells how much of it is read, in percent. Stops once `may_go_on` fails, which is
     /// asked before the start too. `socket` is a path of its own.
     pub fn write(
@@ -81,7 +103,7 @@ impl Pull {
         }
         let messages = UnixDatagram::bind(socket).context("cannot follow systemd-pull")?;
         messages.set_read_timeout(Some(POLL_INTERVAL))?;
-        let mut command = self.command(url, offset, output);
+        let mut command = self.command(url, Check::Signature, offset, output);
         may_go_on()?;
         let mut pull = Running::start(command.env("NOTIFY_SOCKET", socket))?;
         let mut message = [0; 4096];

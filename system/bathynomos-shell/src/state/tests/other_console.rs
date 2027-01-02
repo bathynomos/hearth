@@ -42,6 +42,7 @@ fn found(source: Source, machines: Option<&[&'static str]>) -> cards::Found {
         release: Release {
             version: "0.4.0".into(),
             machines: machines.map_or_else(|| all.collect(), <[_]>::to_vec),
+            brings_hekate: false,
         },
     }
 }
@@ -289,6 +290,38 @@ fn the_drive_that_holds_the_release_is_never_erased() -> TestResult {
         Some(OtherConsoleStep::NoRelease),
         "the release went with its drive"
     );
+    Ok(())
+}
+
+#[test]
+fn a_switch_waits_for_hekate() -> TestResult {
+    let mut console = Console::at_other_console_row(false)?;
+    console.press(Action::Accept);
+    let cards = || vec![release_drive(), card("sdb", 64 * GB)];
+    let (look, _) = Console::looked(&console.removable(cards()))?;
+    let source = Source::Directory(MOUNT.into());
+    let mut release = found(source, Some(&["switch"]));
+    console.card(cards::Report::Looked(look, Some(release.clone())));
+    console.wait(SPINNER_MINIMUM_MS);
+    console.press(Action::Accept);
+    assert!(console.shell.lacks_hekate());
+    assert_eq!(console.shell.cards(), Vec::<&Disk>::new());
+
+    console.cable(true);
+    assert!(!console.shell.lacks_hekate(), "it can be downloaded");
+    console.press(Action::Accept);
+    assert_eq!(console.shell.settings_dialog(), Some(Confirm::PrepareCard));
+    console.cable(false);
+    assert_eq!(console.shell.settings_dialog(), None);
+
+    console.press(Action::Back);
+    console.press(Action::Back);
+    release.release.brings_hekate = true;
+    let (look, _) = Console::looked(&console.press(Action::Accept))?;
+    console.card(cards::Report::Looked(look, Some(release)));
+    console.wait(SPINNER_MINIMUM_MS);
+    console.press(Action::Accept);
+    assert_eq!(console.shell.cards(), [&disk("sdb", 64 * GB)]);
     Ok(())
 }
 

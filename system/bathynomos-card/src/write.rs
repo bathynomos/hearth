@@ -11,6 +11,7 @@ use anyhow::{Context as _, Result, ensure};
 use serde::{Deserialize, Serialize};
 use tracing::{error, info};
 
+use crate::hekate::Hekate;
 use crate::machines::Machine;
 use crate::pull::Pull;
 use crate::release::Source;
@@ -100,7 +101,17 @@ fn write_with(
         ensure!(!stops.load(Ordering::Relaxed), "told to stop");
         is_same()
     };
-    let written = write_parts(pull, exchange, &asked.request, disk, &may_go_on);
+    let request = &asked.request;
+    let machine = Machine::find(&request.machine)
+        .with_context(|| format!("no machine is called {}", request.machine))?;
+    // Before anything is erased, since it may be out of reach.
+    let hekate = machine
+        .needs_hekate()
+        .then(|| Hekate::get(pull, &request.source))
+        .transpose()
+        .context("no hekate to start the card with")?;
+    let written = write_parts(pull, exchange, request, machine, disk, &may_go_on)
+        .and_then(|()| finish(hekate.as_ref(), disk, &may_go_on));
     // No console may start from a part of the system.
     if written.is_err()
         && let Err(error) = is_same().and_then(|()| erase_start(disk))
@@ -133,11 +144,10 @@ fn write_parts(
     pull: &Pull,
     exchange: &Exchange,
     request: &Request,
+    machine: &Machine,
     disk: &File,
     may_go_on: &impl Fn() -> Result<()>,
 ) -> Result<()> {
-    let machine = Machine::find(&request.machine)
-        .with_context(|| format!("no machine is called {}", request.machine))?;
     info!(machine.id, request.version, "writing");
     let socket = exchange.directory.join(SOCKET);
     for part in machine.parts(&request.version) {
@@ -158,6 +168,15 @@ fn write_parts(
             },
         )
         .with_context(|| format!("{} is not written", part.file))?;
+    }
+    Ok(())
+}
+
+fn finish(hekate: Option<&Hekate>, disk: &File, may_go_on: &impl Fn() -> Result<()>) -> Result<()> {
+    if let Some(hekate) = hekate {
+        hekate
+            .put(disk, may_go_on)
+            .context("hekate is not on the card")?;
     }
     disk.sync_all()
         .context("the disk does not keep what it is given")?;
@@ -268,6 +287,17 @@ dd if="$file" of=/dev/stdout bs=1 seek="${offset:-0}" conv=notrunc status=none
         let disk = bench.content()?;
         assert!(disk[..START].iter().all(|&byte| byte == 0));
         assert_eq!(disk[START], 7);
+        Ok(())
+    }
+
+    #[test]
+    fn nothing_is_erased_without_what_starts_the_card() -> TestResult {
+        let bench = Bench::new()?;
+        let mut asked = bench.exchange.asked()?;
+        asked.request.machine = "switch".into();
+        bench.exchange.ask(&asked)?;
+        assert!(bench.write(SEQUENCE).is_err());
+        assert_eq!(bench.content()?, vec![7; 2 * START]);
         Ok(())
     }
 

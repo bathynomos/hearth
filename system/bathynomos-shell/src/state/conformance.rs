@@ -9246,6 +9246,7 @@ impl State {
                     release: Release {
                         version: UPDATE.into(),
                         machines: MACHINES.iter().map(|machine| machine.id).collect(),
+                        brings_hekate: true,
                     },
                 });
                 let event: &[_] = if found.is_some() {

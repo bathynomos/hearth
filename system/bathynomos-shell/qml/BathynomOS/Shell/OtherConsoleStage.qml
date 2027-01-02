@@ -12,6 +12,8 @@ StageTemplate {
 
     readonly property int place: shell.otherConsoleStep
     readonly property bool isCard: shell.otherConsole.isCard ?? true
+    readonly property bool needsHekate: shell.otherConsole.needsHekate ?? false
+    readonly property bool lacksHekate: shell.otherConsole.lacksHekate ?? false
     readonly property string consoleName: nameOf(shell.otherConsole.name ?? "")
     readonly property bool choosesCard: place === Shell.ChoosingCard && shell.cards.length > 0
     readonly property int focusIndex: showsFocus ? shell.settingsPageFocus : -1
@@ -67,6 +69,8 @@ StageTemplate {
         case Shell.NoRelease:
             return "network";
         case Shell.ChoosingCard:
+            if (lacksHekate)
+                return "network";
             return choosesCard ? "" : "hard-drive";
         case Shell.CardFailed:
             return "warning-circle";
@@ -96,6 +100,9 @@ StageTemplate {
             return qsTr("Choose the console to install BathynomOS on.");
         case Shell.ChoosingCard:
             {
+                if (lacksHekate)
+                    //: hekate is the name of a program, which a Nintendo Switch starts BathynomOS with.
+                    return qsTr("A Switch also needs hekate, which the USB drive doesn't hold. Connect the console in Settings\u00a0›\u00a0Network to download it, or copy its archive to the drive, next to the files of BathynomOS.");
                 const size = Strings.size(shell.otherConsole.minSize ?? 0);
                 if (!choosesCard)
                     return (isCard ?
@@ -113,7 +120,11 @@ StageTemplate {
                     qsTr("Version %1 will be downloaded.") :
                     //: %1 is the version of BathynomOS that the other console gets.
                     qsTr("Version %1 will be copied from the USB drive that holds it.")).arg(shell.otherConsoleVersion);
-                return `${choice}\n\n${version}`;
+                if (!needsHekate)
+                    return `${choice}\n\n${version}`;
+                //: hekate is the name of a program, and CTCaer that of its author.
+                const hekate = qsTr("The card will also hold hekate from CTCaer, which starts BathynomOS on a Switch.");
+                return `${choice}\n\n${version} ${hekate}`;
             }
         case Shell.WritingCard:
             if (isCard)
@@ -122,6 +133,9 @@ StageTemplate {
         case Shell.CardIsReady:
             if (!isCard)
                 return qsTr("Take it out, plug it into the other PC, then start that PC from it.");
+            if (needsHekate)
+                //: hekate is the name of a program, which the player starts on a Nintendo Switch.
+                return qsTr("Take it out and put it in the Switch, then start hekate as you usually do. BathynomOS starts by itself after it.");
             //: %1 is the name of a console, such as "Anbernic RG35XX H".
             return qsTr("Take it out and put it in the %1, then turn that console on. If its screen stays dark, prepare the card again for the same model with its other screen, if the list has one.").arg(consoleName);
         case Shell.CardFailed:

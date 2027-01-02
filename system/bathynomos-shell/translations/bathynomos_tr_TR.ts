@@ -2724,6 +2724,11 @@
         <translation>BathynomOS’un yükleneceği konsolu seçin.</translation>
     </message>
     <message>
+        <source>A Switch also needs hekate, which the USB drive doesn&apos;t hold. Connect the console in Settings&#xa0;›&#xa0;Network to download it, or copy its archive to the drive, next to the files of BathynomOS.</source>
+        <extracomment>hekate is the name of a program, which a Nintendo Switch starts BathynomOS with.</extracomment>
+        <translation>Switch için hekate de gerekir, ancak USB bellekte yok. İndirmek için konsolu Ayarlar&#xa0;›&#xa0;Ağ bölümünden bağlayın veya arşivini belleğe, BathynomOS dosyalarının yanına kopyalayın.</translation>
+    </message>
+    <message>
         <source>Insert a microSD card of at least %1 in this console.</source>
         <extracomment>%1 is a size, such as &quot;30 GB&quot;.</extracomment>
         <translation>Bu konsola en az %1 kapasiteli bir microSD kart takın.</translation>
@@ -2754,6 +2759,11 @@
         <translation>Sürüm %1, bulunduğu USB bellekten kopyalanacak.</translation>
     </message>
     <message>
+        <source>The card will also hold hekate from CTCaer, which starts BathynomOS on a Switch.</source>
+        <extracomment>hekate is the name of a program, and CTCaer that of its author.</extracomment>
+        <translation>Kartta, BathynomOS’u Switch’te başlatan CTCaer yapımı hekate de bulunacak.</translation>
+    </message>
+    <message>
         <source>Leave the card in and keep the console connected to the network. You can play in the meantime.</source>
         <translation>Kartı çıkarmayın ve konsolu ağa bağlı tutun. Bu sırada oynayabilirsiniz.</translation>
     </message>
@@ -2772,6 +2782,11 @@
     <message>
         <source>Take it out, plug it into the other PC, then start that PC from it.</source>
         <translation>Çıkarın, diğer PC’ye takın ve o PC’yi bu bellekten başlatın.</translation>
+    </message>
+    <message>
+        <source>Take it out and put it in the Switch, then start hekate as you usually do. BathynomOS starts by itself after it.</source>
+        <extracomment>hekate is the name of a program, which the player starts on a Nintendo Switch.</extracomment>
+        <translation>Çıkarıp Switch’e takın, ardından hekate’yi her zamanki gibi başlatın. BathynomOS bundan sonra kendiliğinden başlar.</translation>
     </message>
     <message>
         <source>Take it out and put it in the %1, then turn that console on. If its screen stays dark, prepare the card again for the same model with its other screen, if the list has one.</source>

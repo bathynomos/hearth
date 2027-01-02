@@ -72,7 +72,7 @@ pub fn check_card(card: &Path) -> Result<()> {
 
 /// What the cards of the machines take, each with the place of its machine among them.
 fn parts() -> impl Iterator<Item = (usize, Part)> {
-    let of_family = |machine: &&Machine| machine.family == Some(FAMILY);
+    let of_family = |machine: &&Machine| machine.family.is_some_and(|it| it.name == FAMILY);
     let machines = MACHINES.iter().filter(of_family).take(OFFERED).enumerate();
     machines.flat_map(|(index, machine)| {
         let parts = machine.parts(VERSION).into_iter();

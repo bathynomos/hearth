@@ -2,6 +2,7 @@
 //! ([ADR 0115](../../../docs/adr/0115-a-console-prepares-another.md)): which consoles a
 //! release can be written for, and the writing, which systemd-pull does and checks.
 
+mod hekate;
 pub mod machines;
 pub mod pull;
 pub mod release;

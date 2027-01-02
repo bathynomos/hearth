@@ -2724,6 +2724,11 @@
         <translation>選擇要安裝 BathynomOS 的主機。</translation>
     </message>
     <message>
+        <source>A Switch also needs hekate, which the USB drive doesn&apos;t hold. Connect the console in Settings&#xa0;›&#xa0;Network to download it, or copy its archive to the drive, next to the files of BathynomOS.</source>
+        <extracomment>hekate is the name of a program, which a Nintendo Switch starts BathynomOS with.</extracomment>
+        <translation>Switch 還需要 hekate，但隨身碟中沒有。請在「設定&#xa0;›&#xa0;網路」中連接主機以下載，或將其壓縮檔複製到隨身碟中 BathynomOS 檔案所在的位置。</translation>
+    </message>
+    <message>
         <source>Insert a microSD card of at least %1 in this console.</source>
         <extracomment>%1 is a size, such as &quot;30 GB&quot;.</extracomment>
         <translation>請在這台主機插入至少 %1 的 microSD 卡。</translation>
@@ -2754,6 +2759,11 @@
         <translation>將從隨身碟複製版本 %1。</translation>
     </message>
     <message>
+        <source>The card will also hold hekate from CTCaer, which starts BathynomOS on a Switch.</source>
+        <extracomment>hekate is the name of a program, and CTCaer that of its author.</extracomment>
+        <translation>記憶卡中也會包含 CTCaer 製作的 hekate，用來在 Switch 上啟動 BathynomOS。</translation>
+    </message>
+    <message>
         <source>Leave the card in and keep the console connected to the network. You can play in the meantime.</source>
         <translation>請勿取出記憶卡，並讓主機保持連線。期間可以玩遊戲。</translation>
     </message>
@@ -2772,6 +2782,11 @@
     <message>
         <source>Take it out, plug it into the other PC, then start that PC from it.</source>
         <translation>請將它拔出並插入另一台電腦，然後從它啟動該電腦。</translation>
+    </message>
+    <message>
+        <source>Take it out and put it in the Switch, then start hekate as you usually do. BathynomOS starts by itself after it.</source>
+        <extracomment>hekate is the name of a program, which the player starts on a Nintendo Switch.</extracomment>
+        <translation>請將它取出並插入 Switch，然後照常啟動 hekate。之後 BathynomOS 會自動啟動。</translation>
     </message>
     <message>
         <source>Take it out and put it in the %1, then turn that console on. If its screen stays dark, prepare the card again for the same model with its other screen, if the list has one.</source>

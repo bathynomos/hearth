@@ -10,12 +10,13 @@ use anyhow::{Context as _, Result};
 use bathynomos_release::files::CHECKSUMS;
 use serde::{Deserialize, Serialize};
 
+use crate::hekate;
 use crate::machines::{MACHINES, Machine};
-use crate::pull::Pull;
+use crate::pull::{Check, Pull};
 
 const RELEASES: &str = "https://github.com/bathynomos/bathynomos/releases";
 /// The longest that a source is waited for: one that does not answer is no source.
-const LOOK_TIMEOUT: Duration = Duration::from_secs(60);
+pub(crate) const LOOK_TIMEOUT: Duration = Duration::from_secs(60);
 /// The list of a release takes a few kilobytes.
 const MAX_LIST: u64 = 1024 * 1024;
 
@@ -51,7 +52,7 @@ impl Source {
     }
 }
 
-fn file_url(path: &Path) -> String {
+pub(crate) fn file_url(path: &Path) -> String {
     let mut url = "file://".to_owned();
     for &byte in path.as_os_str().as_bytes() {
         if byte.is_ascii_alphanumeric() || b"/-._~".contains(&byte) {
@@ -70,6 +71,8 @@ pub struct Release {
     pub version: String,
     /// The identifiers of those consoles, in their order.
     pub machines: Vec<&'static str>,
+    /// Whether hekate is beside its files, so that no network is needed for a Switch.
+    pub brings_hekate: bool,
 }
 
 /// The release that `source` holds, whose list is signed; none when it holds nothing to
@@ -80,11 +83,20 @@ pub fn find(source: &Source) -> Result<Option<Release>> {
 
 fn find_with(pull: &Pull, source: &Source) -> Result<Option<Release>> {
     let mut file = tempfile::tempfile().context("cannot keep the list of the release")?;
-    pull.read(&source.list(), file.try_clone()?.into(), LOOK_TIMEOUT)?;
+    pull.read(
+        &source.list(),
+        Check::Signature,
+        file.try_clone()?.into(),
+        LOOK_TIMEOUT,
+    )?;
     file.rewind()?;
     let mut list = String::new();
     file.take(MAX_LIST).read_to_string(&mut list)?;
-    Ok(release(&list))
+    let Some(mut release) = release(&list) else {
+        return Ok(None);
+    };
+    release.brings_hekate = hekate::beside(source)?.is_some();
+    Ok(Some(release))
 }
 
 /// The release whose files have these hashes.
@@ -110,6 +122,7 @@ fn release(list: &str) -> Option<Release> {
     (!machines.is_empty()).then(|| Release {
         version: version.to_owned(),
         machines,
+        brings_hekate: false,
     })
 }
 
@@ -120,6 +133,7 @@ mod tests {
     const LIST: &str = "\
 01  bathynomos-h700_0.3.0.arm64.efi
 02  bathynomos-installer-h700_0.3.0.arm64.raw.zst
+03  bathynomos-installer-switch_0.3.0.arm64.raw.zst
 03  bathynomos-installer_0.3.0.arm64.raw.zst
 04  bathynomos-installer_0.3.0.x86-64.raw.zst
 05  bathynomos-loader-h700_0.3.0.rg35xx-h.bin
@@ -140,14 +154,18 @@ mod tests {
         let found = release(LIST);
         let expected = Release {
             version: "0.3.0".into(),
-            machines: vec!["pc", "rg28xx", "rg35xx-h"],
+            machines: vec!["pc", "rg28xx", "rg35xx-h", "switch"],
+            brings_hekate: false,
         };
         assert_eq!(found, Some(expected));
         let machines = |list: &str| release(list).map(|release| release.machines);
-        assert_eq!(machines(&without("installer-h700")), Some(vec!["pc"]));
+        assert_eq!(
+            machines(&without("installer-h700")),
+            Some(vec!["pc", "switch"])
+        );
         assert_eq!(
             machines(&without("installer_0.3.0.x86-64")),
-            Some(vec!["rg28xx", "rg35xx-h"])
+            Some(vec!["rg28xx", "rg35xx-h", "switch"])
         );
         assert_eq!(machines(&without("installer")), None);
         assert_eq!(release(""), None);

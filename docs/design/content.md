@@ -976,7 +976,8 @@ Settings > System > Prepare another console. T4 Stage, icon only where the table
 | Looking | "Prepare another console" | Spinner, "Looking for the latest version…" |
 | No release | Icon `network`, "Prepare another console", "Connect the console in Settings › Network, or plug in a USB drive that holds the files of a version of BathynomOS." | "Try again" while the console is connected, or nothing |
 | Consoles | "Prepare another console", "Choose the console to install BathynomOS on." | The list of the consoles |
-| Cards | The name of the console. What to insert, or "Choose the microSD card to prepare, of at least <size>. Everything on it will be erased.", then the version and where it comes from | The list of the cards, or nothing, with the icon `hard-drive` at the left |
+| Cards | The name of the console. What to insert, or "Choose the microSD card to prepare, of at least <size>. Everything on it will be erased.", then the version and where it comes from. For a Switch, also "The card will also hold hekate from CTCaer, which starts BathynomOS on a Switch." | The list of the cards, or nothing, with the icon `hard-drive` at the left |
+| Cards of a Switch, without hekate | Icon `network`, "Nintendo Switch", "A Switch also needs hekate, which the USB drive doesn't hold. Connect the console in Settings › Network to download it, or copy its archive to the drive, next to the files of BathynomOS." | Nothing. The cards show as soon as the console is connected |
 | Writing | "Preparing the card", and that the player can play in the meantime | A ProgressBar and the percentage |
 | Ready | "The card is ready", and what to do with it | "Done", "Prepare another one" |
 | Failed | Icon `warning-circle`, "The card couldn't be prepared", and what to try | "Try again" |

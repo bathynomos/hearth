@@ -228,9 +228,23 @@ impl Shell {
         stage.and_then(|stage| stage.unfolded) == Some(maker)
     }
 
+    /// Whether the console chosen starts by hekate, and neither the network nor the drive of
+    /// the release has it.
+    pub fn lacks_hekate(&self) -> bool {
+        let stage = self.other_console.stage.as_ref();
+        let needs = stage
+            .and_then(|stage| stage.machine)
+            .is_some_and(Machine::needs_hekate);
+        let found = stage.and_then(Stage::found);
+        needs && !self.connected() && !found.is_some_and(|found| found.release.brings_hekate)
+    }
+
     /// The disks that the player can take away, but for the one that holds the release and
-    /// those that keep games of this console.
+    /// those that keep games of this console. None while something to write on them lacks.
     pub fn cards(&self) -> Vec<&Disk> {
+        if self.lacks_hekate() {
+            return Vec::new();
+        }
         let stage = self.other_console.stage.as_ref();
         let source = stage
             .and_then(Stage::found)

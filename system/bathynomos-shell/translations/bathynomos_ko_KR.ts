@@ -2724,6 +2724,11 @@
         <translation>BathynomOS를 설치할 본체를 선택해 주세요.</translation>
     </message>
     <message>
+        <source>A Switch also needs hekate, which the USB drive doesn&apos;t hold. Connect the console in Settings&#xa0;›&#xa0;Network to download it, or copy its archive to the drive, next to the files of BathynomOS.</source>
+        <extracomment>hekate is the name of a program, which a Nintendo Switch starts BathynomOS with.</extracomment>
+        <translation>Switch에는 hekate도 필요하지만 USB 메모리에 없습니다. 설정&#xa0;›&#xa0;네트워크에서 본체를 연결해 다운로드하거나, hekate 압축 파일을 USB 메모리의 BathynomOS 파일 옆에 복사해 주세요.</translation>
+    </message>
+    <message>
         <source>Insert a microSD card of at least %1 in this console.</source>
         <extracomment>%1 is a size, such as &quot;30 GB&quot;.</extracomment>
         <translation>이 본체에 %1 이상의 microSD 카드를 넣어 주세요.</translation>
@@ -2754,6 +2759,11 @@
         <translation>USB 메모리에 있는 버전 %1 복사가 진행됩니다.</translation>
     </message>
     <message>
+        <source>The card will also hold hekate from CTCaer, which starts BathynomOS on a Switch.</source>
+        <extracomment>hekate is the name of a program, and CTCaer that of its author.</extracomment>
+        <translation>카드에는 Switch에서 BathynomOS를 시작하는 CTCaer의 hekate도 함께 들어갑니다.</translation>
+    </message>
+    <message>
         <source>Leave the card in and keep the console connected to the network. You can play in the meantime.</source>
         <translation>카드를 꽂아 두고 본체를 네트워크에 연결해 두세요. 그동안 게임을 할 수 있습니다.</translation>
     </message>
@@ -2772,6 +2782,11 @@
     <message>
         <source>Take it out, plug it into the other PC, then start that PC from it.</source>
         <translation>꺼내서 다른 PC에 연결한 다음, 그 PC를 USB 메모리로 시작해 주세요.</translation>
+    </message>
+    <message>
+        <source>Take it out and put it in the Switch, then start hekate as you usually do. BathynomOS starts by itself after it.</source>
+        <extracomment>hekate is the name of a program, which the player starts on a Nintendo Switch.</extracomment>
+        <translation>꺼내서 Switch에 넣고 평소처럼 hekate를 시작해 주세요. 이어서 BathynomOS가 자동으로 시작됩니다.</translation>
     </message>
     <message>
         <source>Take it out and put it in the %1, then turn that console on. If its screen stays dark, prepare the card again for the same model with its other screen, if the list has one.</source>

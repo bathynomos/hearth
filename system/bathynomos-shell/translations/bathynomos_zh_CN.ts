@@ -2724,6 +2724,11 @@
         <translation>选择要安装BathynomOS的主机。</translation>
     </message>
     <message>
+        <source>A Switch also needs hekate, which the USB drive doesn&apos;t hold. Connect the console in Settings&#xa0;›&#xa0;Network to download it, or copy its archive to the drive, next to the files of BathynomOS.</source>
+        <extracomment>hekate is the name of a program, which a Nintendo Switch starts BathynomOS with.</extracomment>
+        <translation>Switch还需要hekate，但U盘中没有。请在“设置&#xa0;›&#xa0;网络”中连接主机以下载，或将其压缩包复制到U盘中BathynomOS文件所在的位置。</translation>
+    </message>
+    <message>
         <source>Insert a microSD card of at least %1 in this console.</source>
         <extracomment>%1 is a size, such as &quot;30 GB&quot;.</extracomment>
         <translation>请在本机中插入至少%1的microSD卡。</translation>
@@ -2754,6 +2759,11 @@
         <translation>将从U盘复制版本%1。</translation>
     </message>
     <message>
+        <source>The card will also hold hekate from CTCaer, which starts BathynomOS on a Switch.</source>
+        <extracomment>hekate is the name of a program, and CTCaer that of its author.</extracomment>
+        <translation>存储卡中还会包含CTCaer制作的hekate，用于在Switch上启动BathynomOS。</translation>
+    </message>
+    <message>
         <source>Leave the card in and keep the console connected to the network. You can play in the meantime.</source>
         <translation>请勿取出存储卡，并让主机保持联网。期间可以玩游戏。</translation>
     </message>
@@ -2772,6 +2782,11 @@
     <message>
         <source>Take it out, plug it into the other PC, then start that PC from it.</source>
         <translation>请将它拔出并插入另一台电脑，然后从它启动该电脑。</translation>
+    </message>
+    <message>
+        <source>Take it out and put it in the Switch, then start hekate as you usually do. BathynomOS starts by itself after it.</source>
+        <extracomment>hekate is the name of a program, which the player starts on a Nintendo Switch.</extracomment>
+        <translation>请将它取出并插入Switch，然后照常启动hekate。之后BathynomOS会自动启动。</translation>
     </message>
     <message>
         <source>Take it out and put it in the %1, then turn that console on. If its screen stays dark, prepare the card again for the same model with its other screen, if the list has one.</source>

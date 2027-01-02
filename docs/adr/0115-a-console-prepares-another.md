@@ -24,28 +24,43 @@ Everything must work with a controller alone, and without a network once the fil
 - **The version is the one of the release**, and may be newer than that of the console.
 - **The list shows only what the release holds.** A family that is not in it does not show.
 
+### hekate, for a Switch
+A Switch starts its card by [hekate](https://github.com/CTCaer/hekate), which neither the image nor a release of BathynomOS holds ([0069](0069-a-family-with-a-kernel-of-its-own.md)). The card would start nothing without it, and a player without a card reader has no other way to add it.
+
+- **The program takes it from its author.** It asks GitHub for the latest release of hekate, downloads the archive, and checks it against the digest that GitHub gives. That digest finds a damaged file. It does not prove who made it: that rests on the connection to GitHub and on the account of the author, as for anyone who downloads hekate by hand.
+- **Or from the drive that holds the release**, when its archive is there, as its author named it. No network is needed then. The player put that file there: only its content is checked, that it is whole and is hekate's.
+- **Before the card is erased**, so that a card is not lost for a file out of reach. When neither the network nor the drive has it, the stage says what to do, and offers no card.
+- **Its files join those of the first partition**, and its program goes to the root too, as `payload.bin`, where a chip inside the console looks for it. What tells hekate how to start BathynomOS, `bootloader/hekate_ipl.ini` and `bootloader/ini/`, stays that of the image.
+- **Without mounting the card**, which takes root: the program copies what the partition holds to its own temporary directory, adds the files with mtools, which systemd-repart uses in the same way, and writes the result back.
+- **BathynomOS does not ship it, and keeps no copy.** It sends nothing to a console either: the player starts hekate as they did before.
+
 ### What a release gains
-For each family with a card, the image of the installer, compressed with zstd as the other files, and a small file for each model with its boot loader: `bathynomos-installer-<family>_<version>.arm64.raw.zst` and `bathynomos-loader-<family>_<version>.<machine>.bin`. The alternative, a whole image for each model, would repeat the same 2 GB nineteen times for the H700.
+For each family with a card, the image of the installer, compressed with zstd as the other files, and for the H700 a small file for each model with its boot loader: `bathynomos-installer-<family>_<version>.arm64.raw.zst` and `bathynomos-loader-<family>_<version>.<machine>.bin`. The alternative, a whole image for each model, would repeat the same 2 GB nineteen times for the H700.
 
 The job that signs a release ([0107](0107-releases-signed-in-protected-jobs.md)) treats the card of a family as the installation medium: it checks that the card starts the same kernel image as the update, signs what the firmware checks in it, and lists the card and the loaders. It gains no other program.
 
 **0069 kept every card of a family out of the releases until a machine was tried.** This way of installing needs the files where a console finds them. The notes of a release say which families were not tried on a machine.
 
 ## Cost on a console with 1 GB
-Nothing while no card is written: no service waits, and the stage is a page of the shell. While one is, systemd-pull decompresses with a window of a few MB, and the unit may not pass 192 MB, with what waits to be written counted. It runs behind a game for the processor and the drive. The program adds less than 1 MB to the image.
+Nothing while no card is written: no service waits, and the stage is a page of the shell. While one is, systemd-pull decompresses with a window of a few MB, and the unit may not pass 192 MB, with what waits to be written counted. It runs behind a game for the processor and the drive. hekate's files and the partition they join take about 20 MB of that memory for a few seconds. The program adds less than 1 MB to the image.
 
 ## Alternatives rejected
 - **Writing from the shell or through udisks2**: the shell would need the right to write on disks, which every program of its session would then have for any purpose. The unit takes one disk, and writes only signed files on it. The rule of polkit does let the session start it on any disk but the system's, as for a drive for games ([0057](0057-games-on-a-second-drive.md)): that only disks that can be taken out are offered is up to the shell.
 - **systemd-repart, as for an installation**: it makes a disk from the running system, which is that of this console and not of the other.
 - **Keeping the image on the console first**: 2 GB that many do not have free, and twice the time.
+- **hekate in the image of the Switch**: a release would carry what opens a console, and an old one until the next release.
+- **A list of versions of hekate that were tried, with their digests in BathynomOS**: safer against a stolen account, but each new one would wait for a release of BathynomOS, and a console made since may need it.
+- **Keeping the hekate of the card that is erased**: a blank card would have none, and the one it has may be old.
+- **Writing the files with a library in Rust**: the one that is in use, fatfs, makes directories that fsck.vfat repairs.
 - **Cloning this console**: the processor and the kernel of the other differ, and games, profiles and saves would go with it.
 
 ## How it is checked
-- Unit tests of the program with a stand-in for systemd-pull: the image and the loader in their places, a card that is not whole, a file that is not a disk.
+- Unit tests of the program with a stand-in for systemd-pull: the image and the loader in their places, a card that is not whole, a file that is not a disk, and the files of hekate in a partition that fsck.vfat then finds clean.
+- The archive of hekate 6.5.6 went on a virtual card that had the partition of the image, and came back file for file.
 - The walk of the navigation graph goes through the stage with cards and a network that come and go.
 - A level 3 scenario prepares a virtual disk from a drive that holds a release, without a network, and compares it with the release.
 - The signing job refuses a release without the card of a family. It lists the loaders that it is given, and does not know which machines there are: `release pack` fails if one is missing.
-- Unverified: the download in a virtual machine, a real card, and a console that starts from it.
+- Unverified: the download in a virtual machine, GitHub's answer about the latest hekate, a real card, and a console that starts from it.
 
 ## What would change it
 A model that the loader can tell apart by itself: one file for the family, and one row in the list.
