@@ -25,14 +25,14 @@ Everything must work with a controller alone, and without a network once the fil
 - **The list shows only what the release holds.** A family that is not in it does not show.
 
 ### What a release gains
-For each family with a card, the image of the installer, compressed with xz, and a small file for each model with its boot loader: `bathynomos-installer-<family>_<version>.arm64.raw.xz` and `bathynomos-loader-<family>_<version>.<machine>.bin`. The alternative, a whole image for each model, would repeat the same 2 GB nineteen times for the H700. xz is what the usual programs for writing images open too.
+For each family with a card, the image of the installer, compressed with zstd as the other files, and a small file for each model with its boot loader: `bathynomos-installer-<family>_<version>.arm64.raw.zst` and `bathynomos-loader-<family>_<version>.<machine>.bin`. The alternative, a whole image for each model, would repeat the same 2 GB nineteen times for the H700.
 
-The job that signs a release ([0107](0107-releases-signed-in-protected-jobs.md)) treats the card of a family as the installation medium: it checks that the card starts the same kernel image as the update, signs what the firmware checks in it, and lists the card and the loaders. It gains `xz`, which Arch Linux installs with pacman, and no other program.
+The job that signs a release ([0107](0107-releases-signed-in-protected-jobs.md)) treats the card of a family as the installation medium: it checks that the card starts the same kernel image as the update, signs what the firmware checks in it, and lists the card and the loaders. It gains no other program.
 
 **0069 kept every card of a family out of the releases until a machine was tried.** This way of installing needs the files where a console finds them. The notes of a release say which families were not tried on a machine.
 
 ## Cost on a console with 1 GB
-Nothing while no card is written: no service waits, and the stage is a page of the shell. While one is, systemd-pull decompresses with xz, whose dictionary is 1 MB at the level of a release, and the unit may not pass 192 MB, with what waits to be written counted. It runs behind a game for the processor and the drive. The program adds less than 1 MB to the image.
+Nothing while no card is written: no service waits, and the stage is a page of the shell. While one is, systemd-pull decompresses with a window of a few MB, and the unit may not pass 192 MB, with what waits to be written counted. It runs behind a game for the processor and the drive. The program adds less than 1 MB to the image.
 
 ## Alternatives rejected
 - **Writing from the shell or through udisks2**: the shell would need the right to write on disks, which every program of its session would then have for any purpose. The unit takes one disk, and writes only signed files on it. The rule of polkit does let the session start it on any disk but the system's, as for a drive for games ([0057](0057-games-on-a-second-drive.md)): that only disks that can be taken out are offered is up to the shell.

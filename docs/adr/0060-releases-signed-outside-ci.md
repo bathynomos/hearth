@@ -33,7 +33,7 @@ The files it was given stay as they are, so a run that stops is started again.
 | `bathynomos_<version>.usr-<processor>.<uuid>.raw.zst` | the system |
 | `bathynomos-installer_<version>.<processor>.raw.zst` | the installation medium |
 | `bathynomos-<family>_<version>.arm64.efi`, and its `usr-arm64` files | the same three files of an update, for each family of machines ([0069](0069-a-family-with-a-kernel-of-its-own.md), since 2027-01-01) |
-| `bathynomos-installer-<family>_<version>.arm64.raw.xz` | the card of a family ([0115](0115-a-console-prepares-another.md), since 2027-01-02) |
+| `bathynomos-installer-<family>_<version>.arm64.raw.zst` | the card of a family ([0115](0115-a-console-prepares-another.md), since 2027-01-02) |
 | `bathynomos-loader-<family>_<version>.<machine>.bin` | the boot loader that goes on the card for one machine, for a family whose machines differ there |
 | `SHA256SUMS`, `SHA256SUMS.gpg` | the list of the others, and its signature |
 

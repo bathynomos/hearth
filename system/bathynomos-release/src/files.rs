@@ -1,7 +1,7 @@
 //! The files of an update and of a release: their names, their compression, and the list
 //! of their hashes.
 
-use std::fs::{self, File};
+use std::fs;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
@@ -123,10 +123,10 @@ pub fn medium_name(version: &str, arch: Arch) -> String {
 }
 
 /// The name of the whole card of `family` in `version`, without the boot loader where it
-/// differs from one machine to the other. The graphical writers of a computer open `.xz`.
+/// differs from one machine to the other.
 pub fn card_name(family: &str, version: &str) -> String {
     format!(
-        "bathynomos-installer-{family}_{version}.{}.raw.xz",
+        "bathynomos-installer-{family}_{version}.{}.raw.zst",
         Arch::Arm64.name()
     )
 }
@@ -154,20 +154,8 @@ pub fn file_names(dir: &Path) -> Result<Vec<String>> {
     Ok(names)
 }
 
-/// Compresses `file` into `compressed`, whose name says how.
+/// Compresses `file` into `compressed`, as systemd-sysupdate reads it.
 pub fn compress(file: &Path, compressed: &Path) -> Result<()> {
-    if is_xz(compressed) {
-        let output = File::create(compressed)
-            .with_context(|| format!("failed to create {}", compressed.display()))?;
-        // Nearly all of an image is compressed already: a higher level takes ten times longer
-        // and saves almost nothing.
-        return run_command(
-            Command::new("xz")
-                .args(["--quiet", "--threads=0", "-1", "--stdout"])
-                .arg(file)
-                .stdout(output),
-        );
-    }
     run_command(
         Command::new("zstd")
             .args(["--quiet", "--force", "-T0", "-10", "-o"])
@@ -178,26 +166,12 @@ pub fn compress(file: &Path, compressed: &Path) -> Result<()> {
 
 /// Writes to `file` what `compressed` holds.
 pub fn decompress(compressed: &Path, file: &Path) -> Result<()> {
-    if is_xz(compressed) {
-        let output =
-            File::create(file).with_context(|| format!("failed to create {}", file.display()))?;
-        return run_command(
-            Command::new("xz")
-                .args(["--quiet", "--decompress", "--stdout"])
-                .arg(compressed)
-                .stdout(output),
-        );
-    }
     run_command(
         Command::new("zstd")
             .args(["--quiet", "--decompress", "-o"])
             .arg(file)
             .arg(compressed),
     )
-}
-
-fn is_xz(file: &Path) -> bool {
-    file.extension().is_some_and(|extension| extension == "xz")
 }
 
 /// Writes the list of hashes of `files`, which are in `dir`.
@@ -294,22 +268,6 @@ mod tests {
         let files = of_family(&all)?;
         assert_eq!(files.loaders, loaders);
         assert_eq!(files.count(), 6);
-        Ok(())
-    }
-
-    #[test]
-    fn what_is_compressed_comes_back() -> Result<()> {
-        let dir = tempfile::tempdir()?;
-        let (file, back) = (dir.path().join("image"), dir.path().join("back"));
-        fs::write(&file, [7; 4096])?;
-        for name in ["image.zst", "image.xz"] {
-            let compressed = dir.path().join(name);
-            compress(&file, &compressed)?;
-            assert!(fs::metadata(&compressed)?.len() < 4096);
-            decompress(&compressed, &back)?;
-            assert_eq!(fs::read(&back)?, [7; 4096]);
-            fs::remove_file(&back)?;
-        }
         Ok(())
     }
 }

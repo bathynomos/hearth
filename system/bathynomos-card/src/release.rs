@@ -119,7 +119,7 @@ mod tests {
 
     const LIST: &str = "\
 01  bathynomos-h700_0.3.0.arm64.efi
-02  bathynomos-installer-h700_0.3.0.arm64.raw.xz
+02  bathynomos-installer-h700_0.3.0.arm64.raw.zst
 03  bathynomos-installer_0.3.0.arm64.raw.zst
 04  bathynomos-installer_0.3.0.x86-64.raw.zst
 05  bathynomos-loader-h700_0.3.0.rg35xx-h.bin

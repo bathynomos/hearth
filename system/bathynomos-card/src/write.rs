@@ -204,7 +204,7 @@ dd if="$file" of=/dev/stdout bs=1 seek="${offset:-0}" conv=notrunc status=none
             fs::write(at.join("pull"), PULL)?;
             fs::set_permissions(at.join("pull"), Permissions::from_mode(0o755))?;
             fs::write(
-                at.join("bathynomos-installer-h700_0.3.0.arm64.raw.xz"),
+                at.join("bathynomos-installer-h700_0.3.0.arm64.raw.zst"),
                 vec![1; START / 2],
             )?;
             fs::write(at.join("disk"), vec![7; 2 * START])?;
