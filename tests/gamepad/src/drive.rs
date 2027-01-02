@@ -2001,6 +2001,7 @@ impl Driver {
         self.press_all(&[Press::Down; LIST_END])?;
         self.press_all(&[Press::Up, Press::Up, Press::Up, Press::A])?;
         self.wait(&[RELEASE_FOUND])?;
+        self.rest();
         // The maker, whose row opens over its two consoles, then the second of them.
         self.press_all(&[Press::A, Press::Down, Press::Down])?;
         self.capture("other-consoles")?;

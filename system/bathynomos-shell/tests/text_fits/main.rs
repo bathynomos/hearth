@@ -18,7 +18,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use bathynomos_achievements::talk::End;
-use bathynomos_card::machines::MACHINES;
+use bathynomos_card::machines;
 use bathynomos_card::release::{Release, Source};
 use bathynomos_components::Component;
 use bathynomos_design::avatars::COLLECTIONS;
@@ -1355,7 +1355,10 @@ fn other_console(check: &mut Check, scale: UiScale) -> Result<()> {
                 source,
                 release: Release {
                     version: "10.12.14".into(),
-                    machines: MACHINES.iter().map(|machine| machine.id).collect(),
+                    machines: machines::MACHINES
+                        .iter()
+                        .map(|machine| machine.id)
+                        .collect(),
                 },
             }));
             console.presses(&vec![Action::Down; downs]);

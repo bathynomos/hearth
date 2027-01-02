@@ -13,8 +13,6 @@ Type=oneshot
 # program starts: nothing else gives it the right to write on a disk.
 User=bathynomos
 ExecStart=/usr/bin/bathynomos-card
-# A disk that is not whole starts nothing, whatever ended the program.
-ExecStopPost=/usr/bin/bathynomos-card undo
 StandardOutput=file:/dev/%I
 StandardError=journal
 # A game goes on meanwhile.
@@ -25,6 +23,8 @@ IOWeight=20
 # taking the memory of a game.
 MemoryHigh=96M
 MemoryMax=192M
+# The program outlives systemd-pull, and erases what is not whole.
+OOMPolicy=continue
 TasksMax=32
 
 # What comes from the network is decompressed here.

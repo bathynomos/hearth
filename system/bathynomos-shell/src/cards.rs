@@ -176,24 +176,30 @@ async fn go_on(
     holds: &Sender<Hold>,
     report: impl Fn(u8),
 ) -> Result<(), Error> {
-    let found = drives::named(disk).await.unwrap_or_else(|error| {
-        error!(%error, "the card being written is not known");
-        None
-    });
-    if let Some(disk) = &found {
-        let left_alone = async {
-            drives::hold(disk, holds).await?;
-            drives::unmount(disk).await
-        };
-        if let Err(error) = left_alone.await {
-            error!(%error, "the card being written may be mounted");
-        }
-    }
-    let written = write(|| bus::system_waiting(None), disk, exchange, report).await;
+    // At once: the unit would start again if it ended before it is waited for.
+    let written = write(|| bus::system_waiting(None), disk, exchange, report);
+    let (written, found) = future::join(written, leave_alone(disk, holds)).await;
     if let Some(disk) = found {
         release(disk.drive, Now::ForAnotherConsole, holds).await;
     }
     written
+}
+
+/// Keeps the disk named `name` from being mounted until its release.
+async fn leave_alone(name: &str, holds: &Sender<Hold>) -> Option<Disk> {
+    let found = drives::named(name).await.unwrap_or_else(|error| {
+        error!(%error, "the card being written is not known");
+        None
+    });
+    let disk = found?;
+    let unmounted = async {
+        drives::hold(&disk, holds).await?;
+        drives::unmount(&disk).await
+    };
+    if let Err(error) = unmounted.await {
+        error!(%error, "the card being written may be mounted");
+    }
+    Some(disk)
 }
 
 async fn release(drive: String, now: Now, holds: &Sender<Hold>) {

@@ -5,10 +5,11 @@ use std::fs::{self, File};
 use std::io;
 use std::os::unix::fs::{FileExt as _, FileTypeExt as _};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::{Context as _, Result, ensure};
 use serde::{Deserialize, Serialize};
-use tracing::info;
+use tracing::{error, info};
 
 use crate::machines::Machine;
 use crate::pull::Pull;
@@ -77,30 +78,41 @@ impl Exchange {
     }
 }
 
-/// Writes what is asked to `disk`, which is all of a disk.
-pub fn write(exchange: &Exchange, disk: &File) -> Result<()> {
+/// Writes what is asked to `disk`, which is all of a disk, unless `stops` becomes true.
+pub fn write(exchange: &Exchange, disk: &File, stops: &AtomicBool) -> Result<()> {
     ensure!(
         disk.metadata()?.file_type().is_block_device(),
         "the standard output is not a disk"
     );
-    write_with(&Pull::default(), exchange, disk, &sequence::of)
+    write_with(&Pull::default(), exchange, disk, &sequence::of, stops)
 }
 
-/// Erases the start of `disk`, whose writing was cut short, so that no console starts from
-/// a part of the system.
-pub fn undo(exchange: &Exchange, disk: &File) -> Result<()> {
-    undo_with(exchange, disk, &sequence::of)
-}
-
-fn undo_with(
+fn write_with(
+    pull: &Pull,
     exchange: &Exchange,
     disk: &File,
     sequence: &impl Fn(&File) -> io::Result<u64>,
+    stops: &AtomicBool,
 ) -> Result<()> {
-    ensure_same(&exchange.asked()?, disk, sequence)?;
-    disk.write_all_at(&vec![0; START], 0)
-        .and_then(|()| disk.sync_all())
-        .context("the disk may start a console with a part of the system")
+    let asked = exchange.asked()?;
+    let is_same = || ensure_same(&asked, disk, sequence);
+    let may_go_on = || {
+        ensure!(!stops.load(Ordering::Relaxed), "told to stop");
+        is_same()
+    };
+    let written = write_parts(pull, exchange, &asked.request, disk, &may_go_on);
+    // No console may start from a part of the system.
+    if written.is_err()
+        && let Err(error) = is_same().and_then(|()| erase_start(disk))
+    {
+        error!("what is on the disk stays there: {error:#}");
+    }
+    written
+}
+
+fn erase_start(disk: &File) -> Result<()> {
+    disk.write_all_at(&vec![0; START], 0)?;
+    Ok(disk.sync_all()?)
 }
 
 /// Fails unless `disk` is the one that the player agreed to erase.
@@ -117,15 +129,13 @@ fn ensure_same(
     Ok(())
 }
 
-fn write_with(
+fn write_parts(
     pull: &Pull,
     exchange: &Exchange,
+    request: &Request,
     disk: &File,
-    sequence: &impl Fn(&File) -> io::Result<u64>,
+    may_go_on: &impl Fn() -> Result<()>,
 ) -> Result<()> {
-    let asked = exchange.asked()?;
-    let request = &asked.request;
-    let is_same = || ensure_same(&asked, disk, sequence);
     let machine = Machine::find(&request.machine)
         .with_context(|| format!("no machine is called {}", request.machine))?;
     info!(machine.id, request.version, "writing");
@@ -137,7 +147,7 @@ fn write_with(
             part.offset,
             disk.try_clone()?.into(),
             &socket,
-            is_same,
+            may_go_on,
             |read| {
                 // The image is nearly all of it.
                 if part.offset.is_none()
@@ -151,6 +161,7 @@ fn write_with(
     }
     disk.sync_all()
         .context("the disk does not keep what it is given")?;
+    may_go_on()?;
     info!("written");
     Ok(())
 }
@@ -221,7 +232,15 @@ dd if="$file" of=/dev/stdout bs=1 seek="${offset:-0}" conv=notrunc status=none
 
         /// Writes a disk that the kernel counts as `sequence`.
         fn write(&self, sequence: u64) -> Result<()> {
-            write_with(&self.pull, &self.exchange, &self.disk()?, &|_| Ok(sequence))
+            self.write_as(&|_| Ok(sequence), &AtomicBool::new(false))
+        }
+
+        fn write_as(
+            &self,
+            sequence: &impl Fn(&File) -> io::Result<u64>,
+            stops: &AtomicBool,
+        ) -> Result<()> {
+            write_with(&self.pull, &self.exchange, &self.disk()?, sequence, stops)
         }
 
         fn content(&self) -> io::Result<Vec<u8>> {
@@ -246,7 +265,6 @@ dd if="$file" of=/dev/stdout bs=1 seek="${offset:-0}" conv=notrunc status=none
     fn a_card_that_is_not_whole_starts_nothing() -> TestResult {
         let bench = Bench::new()?;
         assert!(bench.write(SEQUENCE).is_err(), "the loader is missing");
-        undo_with(&bench.exchange, &bench.disk()?, &|_| Ok(SEQUENCE))?;
         let disk = bench.content()?;
         assert!(disk[..START].iter().all(|&byte| byte == 0));
         assert_eq!(disk[START], 7);
@@ -256,7 +274,7 @@ dd if="$file" of=/dev/stdout bs=1 seek="${offset:-0}" conv=notrunc status=none
     #[test]
     fn only_a_disk_is_written() -> TestResult {
         let bench = Bench::new()?;
-        assert!(write(&bench.exchange, &bench.disk()?).is_err());
+        assert!(write(&bench.exchange, &bench.disk()?, &AtomicBool::new(false)).is_err());
         assert_eq!(bench.content()?, vec![7; 2 * START]);
         Ok(())
     }
@@ -264,33 +282,46 @@ dd if="$file" of=/dev/stdout bs=1 seek="${offset:-0}" conv=notrunc status=none
     #[test]
     fn a_disk_that_took_the_name_of_the_chosen_one_is_left_as_it_is() -> TestResult {
         let bench = Bench::new()?;
-        let another = |_: &File| Ok(SEQUENCE + 1);
         assert!(bench.write(SEQUENCE + 1).is_err());
-        assert!(undo_with(&bench.exchange, &bench.disk()?, &another).is_err());
         assert_eq!(bench.content()?, vec![7; 2 * START]);
         Ok(())
     }
 
+    /// What is written first, then nothing more.
+    const STALLED: &str = "#!/bin/sh\nprintf part\nexec sleep 60\n";
+
     #[test]
-    fn a_card_changed_during_the_writing_ends_it() -> TestResult {
+    fn a_card_changed_during_the_writing_is_left_as_it_is() -> TestResult {
         let bench = Bench::new()?;
-        fs::write(
-            bench.directory.path().join("pull"),
-            "#!/bin/sh\nexec sleep 60\n",
-        )?;
+        fs::write(bench.directory.path().join("pull"), STALLED)?;
         let asked = Cell::new(0);
         let sequence = |_: &File| {
             asked.set(asked.get() + 1);
-            Ok(if asked.get() > 1 {
-                SEQUENCE + 1
-            } else {
-                SEQUENCE
-            })
+            // Once before the start, then while it writes.
+            Ok(SEQUENCE + u64::from(asked.get() > 2))
         };
         let start = Instant::now();
-        let written = write_with(&bench.pull, &bench.exchange, &bench.disk()?, &sequence);
+        let written = bench.write_as(&sequence, &AtomicBool::new(false));
         assert!(written.is_err());
         assert!(start.elapsed() < Duration::from_secs(30));
+        assert_eq!(bench.content()?[..5], *b"part\x07");
+        Ok(())
+    }
+
+    #[test]
+    fn a_writing_told_to_stop_leaves_nothing_to_start_from() -> TestResult {
+        let bench = Bench::new()?;
+        fs::write(bench.directory.path().join("pull"), STALLED)?;
+        let (stops, asked) = (AtomicBool::new(false), Cell::new(0));
+        let sequence = |_: &File| {
+            asked.set(asked.get() + 1);
+            stops.store(asked.get() > 1, Ordering::Relaxed);
+            Ok(SEQUENCE)
+        };
+        let start = Instant::now();
+        assert!(bench.write_as(&sequence, &stops).is_err());
+        assert!(start.elapsed() < Duration::from_secs(30));
+        assert!(bench.content()?[..START].iter().all(|&byte| byte == 0));
         Ok(())
     }
 
