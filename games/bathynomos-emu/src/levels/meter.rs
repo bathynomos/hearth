@@ -188,6 +188,13 @@ impl Meter {
     }
 }
 
+/// Whether the GPU told of most of the `frames`, when it told of `told` and counted some time
+/// for `counted`. One whose clock counts nothing for most of them tells of none; a game may
+/// leave the GPU nothing to do every other frame.
+pub fn is_timed(told: u64, counted: u64, frames: u64) -> bool {
+    told * 2 >= frames && counted * 4 >= frames.max(1)
+}
+
 /// A span of play.
 #[derive(Debug, Default)]
 struct Span {
@@ -232,11 +239,9 @@ impl Span {
         1.0 - self.shown as f64 / (self.lasted(now).as_secs_f64() * rate)
     }
 
-    /// Whether the GPU told of most frames. One whose clock counts nothing for most of them
-    /// tells of none; a game may leave the GPU nothing to do every other frame.
     fn is_timed(&self) -> bool {
         let counted = self.drawn.iter().filter(|time| !time.is_zero()).count();
-        self.drawn.len() as u64 * 2 >= self.played && counted as u64 * 4 >= self.played.max(1)
+        is_timed(self.drawn.len() as u64, counted as u64, self.played)
     }
 
     /// What the GPU takes for a frame on average, if it can tell.
