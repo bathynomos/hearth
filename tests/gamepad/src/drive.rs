@@ -85,6 +85,14 @@ const DEVICE_AWAY: Event = shell("a device of the home no longer answers");
 const GAME_TAKEN: Event = shell("another console takes a game");
 const GAME_PROPOSED: Event = shell("a console sends a game");
 const GAME_ARRIVED: Event = shell("a game that was asked for is here");
+const SOMEONE_TO_PLAY_WITH: Event = Event {
+    fields: &[("PLAYERS", "1")],
+    ..shell("who can be played with")
+};
+const PLAYERS_AGREED: Event = shell("two consoles play together");
+const GAME_LINKED: Event = Engine::GameHost.event("linked to another console");
+const OTHER_GAME_HEARD: Event = Engine::GameHost.event("the other game is heard");
+const LINK_ENDED: Event = Engine::GameHost.event("no longer linked");
 const ONE_GAME_WAITS: Event = Event {
     fields: &[("IMPORTED", "1"), ("UPDATED", "1"), ("FAILED", "0")],
     ..IMPORT_FINISHED
@@ -443,6 +451,8 @@ const STEPS: &str = "/run/steps";
 /// Waits for the drive of another console, which boots, pairs with a third one or plays
 /// meanwhile.
 const OTHER_CONSOLE_TIMEOUT: Duration = Duration::from_secs(600);
+/// How long two linked games exchange bytes.
+const LINKED_TIME: Duration = Duration::from_secs(5);
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
 /// The same for what a command tells.
 const OTHERS_POLL_INTERVAL: Duration = Duration::from_secs(1);
@@ -1590,6 +1600,62 @@ impl Driver {
     pub fn wait_for_the_game_asked_for(&mut self) -> Result<()> {
         self.wait_for(OTHER_CONSOLE_TIMEOUT, GAME_ARRIVED)?;
         self.capture("game-arrived")
+    }
+
+    /// From the game, asks the player of the other console to play together.
+    pub fn ask_to_play_together(&mut self) -> Result<()> {
+        self.choose_over_close_game()?;
+        self.wait_for(OTHER_CONSOLE_TIMEOUT, SOMEONE_TO_PLAY_WITH)?;
+        self.capture("play-with-whom")?;
+        self.controller.press(Press::A)
+    }
+
+    /// Takes the question of the other player, which comes over the game.
+    pub fn agree_to_play_together(&mut self) -> Result<()> {
+        self.wait_for(OTHER_CONSOLE_TIMEOUT, INPUT_TO_SHELL)?;
+        self.capture("asked-to-play")?;
+        self.controller.press(Press::A)
+    }
+
+    /// Waits until both players agreed and the game goes on, linked.
+    pub fn wait_for_the_link(&mut self) -> Result<()> {
+        let linked = [PLAYERS_AGREED, GAME_LINKED, INPUT_TO_GAME];
+        self.wait_up_to(OTHER_CONSOLE_TIMEOUT, &linked, &[])?;
+        println!("linked");
+        Ok(())
+    }
+
+    /// Has the game for two send bytes to the other one from now on.
+    pub fn send_to_the_other_game(&mut self) -> Result<()> {
+        // Start, which no dialog takes on the way to the game.
+        self.controller.press(Press::Menu)
+    }
+
+    /// Waits until something of the other game came, then lets both play on for a while.
+    pub fn hear_the_other_game(&mut self) -> Result<()> {
+        self.wait(&[OTHER_GAME_HEARD])?;
+        thread::sleep(LINKED_TIME);
+        Ok(())
+    }
+
+    /// From the game, ends its link with the other one.
+    pub fn stop_playing_together(&mut self) -> Result<()> {
+        self.choose_over_close_game()?;
+        self.wait(&[LINK_ENDED, INPUT_TO_GAME])
+    }
+
+    /// Waits until the other player stopped playing together.
+    pub fn wait_for_the_end_of_the_link(&mut self) -> Result<()> {
+        self.wait_for(OTHER_CONSOLE_TIMEOUT, LINK_ENDED)
+    }
+
+    /// From the game, chooses the entry of quick access over Close game.
+    fn choose_over_close_game(&mut self) -> Result<()> {
+        self.controller.hold(Press::Home)?;
+        self.wait(&[INPUT_TO_SHELL])?;
+        // Then Sleep and Power, the last two entries.
+        self.press_all(&[Press::Down; LIST_END])?;
+        self.press_all(&[Press::Up, Press::Up, Press::Up, Press::A])
     }
 
     fn wait_for(&mut self, time: Duration, event: Event) -> Result<()> {

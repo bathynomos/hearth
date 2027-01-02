@@ -25,7 +25,7 @@ use crate::frame::{End, Frame, FrameError, Kind};
 use crate::link::{ASKS_AT_ONCE, CALLS_AT_ONCE, Outbox};
 use crate::message::{Answered, Ask, Asked, Call, Command, Reply, Start, Started};
 use crate::program::store::Remote;
-use crate::{Client, Notice, SOCKET_NAME};
+use crate::{Client, Notice, SOCKET_NAME, Services};
 use memory::{Echo, Memory, TestResult};
 
 const PORT: u16 = 4327;

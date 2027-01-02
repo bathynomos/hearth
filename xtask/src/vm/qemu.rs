@@ -3,6 +3,7 @@
 use std::fs::OpenOptions;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::Duration;
 
 use anyhow::{Result, bail};
 use serde::Serialize;
@@ -157,6 +158,9 @@ pub struct SharedNetwork {
     pub consoles: u32,
     /// Holds the socket of each cable, and [`STEPS`].
     pub directory: PathBuf,
+    /// The longest that the cable of a console other than the first holds back what goes each
+    /// way.
+    pub delay: Option<Duration>,
 }
 
 impl SharedNetwork {
@@ -399,6 +403,15 @@ pub fn args(config: &Config<'_>) -> Vec<String> {
             push("-netdev", netdev);
         }
         let console = network.console;
+        if let Some(delay) = network.delay.filter(|_| console > 1) {
+            push(
+                "-object",
+                format!(
+                    "filter-buffer,id=delay,netdev=cable,interval={}",
+                    delay.as_micros()
+                ),
+            );
+        }
         push(
             "-device",
             format!(
@@ -856,6 +869,7 @@ mod tests {
                 console,
                 consoles: 3,
                 directory: "/n".into(),
+                delay: None,
             }
             .netdevs()
         };

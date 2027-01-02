@@ -91,7 +91,7 @@ pub(crate) enum Command {
     HoldGames(bool),
 }
 
-/// A call of [`Store`](bathynomos_peer::Store).
+/// A call of [`Store`](bathynomos_peer::Store), or of [`Services::link`](crate::Services::link).
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum Call {
@@ -165,6 +165,10 @@ pub(crate) enum Call {
     },
     KeepsGame(GameKey),
     RemoveGame(GameKey),
+    Link {
+        from: PublicKey,
+        about: String,
+    },
 }
 
 impl Call {
@@ -183,7 +187,7 @@ impl Call {
     }
 }
 
-/// A call of [`Services`](bathynomos_peer::Services).
+/// A call of [`Services::answer`](crate::Services::answer).
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 pub(crate) struct Ask {
     pub from: PublicKey,
@@ -217,6 +221,8 @@ pub(crate) enum Reply {
     Reception(Reception),
     Is(bool),
     Told(Option<String>),
+    /// Whether there is one, whose descriptor comes with the frame.
+    Socket(bool),
     Failed(Fault),
 }
 
@@ -256,6 +262,13 @@ impl From<Fault> for StoreError {
             Fault::Other(text) => Self::Other(text),
         }
     }
+}
+
+/// A game to link, whose socket comes with the frame.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+pub(crate) struct Linked {
+    pub device: PublicKey,
+    pub about: String,
 }
 
 /// A request for another device.

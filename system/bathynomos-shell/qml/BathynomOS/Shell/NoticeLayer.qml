@@ -235,6 +235,11 @@ Item {
                 case Shell.SaveOnItsWay:
                 case Shell.ReceiverIsOff:
                     return "devices";
+                case Shell.PlayDeclined:
+                case Shell.NotLinked:
+                    return "users";
+                case Shell.PartnerPaused:
+                    return "pause";
                 case Shell.GameComes:
                 case Shell.GameProposed:
                 case Shell.GameMadeReady:

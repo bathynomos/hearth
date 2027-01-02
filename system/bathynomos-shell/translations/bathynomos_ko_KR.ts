@@ -2179,6 +2179,41 @@
     </message>
 </context>
 <context>
+    <name>Invitation</name>
+    <message>
+        <source>Play with %1</source>
+        <extracomment>The player waits for someone to play with: %1 is their name.</extracomment>
+        <translation>%1 님과 플레이</translation>
+    </message>
+    <message>
+        <source>Play with %1?</source>
+        <extracomment>The player is asked whether to play with someone: %1 is their name.</extracomment>
+        <translation>%1 님과 플레이할까요?</translation>
+    </message>
+    <message>
+        <source>Waiting for an answer from %1…</source>
+        <extracomment>%1 is the name of the player who is asked whether to play.</extracomment>
+        <translation>%1 님의 응답을 기다리는 중…</translation>
+    </message>
+    <message>
+        <source>%1 wants to play with you.</source>
+        <extracomment>%1 is the name of the player who asks to play together.</extracomment>
+        <translation>%1 님이 함께 플레이하고 싶어 해요.</translation>
+    </message>
+    <message>
+        <source>Both of your games are waiting for another player.</source>
+        <translation>두 게임 모두 다른 플레이어를 기다리고 있어요.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>취소</translation>
+    </message>
+    <message>
+        <source>Not now</source>
+        <translation>나중에</translation>
+    </message>
+</context>
+<context>
     <name>JoinDialog</name>
     <message>
         <source>Cancel</source>
@@ -2718,6 +2753,36 @@
     </message>
 </context>
 <context>
+    <name>PartnerList</name>
+    <message>
+        <source>Back</source>
+        <translation>뒤로</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>선택</translation>
+    </message>
+    <message>
+        <source>Play with whom?</source>
+        <extracomment>The title of the list of the players on other consoles.</extracomment>
+        <translation>누구와 플레이할까요?</translation>
+    </message>
+    <message>
+        <source>Nobody is there for now. On another paired console, open a game that can play with this one.</source>
+        <translation>아직 아무도 없어요. 페어링된 다른 본체에서 이 게임과 함께 플레이할 수 있는 게임을 여세요.</translation>
+    </message>
+    <message>
+        <source>Searching…</source>
+        <extracomment>While the console looks for other players.</extracomment>
+        <translation>검색 중…</translation>
+    </message>
+    <message>
+        <source>%1 · %2</source>
+        <extracomment>%1 is the title of a game that someone plays, and %2 the name of their console.</extracomment>
+        <translation>%1 · %2</translation>
+    </message>
+</context>
+<context>
     <name>PlayerOrderStage</name>
     <message>
         <source>Back</source>
@@ -2951,6 +3016,11 @@
         <source>Change disc</source>
         <extracomment>Opens the list of the discs of a game that comes on several.</extracomment>
         <translation>디스크 교체</translation>
+    </message>
+    <message>
+        <source>Stop playing together</source>
+        <extracomment>Ends the link of a game with that of a player on another console.</extracomment>
+        <translation>함께 플레이 끝내기</translation>
     </message>
     <message>
         <source>Close app</source>
@@ -5353,6 +5423,11 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>업데이트</translation>
     </message>
     <message>
+        <source>Play together</source>
+        <extracomment>Plays a game with someone on another console.</extracomment>
+        <translation>함께 플레이</translation>
+    </message>
+    <message>
         <source>RetroAchievements username</source>
         <extracomment>The title of the screen where the player types the name of their account of RetroAchievements.</extracomment>
         <translation>RetroAchievements 사용자 이름</translation>
@@ -5400,6 +5475,21 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>The catalogue couldn&apos;t be added</source>
         <translation>카탈로그를 추가하지 못했어요</translation>
+    </message>
+    <message>
+        <source>%1 can&apos;t play right now</source>
+        <extracomment>%1 is the name of a player who was asked to play together.</extracomment>
+        <translation>%1 님은 지금 플레이할 수 없어요</translation>
+    </message>
+    <message>
+        <source>You couldn&apos;t be connected with %1</source>
+        <extracomment>%1 is the name of a player on another console.</extracomment>
+        <translation>%1 님과 연결하지 못했어요</translation>
+    </message>
+    <message>
+        <source>%1 paused the game. It will go on once they are back.</source>
+        <extracomment>%1 is the name of the player that the game is played with, on another console.</extracomment>
+        <translation>%1 님이 게임을 일시 중지했어요. 돌아오면 이어져요.</translation>
     </message>
     <message>
         <source>There is no such file on the USB drive or the console</source>

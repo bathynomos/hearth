@@ -68,6 +68,7 @@ mod sound_output;
 mod storage;
 #[cfg(test)]
 pub(crate) mod tests;
+mod together;
 mod touch;
 pub mod transfers;
 mod update;
@@ -86,7 +87,8 @@ use bathynomos_design::text_entry::{
 };
 use bathynomos_games::{
     BackButtons, ButtonLayout, ButtonMarks, ButtonPlaces, ConsoleButtons, ControllerHints, Exit,
-    GameButton, GameId, PadButton, ProfileId, ProgramSettings, SaveError, SeenButtons, SystemId,
+    GameButton, GameId, GameLink, PadButton, ProfileId, ProgramSettings, SaveError, SeenButtons,
+    SystemId,
 };
 use bathynomos_library::{
     Additions, Game, GamesDriveId, Place as GamesPlace, Play, Profile, Transfer, TransferId,
@@ -96,7 +98,7 @@ use bathynomos_wireless::{bluetooth, network as wireless};
 use crate::clock::{ClockCommand, Date, Time, TimeZones};
 use crate::drawing::Drawing;
 use crate::drives::{Drive, DriveId, GamesDrives};
-use crate::home_devices::DeviceId;
+use crate::home_devices::{DeviceId, LinkEnd};
 use crate::home_keeper::Local;
 use crate::importer::{Report, VersionCommand};
 use crate::installation::{self, Disk};
@@ -141,6 +143,7 @@ use settings::Conditions;
 use sleep_eye::SleepEye;
 use sound_output::OutputChange;
 use storage::Storage;
+use together::Together;
 use touch::Touched;
 use transfers::{Event, Order, Run, RunId, Transfers};
 
@@ -196,6 +199,7 @@ pub use sleep_eye::EyePhase;
 pub use sorting::{Filter, SortingRow};
 pub use sound_output::{SETTLE_MS, SoundOutput};
 pub use storage::Room;
+pub use together::{Invitation, InvitationStage};
 pub use touch::{Element, List, Touch};
 pub use transfers::{
     Entry, Event as TransferEvent, Order as TransferOrder, Phase, RunId as TransferRun, Speed,
@@ -446,6 +450,11 @@ pub enum Input {
     SaveError(Option<SaveError>),
     /// The disc drive of the open game's console, at first and at each change.
     Discs(Discs),
+    /// The link of the open game with that of another console, at first and at each change;
+    /// nothing of a game that cannot be linked.
+    GameLink(GameLink),
+    /// The open game did not take the link of an [`Effect::LinkGame`].
+    GameNotLinked,
     /// Whether the console does not keep up with a game, by the last times it was
     /// played.
     Slow {
@@ -649,6 +658,8 @@ impl Input {
                 | Self::Discs(_)
                 | Self::Slow { .. }
                 | Self::DiscNotTaken
+                | Self::GameLink(_)
+                | Self::GameNotLinked
                 | Self::GameStartFailed(_)
                 | Self::GameEffectFailed
                 | Self::GameStopFailed
@@ -733,6 +744,11 @@ pub enum Effect {
     /// Puts the disc at this place in the discs of the open game in the drive
     /// of its console. `Input::Discs` tells what comes of it, or `Input::DiscNotTaken`.
     ChangeDisc(usize),
+    /// Links the open game to that of another console. `Input::GameLink` tells that it is, or
+    /// `Input::GameNotLinked` that it is not.
+    LinkGame(LinkEnd),
+    /// Ends that link; `Input::GameLink` tells once it did.
+    UnlinkGame,
     /// An `Input::Volume` answers it once it is in effect.
     SetVolume(Volume),
     /// In percent; an `Input::Brightness` answers it once it is in effect.
@@ -935,6 +951,10 @@ pub enum MenuEntry {
     Keyboard,
     /// Lists the discs of the game in front.
     ChangeDisc,
+    /// Lists those that the game in front can be played with, on other consoles.
+    PlayTogether,
+    /// Ends the link of that game with the one of another console.
+    StopPlayingTogether,
     CloseGame,
     /// Opens the page of the downloads, over home.
     Downloads,
@@ -956,7 +976,13 @@ impl MenuEntry {
     fn is_about_the_game(self) -> bool {
         matches!(
             self,
-            Self::Layout | Self::SwapScreens | Self::Keyboard | Self::ChangeDisc | Self::CloseGame
+            Self::Layout
+                | Self::SwapScreens
+                | Self::Keyboard
+                | Self::ChangeDisc
+                | Self::PlayTogether
+                | Self::StopPlayingTogether
+                | Self::CloseGame
         )
     }
 }
@@ -1728,6 +1754,9 @@ enum Accepts {
     Entry(MenuEntry),
     /// The disc at this place of the list.
     Disc(usize),
+    /// The player at this place of the list.
+    Partner(usize),
+    Invitation(InvitationStage),
     Button {
         dialog: Dialog,
         /// Why the game that it ends cannot save.
@@ -1941,6 +1970,7 @@ pub struct Shell {
     saves: Saves,
     /// The discs of the open game; none until its engine tells.
     discs: Option<Discs>,
+    together: Together,
     controllers: Controllers,
     controller_batteries: Vec<ControllerBattery>,
     no_controller: NoController,
@@ -2077,6 +2107,7 @@ impl Shell {
             notices: Notices::default(),
             saves: Saves::default(),
             discs: None,
+            together: Together::default(),
             controllers: Controllers::default(),
             controller_batteries: Vec::new(),
             no_controller: NoController::default(),
@@ -2628,6 +2659,7 @@ impl Shell {
     /// The entries of quick access; none while it is closed. Close game
     /// shows while a game is open or an installer runs, Keyboard over a
     /// program until it is open, Change disc over a game of several discs,
+    /// Play together over one that can be linked to that of another console,
     /// Swap screens over one of two screens, with Layout while they share a
     /// display, Screen while there is a choice of screens, Airplane mode on a
     /// console to carry, with a radio. Downloads shows while something comes.
@@ -2650,6 +2682,8 @@ impl Shell {
             (MenuEntry::SwapScreens, self.two_screen_game().is_some()),
             (MenuEntry::Keyboard, self.program_keyboard_offered()),
             (MenuEntry::ChangeDisc, self.discs().is_some()),
+            (MenuEntry::PlayTogether, self.plays_together()),
+            (MenuEntry::StopPlayingTogether, self.is_playing_together()),
             (MenuEntry::CloseGame, program_open),
             (MenuEntry::Downloads, self.downloads_offered()),
             (MenuEntry::Sleep, self.sleep_offered()),
@@ -2861,12 +2895,13 @@ impl Shell {
         self.power_menu.map(|menu| menu.focus)
     }
 
-    /// Whether the power menu, the dialog about lost controllers or the critical
-    /// battery dialog is open, over the screen and its own layers.
+    /// Whether the power menu, the dialog about lost controllers, the one of a
+    /// critical battery or an invitation to play is open, over the screen and its own layers.
     pub fn system_layer_open(&self) -> bool {
         self.power_menu.is_some()
             || self.lost_controllers.is_open()
             || self.critical_dialog.is_some()
+            || self.invitation().is_some()
     }
 
     /// The players whose controllers went during the game in front, which the
@@ -2902,10 +2937,12 @@ impl Shell {
         self.dialog_holds_game() && self.game_in_front()
     }
 
-    /// Whether the dialog of a critical battery or of lost controllers keeps a
-    /// game paused, the latter from the loss on: it may have to wait to open.
+    /// Whether an invitation to play, or the dialog of a critical battery or of
+    /// lost controllers, keeps a game paused, the latter from the loss on: it
+    /// may have to wait to open.
     fn dialog_holds_game(&self) -> bool {
         self.critical_dialog.is_some()
+            || self.invitation().is_some()
             || self.lost_controllers.is_open()
             || self.lost_controllers.any() && self.misses_controllers()
     }
@@ -3387,6 +3424,7 @@ impl Shell {
             .turn_off_built_in_keyboards(self.does_without_built_in_keyboards());
         effects.extend(self.follow_controllers());
         self.settle_lost_dialog();
+        effects.extend(self.settle_together());
         effects.extend(self.pause_under_layers());
         effects.extend(self.resume_if_due());
         if (self.sleep_offered() && !sleep_offered) || self.displays.picture_on_panel() != on_panel
@@ -3445,6 +3483,8 @@ impl Shell {
         if self.discs().is_none() {
             self.disc_menu = None;
         }
+        effects.extend(self.follow_together());
+        self.follow_partner_pause();
         effects.extend(self.follow_earlier_saves());
         self.settle_earlier_saves();
         self.settle_achievements();
@@ -3690,7 +3730,7 @@ impl Shell {
     /// quick access, a dialog over it, the options of a transfer, the power
     /// menu, the no-controller layer, the dialog about lost controllers, and
     /// that of a critical battery.
-    fn layers(&self) -> [bool; 14] {
+    fn layers(&self) -> [bool; 16] {
         let options = self.options();
         let (over_home, menu, over_menu) = match self.screen {
             Screen::Home { dialog, .. }
@@ -3726,6 +3766,8 @@ impl Shell {
             self.transfer_options().is_some(),
             self.elsewhere_layer_open(),
             self.disc_menu.is_some(),
+            self.partner_list().is_some(),
+            self.invitation().is_some(),
             self.power_menu.is_some(),
             self.no_controller.is_open(),
             self.lost_controllers.is_open(),
@@ -4000,6 +4042,11 @@ impl Shell {
                 self.discs_changed(discs);
                 Vec::new()
             }
+            Input::GameLink(link) => {
+                self.game_link_changed(link);
+                Vec::new()
+            }
+            Input::GameNotLinked => self.game_not_linked(),
             Input::DiscNotTaken => {
                 self.tell_disc_not_changed();
                 Vec::new()
@@ -4789,6 +4836,12 @@ impl Shell {
         }
         if let Some(focus) = self.disc_menu {
             return Accepts::Disc(focus);
+        }
+        if let Some(focus) = self.partner_list() {
+            return Accepts::Partner(focus);
+        }
+        if let Some(invitation) = self.invitation() {
+            return Accepts::Invitation(invitation.stage);
         }
         match self.screen {
             Screen::Home {
@@ -5833,6 +5886,12 @@ impl Shell {
         if let Some(focus) = self.disc_menu {
             return self.act_disc_menu(focus, action, repeat);
         }
+        if let Some(focus) = self.partner_list() {
+            return self.act_partner_list(focus, action, repeat);
+        }
+        if self.invitation().is_some() {
+            return self.act_invitation(action, repeat);
+        }
         if self.screen.dialog_mut().is_some() {
             return self.act_dialog(action, repeat);
         }
@@ -5933,7 +5992,7 @@ impl Shell {
 
     /// A hold of HOME, or `quick`: opens quick access over the place, or
     /// closes it. A dialog that also opens over the menu, the power menu, a
-    /// dialog of the system, the close dialog or the list of discs, closes
+    /// dialog of the system, the close dialog, the list of discs or of players, closes
     /// with it, and never stays under it.
     fn toggle_menu(&mut self) -> Vec<Effect> {
         if self.request_pending() {
@@ -7549,6 +7608,14 @@ impl Shell {
                     self.disc_menu = self.discs().map(|discs| discs.current);
                     Vec::new()
                 }
+                Some(MenuEntry::PlayTogether) => {
+                    self.open_partner_list();
+                    Vec::new()
+                }
+                Some(MenuEntry::StopPlayingTogether) => {
+                    self.close_menu(over);
+                    vec![Effect::UnlinkGame]
+                }
                 Some(MenuEntry::Keyboard) => {
                     self.close_menu(over);
                     self.open_program_keyboard();
@@ -8284,6 +8351,7 @@ impl Shell {
         let focused = self.recent().slot(self.home.recent_focus);
         let saves = std::mem::take(&mut self.saves);
         self.discs = None;
+        self.together.end();
         let Some(session) = self.session.take() else {
             // The game a previous shell left can end before the first
             // `Foreground` lets it be adopted: there is nothing to adopt.

@@ -657,7 +657,13 @@ fn learn_player(db: &Connection, mut player: Player) -> Result<()> {
 
 /// Whether another device can have such a player.
 fn is_valid(player: &Player) -> bool {
-    let look = &player.look.value;
+    (1..=MAX_IDS).contains(&player.ids.len())
+        && player.look.revision.ancestors.len() <= MAX_ANCESTORS
+        && is_shown_look(&player.look.value)
+}
+
+/// Whether what another device says that a player looks like can be shown.
+pub fn is_shown_look(look: &PlayerLook) -> bool {
     let is_name = |name: &String| {
         name.trim() == name
             && (1..=MAX_PROFILE_NAME).contains(&name.chars().count())
@@ -670,9 +676,7 @@ fn is_valid(player: &Player) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'/' | b'.'))
         && !look.avatar.split('/').any(|part| part == "..")
         && !look.avatar.starts_with('/');
-    (1..=MAX_IDS).contains(&player.ids.len())
-        && player.look.revision.ancestors.len() <= MAX_ANCESTORS
-        && is_avatar
+    is_avatar
         && match (&look.name, look.number) {
             (Some(name), None) => is_name(name),
             (None, Some(number)) => number > 0,

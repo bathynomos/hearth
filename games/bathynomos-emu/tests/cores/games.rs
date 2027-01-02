@@ -4,6 +4,7 @@
 //! signature and fills the screen with colour A. No third-party game is
 //! stored or downloaded, and the test controls every byte the core sees.
 
+use bathynomos_test_game_boy as cartridge;
 use bathynomos_test_sega_8_bit::System;
 
 /// The bytes the games keep in their battery RAM.
@@ -402,44 +403,6 @@ pub fn md() -> Game {
     }
 }
 
-/// The board of a Game Boy cartridge with a battery, as its header names it.
-#[derive(Clone, Copy, Debug)]
-pub enum GameBoyBoard {
-    /// MBC5: battery RAM alone.
-    Mbc5 = 0x1B,
-    /// MBC3 with its clock.
-    Mbc3Clock = 0x10,
-    /// HuC3, whose clock is of another kind.
-    Huc3 = 0xFE,
-}
-
-/// The console a Game Boy cartridge is made for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum GameBoy {
-    Original,
-    Color,
-}
-
-/// A 32 KiB cartridge whose program is at $0150, with 8 KiB of battery-backed
-/// RAM at $a000. The place of the logo is left blank: SameBoy's boot ROMs do
-/// not check it.
-pub fn game_boy_rom(program: &[u8], console: GameBoy, board: GameBoyBoard) -> Vec<u8> {
-    let mut rom = vec![0; 0x8000];
-    rom[0x100..0x104].copy_from_slice(&[0x00, 0xC3, 0x50, 0x01]); // nop; jp $0150
-    rom[0x134..0x13F].copy_from_slice(b"BATHYN TEST");
-    rom[0x143] = match console {
-        GameBoy::Original => 0x00,
-        GameBoy::Color => 0xC0,
-    };
-    rom[0x147] = board as u8;
-    rom[0x149] = 0x02; // 8 KiB of RAM
-    rom[0x14D] = rom[0x134..0x14D]
-        .iter()
-        .fold(0u8, |sum, &byte| sum.wrapping_sub(byte).wrapping_sub(1));
-    rom[0x150..0x150 + program.len()].copy_from_slice(program);
-    rom
-}
-
 /// A Game Boy game that shows `first` or `again` as the colour of its blank
 /// background, set by `paint` from the registers b and c.
 fn game_boy_program(first: u16, again: u16, paint: &[u8]) -> Vec<u8> {
@@ -501,10 +464,10 @@ pub fn game_boy() -> Game {
     ];
     Game {
         file_name: "game.gb",
-        rom: game_boy_rom(
+        rom: cartridge::rom(
             &game_boy_program(DARK, LIGHT, &paint),
-            GameBoy::Original,
-            GameBoyBoard::Mbc5,
+            cartridge::Console::Original,
+            cartridge::Board::Mbc5,
         ),
         first: &[[0x55, 0x55, 0x55]],
         again: &[[0xAA, 0xAA, 0xAA]],
@@ -527,10 +490,10 @@ pub fn game_boy_color() -> Game {
     ];
     Game {
         file_name: "game.gbc",
-        rom: game_boy_rom(
+        rom: cartridge::rom(
             &game_boy_program(RED, BLUE, &paint),
-            GameBoy::Color,
-            GameBoyBoard::Mbc5,
+            cartridge::Console::Color,
+            cartridge::Board::Mbc5,
         ),
         first: &[[0xFF, 0x00, 0x00]],
         again: &[[0x00, 0x6B, 0xFF]],

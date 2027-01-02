@@ -17,11 +17,12 @@ use crate::devices::DeviceKind;
 use crate::discovery::Discovery;
 use crate::hub::Hub;
 use crate::key::{PublicKey, SecretKey};
+use crate::link::{self, LinkEnd};
 use crate::message::{ASK_LIMIT, Answer, BOOK_COVER_LIMIT, Request, SERVICE_LIMIT};
 use crate::pairing::{Digits, Introduction};
 use crate::shared::GameKey;
 use crate::store::Store;
-use crate::transport::{Guests, Transport, TransportError};
+use crate::transport::{Closing, Guests, Transport, TransportError};
 use crate::wire::CHUNK;
 use crate::{dial, session, wire};
 
@@ -39,7 +40,8 @@ pub struct NodeSettings {
 }
 
 /// A device paired outside the home: a friend's console. It may ask ([`Request::Ask`]), offer
-/// a game ([`Request::TakeGame`]) and get the files of those sent to it; nothing else.
+/// a game ([`Request::TakeGame`]), get the files of those sent to it, and link its game to one
+/// here ([`Request::Link`]); nothing else.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct Friend {
     pub key: PublicKey,
@@ -53,6 +55,12 @@ pub struct Friend {
 pub trait Services: Send + Sync + 'static {
     /// What a program of this console answers; `None` when nothing serves `service`.
     fn answer(&self, from: &PublicKey, service: &str, body: &str) -> Option<String>;
+
+    /// The end of the game here that is linked to that of the console `from`; `None` when no
+    /// player agreed to what `about` tells.
+    fn link(&self, _from: &PublicKey, _about: &str) -> Option<LinkEnd> {
+        None
+    }
 
     /// The books that this device keeps, if it keeps any.
     fn books(&self) -> Option<&dyn BookKeeper> {
@@ -191,8 +199,8 @@ pub enum RequestError {
     Lost,
     #[error("the device answered nothing that this one understands")]
     Misunderstood,
-    /// Files come with the save or the game that they belong to, and [`Node::read`] and
-    /// [`Node::book_cover`] give what books have.
+    /// Files come with the save or the game that they belong to, [`Node::read`] and
+    /// [`Node::book_cover`] give what books have, and [`Node::link`] links games.
     #[error("not a request to send alone")]
     NotAlone,
     #[error("what the device gave cannot be kept: {0}")]
@@ -395,7 +403,8 @@ impl Node {
             Request::File { .. }
             | Request::SmallFiles { .. }
             | Request::BookPart(_)
-            | Request::BookCover(_) => Err(RequestError::NotAlone),
+            | Request::BookCover(_)
+            | Request::Link { .. } => Err(RequestError::NotAlone),
             Request::Cover { game, size } => session::fetch_cover(hub, &session, game, size).await,
             request => {
                 match &request {
@@ -409,6 +418,34 @@ impl Node {
                 Ok(wire::ask(&session.connection, &request).await?.0)
             }
         }
+    }
+
+    /// Links a game to one of a console that is connected, whose player agreed to what `about`
+    /// tells. `end` is linked upon [`Answer::Done`], until one side is dropped or the
+    /// connection ends, and is dropped upon any other answer.
+    pub async fn link(
+        &self,
+        device: &PublicKey,
+        about: String,
+        end: LinkEnd,
+    ) -> Result<Answer, RequestError> {
+        if about.len() > ASK_LIMIT {
+            return Err(RequestError::TooLarge);
+        }
+        let hub = &self.0.hub;
+        let session = hub.session_with(device).ok_or(RequestError::Offline)?;
+        let request = Request::Link { about };
+        let (answer, mut sending, mut receiving) =
+            wire::open(&session.connection, &request).await?;
+        if answer == Answer::Done {
+            hub.spawn(async move {
+                if let Err(error) = link::carry(end, &mut sending, &mut receiving).await {
+                    tracing::warn!(%error, device = %session.peer.key, "a device misbehaves");
+                    session.connection.close(Closing::Misbehaved);
+                }
+            });
+        }
+        Ok(answer)
     }
 
     /// Some bytes of a book of a device that is connected. The answer says how many there are;

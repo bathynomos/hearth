@@ -126,6 +126,10 @@ impl Keeper {
             | Command::StopFetching(..)
             | Command::SendGame(..)
             | Command::AnswerProposed { .. }
+            | Command::OpenToPlay(_)
+            | Command::LookForPartners(_)
+            | Command::AnswerPartner(..)
+            | Command::LinkNotTaken(_)
             | Command::HoldGames(_) => return Vec::new(),
             Command::Add(kind) => {
                 let name = self.other.name.clone();

@@ -579,6 +579,8 @@ pub mod ffi {
         SwapScreens,
         KeyboardEntry,
         ChangeDisc,
+        PlayTogether,
+        StopPlayingTogether,
         CloseGame,
         DownloadsEntry,
         SleepEntry,
@@ -1187,6 +1189,12 @@ pub mod ffi {
         SaveOnItsWay,
         /// Another console sends a game, which home asks about.
         GameComes,
+        /// The player of another console does not want to play.
+        PlayDeclined,
+        /// They left, or the games could not be linked.
+        NotLinked,
+        /// They paused the game that both play.
+        PartnerPaused,
         /// The other console asks its player whether to take the game.
         GameProposed,
         /// Its files are read before it leaves.
@@ -1485,6 +1493,10 @@ pub mod ffi {
         #[qproperty(QList_i32, disc_numbers, READ = disc_numbers, NOTIFY = discs_changed)]
         #[qproperty(i32, current_disc, READ = current_disc, NOTIFY = discs_changed)]
         #[qproperty(i32, disc_focus, READ = disc_focus, NOTIFY = discs_changed)]
+        #[qproperty(QList_QVariant, partners, READ = partners, NOTIFY = together_changed)]
+        #[qproperty(i32, partner_focus, READ = partner_focus, NOTIFY = together_changed)]
+        #[qproperty(bool, is_invited, READ = is_invited, NOTIFY = together_changed)]
+        #[qproperty(QMap_QString_QVariant, invitation, READ = invitation, NOTIFY = together_changed)]
         #[qproperty(bool, request_pending, READ = request_pending, NOTIFY = request_pending_changed)]
         #[qproperty(bool, writing, READ = writing, NOTIFY = writing_changed)]
         #[qproperty(QList_i32, power_rows, READ = power_rows, NOTIFY = power_rows_changed)]
@@ -1958,6 +1970,16 @@ pub mod ffi {
         fn current_disc(self: &ShellController) -> i32;
         /// The focused place of `discNumbers`; -1 while their list is closed.
         fn disc_focus(self: &ShellController) -> i32;
+        /// Those that the game in front can be played with, each `{ player, game: string, console:
+        /// string }`, with `player` as a profile of `profiles`.
+        fn partners(self: &ShellController) -> QList_QVariant;
+        /// The focused place of `partners`; -1 while their list is closed.
+        fn partner_focus(self: &ShellController) -> i32;
+        /// Whether the dialog about playing with someone is open over the game.
+        fn is_invited(self: &ShellController) -> bool;
+        /// What it tells, as `{ player, game: string, agrees: bool, waits: bool, focus: int }`:
+        /// whether the other player asks, and whether the one here waits for them.
+        fn invitation(self: &ShellController) -> QMap_QString_QVariant;
         /// Whether the menu or the dialog that asked something of the system
         /// waits for the answer, its choices held.
         fn request_pending(self: &ShellController) -> bool;
@@ -2783,6 +2805,8 @@ pub mod ffi {
         fn menu_focus_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn discs_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn together_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn request_pending_changed(self: Pin<&mut ShellController>);
         #[qsignal]

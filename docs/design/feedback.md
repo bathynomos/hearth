@@ -52,7 +52,7 @@ A deferred notice is dropped if its condition no longer holds when it would show
 
 ### What never interrupts
 
-A network never interrupts: see [Network](#network). Notices never take focus, never dim the screen and never pause a game. Two events pause a running game without the player asking, each until its dialog closes: battery critical, and any player's controller lost during play (no setting turns this off). A change of display never pauses ([multi-screen.md](multi-screen.md#game-continuity)). Nothing else opens a dialog or takes focus while a game is in the foreground.
+A network never interrupts: see [Network](#network). Notices never take focus, never dim the screen and never pause a game. Three events pause a running game without the player asking, each until its dialog closes: battery critical, any player's controller lost during play (no setting turns this off), and someone to play with, over a game that waits for another player or that someone asked for ([Play together](experience.md#play-together)). A change of display never pauses ([multi-screen.md](multi-screen.md#game-continuity)). Nothing else opens a dialog or takes focus while a game is in the foreground.
 
 ## Volume and brightness
 

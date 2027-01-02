@@ -2194,6 +2194,41 @@
     </message>
 </context>
 <context>
+    <name>Invitation</name>
+    <message>
+        <source>Play with %1</source>
+        <extracomment>The player waits for someone to play with: %1 is their name.</extracomment>
+        <translation>Jouer avec %1</translation>
+    </message>
+    <message>
+        <source>Play with %1?</source>
+        <extracomment>The player is asked whether to play with someone: %1 is their name.</extracomment>
+        <translation>Jouer avec %1&#xa0;?</translation>
+    </message>
+    <message>
+        <source>Waiting for an answer from %1…</source>
+        <extracomment>%1 is the name of the player who is asked whether to play.</extracomment>
+        <translation>En attente de la réponse de %1…</translation>
+    </message>
+    <message>
+        <source>%1 wants to play with you.</source>
+        <extracomment>%1 is the name of the player who asks to play together.</extracomment>
+        <translation>%1 veut jouer avec vous.</translation>
+    </message>
+    <message>
+        <source>Both of your games are waiting for another player.</source>
+        <translation>Vos deux jeux attendent un autre joueur.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <source>Not now</source>
+        <translation>Pas maintenant</translation>
+    </message>
+</context>
+<context>
     <name>JoinDialog</name>
     <message>
         <source>Cancel</source>
@@ -2733,6 +2768,36 @@
     </message>
 </context>
 <context>
+    <name>PartnerList</name>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>Choisir</translation>
+    </message>
+    <message>
+        <source>Play with whom?</source>
+        <extracomment>The title of the list of the players on other consoles.</extracomment>
+        <translation>Jouer avec qui&#xa0;?</translation>
+    </message>
+    <message>
+        <source>Nobody is there for now. On another paired console, open a game that can play with this one.</source>
+        <translation>Personne n’est là pour le moment. Ouvrez sur une autre console associée un jeu qui peut jouer avec celui-ci.</translation>
+    </message>
+    <message>
+        <source>Searching…</source>
+        <extracomment>While the console looks for other players.</extracomment>
+        <translation>Recherche…</translation>
+    </message>
+    <message>
+        <source>%1 · %2</source>
+        <extracomment>%1 is the title of a game that someone plays, and %2 the name of their console.</extracomment>
+        <translation>%1 · %2</translation>
+    </message>
+</context>
+<context>
     <name>PlayerOrderStage</name>
     <message>
         <source>Back</source>
@@ -2956,6 +3021,11 @@
         <source>Change disc</source>
         <extracomment>Opens the list of the discs of a game that comes on several.</extracomment>
         <translation>Changer de disque</translation>
+    </message>
+    <message>
+        <source>Stop playing together</source>
+        <extracomment>Ends the link of a game with that of a player on another console.</extracomment>
+        <translation>Arrêter de jouer ensemble</translation>
     </message>
     <message>
         <source>Close game</source>
@@ -4457,6 +4527,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Mise à jour</translation>
     </message>
     <message>
+        <source>Play together</source>
+        <extracomment>Plays a game with someone on another console.</extracomment>
+        <translation>Jouer ensemble</translation>
+    </message>
+    <message>
         <source>Address of the catalogue</source>
         <extracomment>The title of the screen where the player types where a list of games and apps is, such as &quot;example.org/games&quot;.</extracomment>
         <translation>Adresse du catalogue</translation>
@@ -4525,6 +4600,21 @@ Leaves out a file that a program can do without.</extracomment>
         <source>Your save is coming from %1</source>
         <extracomment>While a game starts: %1 is the name of the console that its newest save comes from.</extracomment>
         <translation>Votre sauvegarde arrive de %1</translation>
+    </message>
+    <message>
+        <source>%1 can&apos;t play right now</source>
+        <extracomment>%1 is the name of a player who was asked to play together.</extracomment>
+        <translation>%1 ne peut pas jouer pour l’instant</translation>
+    </message>
+    <message>
+        <source>You couldn&apos;t be connected with %1</source>
+        <extracomment>%1 is the name of a player on another console.</extracomment>
+        <translation>La liaison avec %1 n’a pas pu se faire</translation>
+    </message>
+    <message>
+        <source>%1 paused the game. It will go on once they are back.</source>
+        <extracomment>%1 is the name of the player that the game is played with, on another console.</extracomment>
+        <translation>%1 a mis le jeu en pause. Il reprendra à son retour.</translation>
     </message>
     <message>
         <source>There is no room for the newest save of %1. Free up space to go on from it.</source>

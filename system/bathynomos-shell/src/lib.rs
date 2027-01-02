@@ -57,6 +57,7 @@ pub mod storage;
 mod storage_view;
 pub mod supervisor;
 mod throttle;
+mod together_view;
 pub mod transfers;
 pub mod updates;
 pub mod upower;

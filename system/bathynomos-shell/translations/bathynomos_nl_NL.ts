@@ -2194,6 +2194,41 @@
     </message>
 </context>
 <context>
+    <name>Invitation</name>
+    <message>
+        <source>Play with %1</source>
+        <extracomment>The player waits for someone to play with: %1 is their name.</extracomment>
+        <translation>Spelen met %1</translation>
+    </message>
+    <message>
+        <source>Play with %1?</source>
+        <extracomment>The player is asked whether to play with someone: %1 is their name.</extracomment>
+        <translation>Met %1 spelen?</translation>
+    </message>
+    <message>
+        <source>Waiting for an answer from %1…</source>
+        <extracomment>%1 is the name of the player who is asked whether to play.</extracomment>
+        <translation>Wachten op antwoord van %1…</translation>
+    </message>
+    <message>
+        <source>%1 wants to play with you.</source>
+        <extracomment>%1 is the name of the player who asks to play together.</extracomment>
+        <translation>%1 wil met je spelen.</translation>
+    </message>
+    <message>
+        <source>Both of your games are waiting for another player.</source>
+        <translation>Beide games wachten op een andere speler.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuleren</translation>
+    </message>
+    <message>
+        <source>Not now</source>
+        <translation>Niet nu</translation>
+    </message>
+</context>
+<context>
     <name>JoinDialog</name>
     <message>
         <source>Cancel</source>
@@ -2733,6 +2768,36 @@
     </message>
 </context>
 <context>
+    <name>PartnerList</name>
+    <message>
+        <source>Back</source>
+        <translation>Terug</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>Kiezen</translation>
+    </message>
+    <message>
+        <source>Play with whom?</source>
+        <extracomment>The title of the list of the players on other consoles.</extracomment>
+        <translation>Met wie spelen?</translation>
+    </message>
+    <message>
+        <source>Nobody is there for now. On another paired console, open a game that can play with this one.</source>
+        <translation>Er is nog niemand. Open op een andere gekoppelde console een game die met deze kan samenspelen.</translation>
+    </message>
+    <message>
+        <source>Searching…</source>
+        <extracomment>While the console looks for other players.</extracomment>
+        <translation>Zoeken…</translation>
+    </message>
+    <message>
+        <source>%1 · %2</source>
+        <extracomment>%1 is the title of a game that someone plays, and %2 the name of their console.</extracomment>
+        <translation>%1 · %2</translation>
+    </message>
+</context>
+<context>
     <name>PlayerOrderStage</name>
     <message>
         <source>Back</source>
@@ -2966,6 +3031,11 @@
         <source>Change disc</source>
         <extracomment>Opens the list of the discs of a game that comes on several.</extracomment>
         <translation>Disc wisselen</translation>
+    </message>
+    <message>
+        <source>Stop playing together</source>
+        <extracomment>Ends the link of a game with that of a player on another console.</extracomment>
+        <translation>Stoppen met samen spelen</translation>
     </message>
     <message>
         <source>Close app</source>
@@ -5388,6 +5458,11 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>Update</translation>
     </message>
     <message>
+        <source>Play together</source>
+        <extracomment>Plays a game with someone on another console.</extracomment>
+        <translation>Samen spelen</translation>
+    </message>
+    <message>
         <source>RetroAchievements username</source>
         <extracomment>The title of the screen where the player types the name of their account of RetroAchievements.</extracomment>
         <translation>Naam RetroAchievements</translation>
@@ -5435,6 +5510,21 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>The catalogue couldn&apos;t be added</source>
         <translation>De catalogus kon niet worden toegevoegd</translation>
+    </message>
+    <message>
+        <source>%1 can&apos;t play right now</source>
+        <extracomment>%1 is the name of a player who was asked to play together.</extracomment>
+        <translation>%1 kan nu niet spelen</translation>
+    </message>
+    <message>
+        <source>You couldn&apos;t be connected with %1</source>
+        <extracomment>%1 is the name of a player on another console.</extracomment>
+        <translation>Verbinden met %1 is niet gelukt</translation>
+    </message>
+    <message>
+        <source>%1 paused the game. It will go on once they are back.</source>
+        <extracomment>%1 is the name of the player that the game is played with, on another console.</extracomment>
+        <translation>%1 heeft de game gepauzeerd. Hierna gaat hij verder.</translation>
     </message>
     <message>
         <source>There is no such file on the USB drive or the console</source>

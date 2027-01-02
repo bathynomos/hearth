@@ -14,7 +14,7 @@ use super::sound_output::SoundOutput;
 use crate::achievements::NotSignedIn;
 use crate::catalogues::NoRecipe;
 use crate::drives::DriveId;
-use crate::home_devices::{DeviceId, News};
+use crate::home_devices::{DeviceId, Named, News, NotLinked};
 use crate::player_engines::Failure;
 
 /// How long an info notice of one part shows.
@@ -190,6 +190,10 @@ pub enum NoticeKind {
     SaveOnItsWay(String),
     /// The console of this name sends a game, which home asks about.
     GameComes(String),
+    /// This player does not play with the one of this console.
+    NotLinked(Named, NotLinked),
+    /// This one paused the game that both play, which waits for them.
+    PartnerPaused(Named),
     /// A game is only sent to a console that is on: this one is not.
     ReceiverIsOff(String),
     /// Neither the drive nor the library has what the recipe asks for.
@@ -334,6 +338,8 @@ impl NoticeKind {
             | Self::HomeDevices(_)
             | Self::SaveOnItsWay(_)
             | Self::GameComes(_)
+            | Self::NotLinked(..)
+            | Self::PartnerPaused(_)
             | Self::ReceiverIsOff(_)
             | Self::NothingToSupply
             | Self::BeingInstalled
@@ -531,6 +537,10 @@ pub enum Subject {
     HomeDevices,
     /// One of them.
     HomeDevice(DeviceId),
+    /// The player that the one of this console was to play with.
+    Together,
+    /// The one that they play with.
+    Partner,
     /// The players.
     Profiles,
     /// An unlock, by its number among those told.

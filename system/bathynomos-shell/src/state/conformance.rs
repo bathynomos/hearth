@@ -35,6 +35,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::num::NonZeroUsize;
+use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -43,7 +44,7 @@ use std::time::{Duration, SystemTime};
 use bathynomos_design::avatars::COLLECTIONS;
 use bathynomos_design::text_entry::{Key, Placed};
 use bathynomos_design::themes::THEMES;
-use bathynomos_games::{Engine, Exit, Position};
+use bathynomos_games::{Engine, Exit, GameLink, LinkState, Position};
 use bathynomos_library::{
     Addition, Additions, Answer, Candidate, Carrier, Catalogue, CatalogueAddress, DriveContents,
     DriveEntry, DriveFolder, EngineFiles, FoundEngine, FoundRecipe, GameFiles, GamesDrive,
@@ -68,6 +69,7 @@ use crate::catalogues::{self, NoCatalogue, NoRecipe};
 use crate::clock::{City, Region, time_zones};
 use crate::drives::{Drive, DriveId, GamesDrives, GamesPartition};
 use crate::engine_downloads;
+use crate::home_devices;
 use crate::importer::tests::{Finding, found, found_folders};
 use crate::importer::{self, Found, Report, VersionCommand};
 use crate::installers;
@@ -92,7 +94,7 @@ const GRAPH: &str = include_str!("../../../../docs/design/navigation.toml");
 const MAX_STATES: usize = 600_000;
 const COLUMNS: usize = 6;
 /// The nodes the walks reach.
-const IMPLEMENTED: [&str; 123] = [
+const IMPLEMENTED: [&str; 126] = [
     DEVELOPER_MODE,
     ENGINES,
     ADD_ENGINES,
@@ -141,6 +143,9 @@ const IMPLEMENTED: [&str; 123] = [
     CONTROLLER_LOST,
     BOOT,
     CHANGE_DISC,
+    PLAY_TOGETHER,
+    INVITATION,
+    WAIT_FOR_PLAYER,
     CHOOSE_BUTTON,
     CONFIRM_CLOSE,
     CONFIRM_SWITCH,
@@ -299,6 +304,8 @@ struct Plan {
     discs: bool,
     /// Whether they are of two screens.
     two_screens: bool,
+    /// Whether they can be played with the player of another console, who comes and goes.
+    together: bool,
     /// Whether the console lacks what its games need.
     beyond: bool,
     /// Whether there are saves: of the first game, and of one that is not on
@@ -355,6 +362,7 @@ const INSTALLER: Plan = Plan {
     bluetooth: false,
     discs: false,
     two_screens: false,
+    together: false,
     beyond: false,
     saves: false,
     games_drive: false,
@@ -375,7 +383,7 @@ const INSTALLER: Plan = Plan {
 
 /// 2 games leave empty slots; one more than the slots brings the Library
 /// tile, and with it a library to launch, resume and switch games from.
-const PLANS: [Plan; 60] = [
+const PLANS: [Plan; 61] = [
     // Over the engine of a catalogue.
     Plan {
         games: 1,
@@ -439,6 +447,7 @@ const PLANS: [Plan; 60] = [
         bluetooth: false,
         discs: false,
         two_screens: false,
+        together: false,
         saves: false,
         beyond: false,
         downloads: false,
@@ -662,6 +671,7 @@ const PLANS: [Plan; 60] = [
         bluetooth: false,
         discs: false,
         two_screens: false,
+        together: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -716,6 +726,7 @@ const PLANS: [Plan; 60] = [
         bluetooth: false,
         discs: false,
         two_screens: false,
+        together: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -760,6 +771,7 @@ const PLANS: [Plan; 60] = [
         bluetooth: false,
         discs: false,
         two_screens: false,
+        together: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -805,6 +817,7 @@ const PLANS: [Plan; 60] = [
         bluetooth: false,
         discs: false,
         two_screens: false,
+        together: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -850,6 +863,7 @@ const PLANS: [Plan; 60] = [
         bluetooth: false,
         discs: false,
         two_screens: false,
+        together: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -898,6 +912,7 @@ const PLANS: [Plan; 60] = [
         bluetooth: false,
         discs: false,
         two_screens: false,
+        together: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -939,6 +954,7 @@ const PLANS: [Plan; 60] = [
         bluetooth: false,
         discs: false,
         two_screens: false,
+        together: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -989,6 +1005,7 @@ const PLANS: [Plan; 60] = [
         bluetooth: false,
         discs: false,
         two_screens: false,
+        together: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -1037,6 +1054,7 @@ const PLANS: [Plan; 60] = [
         bluetooth: false,
         discs: false,
         two_screens: false,
+        together: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -1082,6 +1100,7 @@ const PLANS: [Plan; 60] = [
         bluetooth: false,
         discs: false,
         two_screens: false,
+        together: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -1145,6 +1164,7 @@ const PLANS: [Plan; 60] = [
         bluetooth: false,
         discs: false,
         two_screens: false,
+        together: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -1199,6 +1219,7 @@ const PLANS: [Plan; 60] = [
         bluetooth: false,
         discs: false,
         two_screens: false,
+        together: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -1254,6 +1275,7 @@ const PLANS: [Plan; 60] = [
         bluetooth: false,
         discs: false,
         two_screens: false,
+        together: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -1317,6 +1339,7 @@ const PLANS: [Plan; 60] = [
         bluetooth: false,
         discs: false,
         two_screens: false,
+        together: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -1355,6 +1378,7 @@ const PLANS: [Plan; 60] = [
         bluetooth: false,
         discs: false,
         two_screens: false,
+        together: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -1392,6 +1416,7 @@ const PLANS: [Plan; 60] = [
         bluetooth: false,
         discs: false,
         two_screens: false,
+        together: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -1430,6 +1455,7 @@ const PLANS: [Plan; 60] = [
         bluetooth: false,
         discs: false,
         two_screens: false,
+        together: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -1478,6 +1504,7 @@ const PLANS: [Plan; 60] = [
         bluetooth: false,
         discs: false,
         two_screens: false,
+        together: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -1519,6 +1546,7 @@ const PLANS: [Plan; 60] = [
         bluetooth: false,
         discs: false,
         two_screens: false,
+        together: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -1561,6 +1589,7 @@ const PLANS: [Plan; 60] = [
         bluetooth: false,
         discs: false,
         two_screens: false,
+        together: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -1603,6 +1632,7 @@ const PLANS: [Plan; 60] = [
         bluetooth: false,
         discs: false,
         two_screens: false,
+        together: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -1642,6 +1672,7 @@ const PLANS: [Plan; 60] = [
         bluetooth: false,
         discs: false,
         two_screens: false,
+        together: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -1679,6 +1710,7 @@ const PLANS: [Plan; 60] = [
         bluetooth: false,
         discs: false,
         two_screens: false,
+        together: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -1725,6 +1757,7 @@ const PLANS: [Plan; 60] = [
         bluetooth: false,
         discs: false,
         two_screens: false,
+        together: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -1769,6 +1802,7 @@ const PLANS: [Plan; 60] = [
         bluetooth: false,
         discs: false,
         two_screens: false,
+        together: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -1810,6 +1844,7 @@ const PLANS: [Plan; 60] = [
         bluetooth: false,
         discs: false,
         two_screens: false,
+        together: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -1851,6 +1886,7 @@ const PLANS: [Plan; 60] = [
         bluetooth: false,
         discs: false,
         two_screens: false,
+        together: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -1892,6 +1928,7 @@ const PLANS: [Plan; 60] = [
         bluetooth: false,
         discs: false,
         two_screens: false,
+        together: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -1930,6 +1967,7 @@ const PLANS: [Plan; 60] = [
         bluetooth: false,
         discs: false,
         two_screens: false,
+        together: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -1978,6 +2016,7 @@ const PLANS: [Plan; 60] = [
         bluetooth: false,
         discs: false,
         two_screens: false,
+        together: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -2021,6 +2060,49 @@ const PLANS: [Plan; 60] = [
         bluetooth: false,
         discs: true,
         two_screens: false,
+        together: false,
+        beyond: false,
+        saves: false,
+        downloads: false,
+        recipes: false,
+        engines: false,
+        installers: false,
+        additions: false,
+        programs: false,
+        sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
+    }, // Someone on another console who plays the game in front too.
+    Plan {
+        games: 1,
+        first_boot: None,
+        installer: None,
+        starts: &[Start {
+            path: &PLAYED,
+            node: "Playing",
+            game_open: true,
+        }],
+        depth: 6,
+        displays: false,
+        can_sleep: false,
+        power_key_held: false,
+        system_row: false,
+        drives: false,
+        profiles: 1,
+        profile_button: false,
+        options: false,
+        battery: false,
+        updates: false,
+        timers: ATTENDED,
+        controllers: false,
+        players: false,
+        networks: false,
+        network_time: false,
+        games_drive: false,
+        bluetooth: false,
+        discs: false,
+        two_screens: false,
+        together: true,
         beyond: false,
         saves: false,
         downloads: false,
@@ -2063,6 +2145,7 @@ const PLANS: [Plan; 60] = [
         bluetooth: false,
         discs: false,
         two_screens: true,
+        together: false,
         beyond: false,
         saves: false,
         downloads: false,
@@ -2103,6 +2186,7 @@ const PLANS: [Plan; 60] = [
         bluetooth: false,
         discs: false,
         two_screens: false,
+        together: false,
         programs: true,
         sorting: false,
         bathynomos_apps: false,
@@ -2153,6 +2237,7 @@ const PLANS: [Plan; 60] = [
         bluetooth: false,
         discs: false,
         two_screens: false,
+        together: false,
         beyond: false,
         network_time: false,
         downloads: false,
@@ -2197,6 +2282,7 @@ const PLANS: [Plan; 60] = [
         bluetooth: false,
         discs: false,
         two_screens: false,
+        together: false,
         beyond: true,
         network_time: false,
         saves: false,
@@ -2240,6 +2326,7 @@ const PLANS: [Plan; 60] = [
         network_time: false,
         discs: false,
         two_screens: false,
+        together: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -2290,6 +2377,7 @@ const PLANS: [Plan; 60] = [
         network_time: false,
         discs: false,
         two_screens: false,
+        together: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -2339,6 +2427,7 @@ const PLANS: [Plan; 60] = [
         network_time: false,
         discs: false,
         two_screens: false,
+        together: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -2382,6 +2471,7 @@ const PLANS: [Plan; 60] = [
         bluetooth: false,
         discs: false,
         two_screens: false,
+        together: false,
         games_drive: false,
         beyond: false,
         saves: false,
@@ -2424,6 +2514,7 @@ const PLANS: [Plan; 60] = [
         bluetooth: false,
         discs: false,
         two_screens: false,
+        together: false,
         games_drive: false,
         beyond: false,
         saves: false,
@@ -2465,6 +2556,7 @@ const PLANS: [Plan; 60] = [
         bluetooth: false,
         discs: false,
         two_screens: false,
+        together: false,
         games_drive: false,
         beyond: false,
         saves: false,
@@ -2507,6 +2599,7 @@ const PLANS: [Plan; 60] = [
         bluetooth: true,
         discs: false,
         two_screens: false,
+        together: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -2556,6 +2649,7 @@ const PLANS: [Plan; 60] = [
         bluetooth: false,
         discs: false,
         two_screens: false,
+        together: false,
         saves: true,
         beyond: false,
         games_drive: false,
@@ -2607,6 +2701,7 @@ const PLANS: [Plan; 60] = [
         bluetooth: false,
         discs: false,
         two_screens: false,
+        together: false,
         saves: false,
         games_drive: true,
         downloads: false,
@@ -2651,6 +2746,7 @@ const PLANS: [Plan; 60] = [
         bluetooth: false,
         discs: false,
         two_screens: false,
+        together: false,
         saves: false,
         games_drive: true,
         downloads: false,
@@ -2706,6 +2802,7 @@ const PLANS: [Plan; 60] = [
         bluetooth: false,
         discs: false,
         two_screens: false,
+        together: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -2755,6 +2852,7 @@ const PLANS: [Plan; 60] = [
         bluetooth: false,
         discs: false,
         two_screens: false,
+        together: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -3251,6 +3349,9 @@ const TAKE_GAME: &str = "Take a game";
 const WENT_FURTHER: &str = "Went further";
 const CONFIRM_CLOSE: &str = "Confirm (close)";
 const CHANGE_DISC: &str = "Change disc";
+const PLAY_TOGETHER: &str = "Play together";
+const INVITATION: &str = "Invitation to play";
+const WAIT_FOR_PLAYER: &str = "Wait for a player";
 const POWER_MENU: &str = "Power menu";
 const BATTERY_CRITICAL: &str = "Battery critical";
 const CONTROLLER_LOST: &str = "Controller lost";
@@ -4063,6 +4164,20 @@ fn view(shell: &Shell) -> View {
             elements,
         };
     }
+    if let Some(focus) = shell.partner_list() {
+        let partners = shell.partners().iter();
+        let elements: Vec<_> = partners
+            .map(|partner| Element::listed("player", partner.device, false))
+            .collect();
+        return View {
+            node: PLAY_TOGETHER,
+            focus: elements.get(focus).cloned(),
+            elements,
+        };
+    }
+    if let Some(invitation) = shell.invitation() {
+        return invitation_view(invitation.stage);
+    }
     if let Some((_, entry)) = shell.text_entry().filter(|_| shell.is_typing()) {
         return text_entry_view(TEXT_ENTRY, entry);
     }
@@ -4163,6 +4278,8 @@ fn view(shell: &Shell) -> View {
                 MenuEntry::SwapScreens => Element::named("entry", "Swap screens"),
                 MenuEntry::Keyboard => Element::named("entry", "Keyboard"),
                 MenuEntry::ChangeDisc => Element::named("entry", "Change disc"),
+                MenuEntry::PlayTogether => Element::named("entry", "Play together"),
+                MenuEntry::StopPlayingTogether => Element::named("entry", "Stop playing together"),
                 MenuEntry::CloseGame => Element::named("entry", "Close game"),
                 MenuEntry::Downloads => Element::named("entry", "Downloads"),
                 MenuEntry::Sleep => Element::named("entry", "Sleep"),
@@ -5166,6 +5283,22 @@ fn destination_view(import: &Import) -> View {
     }
 }
 
+fn invitation_view(stage: InvitationStage) -> View {
+    let button = |name| Element::named("button", name);
+    match stage {
+        InvitationStage::Asked { accepts } => View {
+            node: INVITATION,
+            elements: vec![button("Not now"), button("Play together")],
+            focus: Some(button(if accepts { "Play together" } else { "Not now" })),
+        },
+        InvitationStage::Waits => View {
+            node: WAIT_FOR_PLAYER,
+            elements: vec![button("Cancel")],
+            focus: Some(button("Cancel")),
+        },
+    }
+}
+
 /// The page of a recipe, or the list of what can be supplied for one of its
 /// files.
 fn recipe_view(import: &Import) -> View {
@@ -5376,6 +5509,12 @@ struct Expect<'a> {
     section_after: bool,
     /// Whether the open game has several discs.
     discs: bool,
+    /// Whether it can be played with someone on another console, and is not yet.
+    plays_together: bool,
+    /// Whether it is.
+    is_playing_together: bool,
+    /// Whether the list of players is open, with one at least.
+    players_listed: bool,
     /// Whether it has two screens, and whether they share one display.
     two_screens: bool,
     screens_together: bool,
@@ -5766,6 +5905,9 @@ impl Expect<'_> {
             "tab-sorted" => self.tab_sorted,
             "screen-choice" => self.external,
             "several-discs" => self.discs,
+            "plays-together" => self.plays_together,
+            "playing-together" => self.is_playing_together,
+            "players-listed" => self.players_listed,
             "two-screens" => self.two_screens,
             "two-screens-one-output" => self.two_screens && self.screens_together,
             "takes-keyboard" => self.programs || self.for_windows || self.installer_open(),
@@ -6465,6 +6607,13 @@ struct World {
     discs: bool,
     /// Whether they are of two screens.
     two_screens: bool,
+    /// Whether they can be played with the player of another console.
+    together: bool,
+    /// That player, while they have such a game open, and whether they ask for the one of
+    /// this console.
+    partner: Option<bool>,
+    /// Whether the game in front is linked to theirs.
+    linked: bool,
     /// Whether they are apps that ask for the keyboard.
     programs: bool,
     /// Whether the walk marks favourites and arranges the library.
@@ -6920,6 +7069,13 @@ enum Symbol {
     EngineAdded,
     /// The folder of a drive that the player opened is read.
     FolderRead,
+    /// Someone on another console opens a game that can be linked to the one in front.
+    PartnerPlays,
+    /// They ask for the player of this console.
+    PartnerAsks,
+    /// They agree, once the player waits for them.
+    PartnerAgrees,
+    PartnerLeaves,
 }
 
 impl Symbol {
@@ -6943,7 +7099,7 @@ impl Symbol {
     }
 }
 
-const SYMBOLS: [Symbol; 80] = [
+const SYMBOLS: [Symbol; 84] = [
     Symbol::A,
     Symbol::OtherA,
     Symbol::B,
@@ -7024,6 +7180,10 @@ const SYMBOLS: [Symbol; 80] = [
     Symbol::RecipeMissing,
     Symbol::EngineAdded,
     Symbol::FolderRead,
+    Symbol::PartnerPlays,
+    Symbol::PartnerAsks,
+    Symbol::PartnerAgrees,
+    Symbol::PartnerLeaves,
 ];
 
 /// What a symbol is in the graph.
@@ -7077,6 +7237,16 @@ struct State {
 enum ProfileChange {
     MadeCurrent,
     Added(ProfileId),
+}
+
+/// The console of someone who plays with the player.
+const FRIEND: home_devices::DeviceId = home_devices::DeviceId([3; 32]);
+
+fn game_link(state: LinkState) -> Input {
+    Input::GameLink(GameLink {
+        protocol: "game".to_owned(),
+        state,
+    })
 }
 
 /// The discs of a game, the one at `current` in the drive.
@@ -7189,6 +7359,7 @@ impl State {
             menu_entry,
             discs,
             disc_menu,
+            together,
             power_menu,
             lost_controllers,
             critical_dialog,
@@ -7397,6 +7568,7 @@ impl State {
             other => *other,
         };
         (home, screen, menu_entry, discs, disc_menu, session, mapped).hash(&mut hasher);
+        together.hash(&mut hasher);
         button_does_something.hash(&mut hasher);
         // The rows the other sections remember do not count: they would
         // multiply the states, and lead nowhere else.
@@ -7585,6 +7757,9 @@ impl State {
             section_before: self.section_beside(Direction::Left),
             section_after: self.section_beside(Direction::Right),
             discs: self.world.discs,
+            plays_together: self.shell.plays_together(),
+            is_playing_together: self.shell.is_playing_together(),
+            players_listed: !self.shell.partners().is_empty(),
             two_screens: self.world.two_screens,
             screens_together: self.shell.displays.enabled().len() < 2,
             programs: self.world.programs,
@@ -7990,6 +8165,19 @@ impl State {
                 self.storage_command(command.clone());
             } else if let Effect::ChangeDisc(place) = effect {
                 self.handle(discs(*place));
+            } else if let Effect::HomeDevices(home_devices::Command::OpenToPlay(Some(_))) = effect {
+                self.report_partner();
+            } else if let Effect::LinkGame(_) = effect {
+                self.handle(game_link(LinkState::Linked));
+            } else if let Effect::UnlinkGame = effect {
+                self.world.linked = false;
+                self.handle(game_link(LinkState::Alone));
+            } else if let Effect::HomeDevices(home_devices::Command::AnswerPartner(_, false)) =
+                effect
+                && self.world.partner.is_some()
+            {
+                self.world.partner = Some(false);
+                self.report_partner();
             } else if let Effect::LookForUpdate { drive, .. } = effect
                 && self.world.updates
             {
@@ -9664,6 +9852,10 @@ impl State {
                 return Some(Happening::Event(&["wake"]));
             }
             Symbol::GamesDrive => return self.games_drive(),
+            Symbol::PartnerPlays
+            | Symbol::PartnerAsks
+            | Symbol::PartnerAgrees
+            | Symbol::PartnerLeaves => return self.feed_partner(symbol),
             Symbol::Battery => {
                 let critical = !self.world.battery_critical?;
                 self.world.battery_critical = Some(critical);
@@ -9741,6 +9933,63 @@ impl State {
     }
 
     /// As [`State::take`], for what happens to the game unit.
+    /// What the other player does, which the graph only knows from the dialogs about them.
+    fn feed_partner(&mut self, symbol: Symbol) -> Option<Happening> {
+        if !self.world.together || self.world.linked || self.world.unit.is_none() {
+            return None;
+        }
+        let waits = self.on_stack(WAIT_FOR_PLAYER);
+        let asked = self.on_stack(INVITATION);
+        match symbol {
+            Symbol::PartnerPlays if self.world.partner.is_none() => {
+                self.world.partner = Some(false);
+            }
+            Symbol::PartnerAsks if self.world.partner == Some(false) => {
+                self.world.partner = Some(true);
+            }
+            Symbol::PartnerLeaves if self.world.partner.is_some() => self.world.partner = None,
+            Symbol::PartnerAgrees if waits => {
+                let (end, _) = UnixStream::pair().ok()?;
+                let end = home_devices::LinkEnd::new(end.into(), 0);
+                let report = home_devices::Report::PlaysWith(FRIEND, end);
+                self.handle(Input::HomeDevices(report));
+                self.world.partner = None;
+                self.world.linked = true;
+                self.report_partner();
+                return Some(Happening::Event(&["player-agreed"]));
+            }
+            _ => return None,
+        }
+        self.report_partner();
+        if symbol != Symbol::PartnerLeaves || !(waits || asked) {
+            return Some(Happening::Unseen);
+        }
+        if waits {
+            let report = home_devices::Report::PlaysAlone(FRIEND, home_devices::NotLinked::Failed);
+            self.handle(Input::HomeDevices(report));
+        }
+        Some(Happening::Event(&["player-gone"]))
+    }
+
+    fn report_partner(&mut self) {
+        let partners = self.world.partner.map(|agrees| home_devices::Partner {
+            device: FRIEND,
+            console: "Friend".to_owned(),
+            game: home_devices::OpenGame {
+                protocol: "game".to_owned(),
+                title: "Game".to_owned(),
+                player: home_devices::Named {
+                    name: profile(1).name,
+                    avatar: String::new(),
+                },
+                seeks: false,
+            },
+            agrees,
+        });
+        let report = home_devices::Report::Partners(partners.into_iter().collect());
+        self.handle(Input::HomeDevices(report));
+    }
+
     fn feed_unit(&mut self, symbol: Symbol) -> Option<Happening> {
         let shutting_down = self.shell.screen == Screen::ShuttingDown;
         let failed = self.game_end("game-failed");
@@ -9786,6 +10035,10 @@ impl State {
                 });
                 if self.world.discs {
                     self.handle(discs(0));
+                }
+                if self.world.together {
+                    self.world.linked = false;
+                    self.handle(game_link(LinkState::Alone));
                 }
                 Some(launched)
             }
@@ -10358,6 +10611,7 @@ fn walk(
                 .map(|updated| updated.into_iter().collect()),
             discs: plan.discs,
             two_screens: plan.two_screens,
+            together: plan.together,
             programs: plan.programs,
             sorting: plan.sorting,
             external: plan.displays.then_some(false),
@@ -10403,6 +10657,18 @@ fn walk(
             .collect(),
         profile_change: None,
     };
+    if plan.together {
+        origin.handle(Input::HomeDevices(home_devices::Report::Home(Box::new(
+            home_devices::Home {
+                friends: vec![home_devices::Friend {
+                    id: FRIEND,
+                    name: "Friend".to_owned(),
+                    seen: home_devices::Seen::Now,
+                }],
+                ..home_devices::Home::default()
+            },
+        ))));
+    }
     if plan.games_drive {
         origin.report_known();
         origin.report_places();
@@ -10581,6 +10847,7 @@ fn check_running(state: &State, symbol: Symbol) -> Result<(), String> {
         && !asleep
         && state.shell.critical_dialog.is_none()
         && !state.world.lost
+        && state.shell.invitation().is_none()
         && controllers.is_driven();
     if state.world.open().is_some() && unit.shows() && unit.paused == runs {
         return Err(format!("the game paused: {}, wrongly", unit.paused));
@@ -10769,6 +11036,15 @@ fn step(
             // It waited.
             outcome = follow(outcome, Happening::Event(&["controller-lost"]))?;
         }
+    }
+    if next.world.partner == Some(true)
+        && !pending
+        && outcome
+            .stack
+            .last()
+            .is_some_and(|top| top.node == "Playing")
+    {
+        outcome = follow(outcome, Happening::Event(&["player-asks"]))?;
     }
     match change {
         // Home takes its fresh focus, but for a launch and under what is about

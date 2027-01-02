@@ -12,6 +12,7 @@ mod console;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
+use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
@@ -22,7 +23,7 @@ use bathynomos_components::Component;
 use bathynomos_design::avatars::COLLECTIONS;
 use bathynomos_design::text_entry::{self, Charset, Kind, Limit, Phase, Request};
 use bathynomos_design::themes::THEMES;
-use bathynomos_games::{Exit, GameId, Position, SaveError, Termination};
+use bathynomos_games::{Exit, GameId, GameLink, LinkState, Position, SaveError, Termination};
 use bathynomos_library::{
     Achievement, AchievementCount, AchievementProgress, AchievementState, Addition, Additions,
     Answer, Carrier, Catalogue, CatalogueAddress, DISC_READER, DriveContents, EngineFiles,
@@ -264,6 +265,7 @@ fn fits_at(scale: UiScale) -> Result<()> {
     profiles(&mut check, scale)?;
     achievements(&mut check, scale)?;
     quick_access(&mut check, scale)?;
+    play_together(&mut check, scale)?;
     importing(&mut check, scale)?;
     updates_of_games(&mut check, scale)?;
     titles_of_games(&mut check, scale)?;
@@ -2734,6 +2736,103 @@ fn achieved() -> Result<Overview> {
             .collect(),
         games,
     })
+}
+
+fn play_together(check: &mut Check, scale: UiScale) -> Result<()> {
+    let device = home_devices::DeviceId([1; 32]);
+    let someone = home_devices::Named {
+        name: bathynomos_library::ProfileName::Chosen(PROFILE.into()),
+        avatar: String::new(),
+    };
+    let partners = |count: u8, agrees| {
+        let partner = |number| home_devices::Partner {
+            device: home_devices::DeviceId([number; 32]),
+            console: DEVICE.into(),
+            game: home_devices::OpenGame {
+                protocol: String::new(),
+                title: GAME.into(),
+                player: someone.clone(),
+                seeks: true,
+            },
+            agrees,
+        };
+        let partners = (1..=count).map(partner).collect();
+        Input::HomeDevices(home_devices::Report::Partners(partners))
+    };
+    let link = |state| {
+        Input::GameLink(GameLink {
+            protocol: String::new(),
+            state,
+        })
+    };
+    let in_game = || -> Result<Console> {
+        let mut console = Console::new(3, scale)?;
+        console.input(Input::HomeDevices(home_devices::Report::Home(Box::new(
+            home_devices::Home {
+                friends: vec![home_devices::Friend {
+                    id: device,
+                    name: DEVICE.into(),
+                    seen: Seen::Now,
+                }],
+                ..home_devices::Home::default()
+            },
+        ))));
+        console.play();
+        console.input(link(LinkState::Alone));
+        Ok(console)
+    };
+
+    let mut console = in_game()?;
+    console.press(Action::Quick);
+    // Play together, after Volume.
+    console.press(Action::Down);
+    check.quick_access(&mut console, "Quick access on Play together");
+    console.press(Action::Accept);
+    check.menu(&mut console, "PartnerList", "nobody to play with");
+    for count in [1, 12] {
+        console.input(partners(count, false));
+        let scene = format!("{count} players to play with");
+        check.menu(&mut console, "PartnerList", &scene);
+    }
+
+    for (why, is_asked) in [
+        (home_devices::NotLinked::Declined, true),
+        (home_devices::NotLinked::Failed, false),
+    ] {
+        let mut console = in_game()?;
+        console.input(link(LinkState::Seeking));
+        console.input(partners(1, is_asked));
+        let scene = format!("an invitation to play, asked by the other player: {is_asked}");
+        check.menu(&mut console, "Invitation", &scene);
+        console.press(Action::Left);
+        check.menu(
+            &mut console,
+            "Invitation",
+            &format!("{scene}, declining it"),
+        );
+        console.press(Action::Right);
+        console.press(Action::Accept);
+        check.menu(&mut console, "Invitation", "the wait for a player");
+        let report = home_devices::Report::PlaysAlone(device, why);
+        console.input(Input::HomeDevices(report));
+        let scene = format!("notice of a player who does not play: {why:?}");
+        check.view(&mut console, "NoticeLayer", "NoticeLayer", &scene);
+    }
+
+    let mut console = in_game()?;
+    console.input(partners(1, true));
+    console.press(Action::Accept);
+    let end = home_devices::LinkEnd::new(UnixStream::pair()?.0.into(), 0);
+    let report = home_devices::Report::PlaysWith(device, end);
+    console.input(Input::HomeDevices(report));
+    console.input(link(LinkState::Held));
+    let scene = "notice of a player who paused the game";
+    check.view(&mut console, "NoticeLayer", "NoticeLayer", scene);
+    console.input(link(LinkState::Linked));
+    console.press(Action::Quick);
+    console.press(Action::Down);
+    check.quick_access(&mut console, "Quick access on Stop playing together");
+    Ok(())
 }
 
 fn quick_access(check: &mut Check, scale: UiScale) -> Result<()> {

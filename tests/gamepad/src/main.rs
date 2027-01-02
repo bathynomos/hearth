@@ -203,6 +203,14 @@ enum Mode {
         #[arg(long, value_parser = clap::value_parser!(u32).range(1..=3))]
         console: u32,
     },
+    /// Makes one home of two consoles, as `my-devices` does, and starts a game for two on both. The
+    /// player of the first asks the one of the second from quick access, who agrees. The games
+    /// then have to hear each other, until the first player stops playing together.
+    PlayTogether {
+        /// The number of this console.
+        #[arg(long, value_parser = clap::value_parser!(u32).range(1..=2))]
+        console: u32,
+    },
     /// After `my-devices`, on the same three consoles: goes on from the saves of each other while
     /// they are not all connected, chooses between two saves that both moved forward, brings back
     /// a game of a console that was away, and takes the third console out of the home.
@@ -584,9 +592,15 @@ fn drive(machine: Machine, mode: Mode) -> Result<Controller> {
             let recording = read(&recording)?;
             let mut driver = Driver::start(machine)?;
             listeners::ensure_none()?;
-            make_one_home(&mut driver, console)?;
+            make_one_home(&mut driver, console, 3)?;
             share_the_game(&mut driver, console)?;
             play_on_each_console(&mut driver, &recording, console)?;
+            driver
+        }
+        Mode::PlayTogether { console } => {
+            let mut driver = Driver::start(machine)?;
+            make_one_home(&mut driver, console, 2)?;
+            play_together(&mut driver, console)?;
             driver
         }
         Mode::DevicesApart { recording, console } => {
@@ -676,11 +690,11 @@ fn play_in_turn(
     driver.replay(recording)
 }
 
-/// The first console adds the others, one after the other.
-fn make_one_home(driver: &mut Driver, console: u32) -> Result<()> {
+/// The first of the `consoles` adds the others, one after the other.
+fn make_one_home(driver: &mut Driver, console: u32, consoles: u32) -> Result<()> {
     if console == 1 {
         driver.open_my_devices()?;
-        for (known, other) in [2, 3].into_iter().enumerate() {
+        for (known, other) in (2..=consoles).enumerate() {
             driver.look_for_a_device(known)?;
             Driver::reach(&format!("looking-for-{other}"))?;
             driver.add_the_device_met((known == 0).then_some("digits"))?;
@@ -700,7 +714,7 @@ fn make_one_home(driver: &mut Driver, console: u32) -> Result<()> {
         driver.wait_for_its_players()?;
         driver.say_who_plays("who-is-it")?;
         Driver::reach(&format!("joined-{console}"))?;
-        driver.wait_for_step("joined-3")?;
+        driver.wait_for_step(&format!("joined-{consoles}"))?;
     }
     driver.capture("my-devices")?;
     driver.leave_my_devices()
@@ -762,6 +776,35 @@ fn join_the_home_of_the_service(driver: &mut Driver, is_first: bool) -> Result<(
     driver.wait_for_step("consoles-connected")?;
     driver.capture("my-devices")?;
     driver.leave_my_devices()
+}
+
+/// Two consoles start the same game, and link it for a while.
+fn play_together(driver: &mut Driver, console: u32) -> Result<()> {
+    let meet = |driver: &mut Driver, step: &str| {
+        Driver::reach(&format!("{step}-{console}"))?;
+        driver.wait_for_step(&format!("{step}-{}", 3 - console))
+    };
+    driver.launch_first_game()?;
+    meet(driver, "in-game")?;
+    if console == 1 {
+        driver.ask_to_play_together()?;
+    } else {
+        driver.agree_to_play_together()?;
+    }
+    driver.wait_for_the_link()?;
+    meet(driver, "linked")?;
+    if console == 1 {
+        driver.send_to_the_other_game()?;
+    }
+    driver.hear_the_other_game()?;
+    meet(driver, "heard")?;
+    if console == 1 {
+        driver.stop_playing_together()?;
+    } else {
+        driver.wait_for_the_end_of_the_link()?;
+    }
+    driver.close_game()?;
+    meet(driver, "closed")
 }
 
 /// The first console, which alone has the game, sends it to each other.

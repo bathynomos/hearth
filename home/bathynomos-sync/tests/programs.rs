@@ -2,13 +2,15 @@
 
 mod home;
 
+use std::os::fd::OwnedFd;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use bathynomos_peer::{Answer, Event, Item, Request, TransferState};
+use bathynomos_peer::{Answer, Event, Item, PACKET_LIMIT, Request, TransferState};
 use bathynomos_sync::Notice;
+use rustix::net::{RecvFlags, SendFlags, recv, send};
 
-use home::memory::TestResult;
+use home::memory::{TestResult, socket_pair};
 use home::{Console, LIMIT, pair};
 
 fn console(name: &'static str) -> TestResult<Console> {
@@ -60,6 +62,40 @@ fn two_consoles_pair_and_exchange_a_save_and_a_game() -> TestResult {
     one.wait_started()?;
     one.client()?.pair_at(other.address());
     one.wait_online(&other.id())
+}
+
+/// The next packet of a game, none once the link is over.
+fn next(game: &OwnedFd) -> TestResult<Vec<u8>> {
+    let mut buffer = vec![0; 1 << 17];
+    let (_, size) = recv(game, &mut buffer, RecvFlags::empty())?;
+    buffer.truncate(size);
+    Ok(buffer)
+}
+
+#[test]
+fn two_games_are_linked_through_the_programs() -> TestResult {
+    let mut one = console("One")?;
+    let other = console("Other")?;
+    pair(&one, &other)?;
+    let link = |about: &str| -> TestResult<_> {
+        let (game, socket) = socket_pair()?;
+        let linked = one.client()?.link(&other.id(), about.to_owned(), socket);
+        Ok((async_io::block_on(linked)?, game))
+    };
+    let (answer, game) = link("")?;
+    assert_eq!(answer, Answer::No);
+    assert!(next(&game)?.is_empty(), "the socket is still open");
+
+    let (answer, game) = link("an echo")?;
+    assert_eq!(answer, Answer::Done);
+    for size in [1, 1500, PACKET_LIMIT] {
+        let packet = vec![7; size];
+        send(&game, &packet, SendFlags::NOSIGNAL)?;
+        assert!(next(&game)? == packet, "a packet of {size} bytes");
+    }
+    one.program.as_mut().ok_or("no program")?.kill()?;
+    assert!(next(&game)?.is_empty(), "the link outlives a program");
+    Ok(())
 }
 
 #[test]

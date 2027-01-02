@@ -62,7 +62,7 @@ use crate::engines_view::{EnginesView, FileView, SystemView, system_maps};
 use crate::first_boot_view::FirstBootView;
 use crate::hid::Link;
 use crate::home_devices::{
-    self, DeviceId, HomeTransfer, HomeTransferFailure, HomeTransferState, News, NotTaken,
+    self, DeviceId, HomeTransfer, HomeTransferFailure, HomeTransferState, News, NotLinked, NotTaken,
 };
 use crate::importer::{self, Found};
 use crate::input::{self, DisplayInfo, GameButton, RawAxis, RawButton, ShellAction, SystemKey};
@@ -97,6 +97,7 @@ use crate::state::{
 use crate::storage;
 use crate::storage_view::StorageView;
 use crate::supervisor::Command;
+use crate::together_view::TogetherView;
 use crate::transfers;
 use crate::updates::{self, Failure};
 use bathynomos_system::service;
@@ -559,6 +560,7 @@ impl ShellController {
                 Self::menu_focus_changed,
             ),
             (before.discs != after.discs, Self::discs_changed),
+            (before.together != after.together, Self::together_changed),
             (
                 before.request_pending != after.request_pending,
                 Self::request_pending_changed,
@@ -1035,6 +1037,8 @@ impl ShellController {
                 return self.ask_backlight(BrightnessCommand::Read);
             }
             Effect::ChangeDisc(place) => Command::ChangeDisc(place),
+            Effect::LinkGame(end) => Command::LinkGame(end),
+            Effect::UnlinkGame => Command::UnlinkGame,
             Effect::ReadSession => Command::ReadSession,
             Effect::ConsoleBusy(busy) => Command::ConsoleBusy(busy),
             Effect::ReleaseInhibitor => Command::ReleaseInhibitor,
@@ -2832,6 +2836,10 @@ impl ShellController {
         self.view.starts_without_save
     }
 
+    pub(crate) fn together_view(&self) -> &TogetherView {
+        &self.view.together
+    }
+
     pub(crate) fn sending_view(&self) -> &SendingView {
         &self.view.sending
     }
@@ -3497,6 +3505,7 @@ struct View {
     adjusted_entries: Vec<ffi::MenuEntry>,
     menu_focus: i32,
     discs: DiscsView,
+    together: TogetherView,
     request_pending: bool,
     writing: bool,
     power_rows: Vec<ffi::PowerRow>,
@@ -5105,6 +5114,9 @@ impl NoticeView {
                 | NoticeKind::ReceiverIsOff(name),
                 _,
             ) => name.clone(),
+            (NoticeKind::NotLinked(player, _) | NoticeKind::PartnerPaused(player), _) => {
+                ProfileView::named(&player.name, "").name
+            }
             (NoticeKind::AchievementUnlocked(unlock), _) => unlock.title.clone(),
             (NoticeKind::CannotInstall(refusal), _) => refused_name(refusal).to_owned(),
             (_, Subject::Game(game)) => library
@@ -5163,10 +5175,12 @@ impl NoticeView {
                 Subject::AppUpdates => -13,
                 Subject::Engines => -14,
                 Subject::HomeDevices => -15,
-                Subject::Drive(DriveId(drive)) => numbered_subject(drive, -16),
-                Subject::UpdateOn(DriveId(drive)) => numbered_subject(drive, -17),
-                Subject::Transfer(id) => numbered_subject(id.number(), -18),
-                Subject::Achievement(number) => numbered_subject(u64::from(number), -19),
+                Subject::Together => -16,
+                Subject::Partner => -17,
+                Subject::Drive(DriveId(drive)) => numbered_subject(drive, -18),
+                Subject::UpdateOn(DriveId(drive)) => numbered_subject(drive, -19),
+                Subject::Transfer(id) => numbered_subject(id.number(), -20),
+                Subject::Achievement(number) => numbered_subject(u64::from(number), -21),
                 Subject::HomeDevice(DeviceId([first, second, third, ..])) => {
                     FIRST_HOME_DEVICE - i32::from_be_bytes([0, first, second, third])
                 }
@@ -5181,6 +5195,9 @@ impl NoticeView {
                     | NoticeKind::EngineNotAdded(_, player_engines::Failure::Refused(reason)),
                     _,
                 ) => import_failure(*reason).repr,
+                (NoticeKind::NotLinked(player, _) | NoticeKind::PartnerPaused(player), _) => {
+                    ProfileView::named(&player.name, "").number
+                }
                 (_, Subject::Controller(number)) => self::count(number),
                 _ => index(count),
             },
@@ -5364,6 +5381,7 @@ impl View {
                 .collect(),
             menu_entries: menu_entries.into_iter().map(menu_entry).collect(),
             discs: DiscsView::of(shell),
+            together: TogetherView::of(shell),
             request_pending: shell.request_pending(),
             writing: shell.writing(),
             power_focus: optional_index(
@@ -5519,6 +5537,7 @@ impl View {
         self.text_subject = self.text_subject.or(before.text_subject);
         self.earlier_saves = self.earlier_saves.after(&before.earlier_saves);
         self.sending = self.sending.after(&before.sending);
+        self.together = self.together.after(&before.together);
         if self.saves_to_choose.is_empty() {
             self.saves_to_choose.clone_from(&before.saves_to_choose);
         }
@@ -5723,6 +5742,8 @@ fn menu_entry(entry: MenuEntry) -> ffi::MenuEntry {
         MenuEntry::SwapScreens => ffi::MenuEntry::SwapScreens,
         MenuEntry::Keyboard => ffi::MenuEntry::KeyboardEntry,
         MenuEntry::ChangeDisc => ffi::MenuEntry::ChangeDisc,
+        MenuEntry::PlayTogether => ffi::MenuEntry::PlayTogether,
+        MenuEntry::StopPlayingTogether => ffi::MenuEntry::StopPlayingTogether,
         MenuEntry::CloseGame => ffi::MenuEntry::CloseGame,
         MenuEntry::Downloads => ffi::MenuEntry::DownloadsEntry,
         MenuEntry::Sleep => ffi::MenuEntry::SleepEntry,
@@ -6354,6 +6375,9 @@ fn notice_kind(kind: &NoticeKind) -> ffi::NoticeKind {
         },
         NoticeKind::SaveOnItsWay(_) => ffi::NoticeKind::SaveOnItsWay,
         NoticeKind::GameComes(_) => ffi::NoticeKind::GameComes,
+        NoticeKind::NotLinked(_, NotLinked::Declined) => ffi::NoticeKind::PlayDeclined,
+        NoticeKind::NotLinked(_, NotLinked::Failed) => ffi::NoticeKind::NotLinked,
+        NoticeKind::PartnerPaused(_) => ffi::NoticeKind::PartnerPaused,
         NoticeKind::ReceiverIsOff(_) => ffi::NoticeKind::ReceiverIsOff,
         NoticeKind::NothingToSupply => ffi::NoticeKind::NothingToSupply,
         NoticeKind::BeingInstalled => ffi::NoticeKind::BeingInstalled,

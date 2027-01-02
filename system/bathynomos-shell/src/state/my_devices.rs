@@ -680,6 +680,9 @@ impl Shell {
                 self.notify(NoticeKind::TransferAdded(title), subject);
                 return effects;
             }
+            Report::Partners(partners) => self.partners_changed(partners),
+            Report::PlaysWith(device, end) => return self.plays_with(device, end),
+            Report::PlaysAlone(device, why) => self.plays_alone(device, why),
             Report::News(news) => {
                 match news {
                     News::NotReturned(game) => self.save_not_returned(game),

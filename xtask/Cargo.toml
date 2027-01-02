@@ -28,6 +28,7 @@ bathynomos-test-ps1 = { path = "../tests/bathynomos-test-ps1" }
 bathynomos-test-psp = { path = "../tests/bathynomos-test-psp" }
 bathynomos-test-save = { path = "../tests/bathynomos-test-save" }
 bathynomos-test-dreamcast = { path = "../tests/bathynomos-test-dreamcast" }
+bathynomos-test-game-boy = { path = "../tests/bathynomos-test-game-boy" }
 bathynomos-test-gamecube-wii = { path = "../tests/bathynomos-test-gamecube-wii" }
 bathynomos-test-sega-8-bit = { path = "../tests/bathynomos-test-sega-8-bit" }
 bathynomos-test-sysupdate = { path = "../tests/bathynomos-test-sysupdate" }

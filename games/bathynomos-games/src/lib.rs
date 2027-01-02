@@ -31,7 +31,9 @@ pub use buttons::{
     BackButton, BackButtons, ButtonLayout, ButtonMarks, ButtonPlaces, ButtonsError, ConsoleButtons,
     ControllerHints, GameButton, PadButton, Position, SeenButtons,
 };
-pub use control::{AchievementProgress, DiscDrive, SaveError, Speed, Unlocked};
+pub use control::{
+    AchievementProgress, DiscDrive, GameLink, LinkState, SaveError, Speed, Unlocked,
+};
 pub use fetch::Fetch;
 pub use games::{
     App, Closing, Error, Game, GameEvent, GameSettings, GameState, Games, Launch, PausedSave,

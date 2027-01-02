@@ -461,6 +461,9 @@ struct Summary<'a> {
     failure: Option<String>,
 }
 
+/// How long the network of the play together scenario holds back what goes each way, at most.
+const SLOW_NETWORK: Duration = Duration::from_millis(20);
+
 /// What a run needs to know to be decided.
 struct Plan<'a> {
     scenario: Scenario,
@@ -481,7 +484,10 @@ pub fn run(args: &Args) -> Result<()> {
         .with_context(|| format!("invalid results path {}", results.display()))?;
     match args.scenario {
         Scenario::PowerCuts => run_power_cuts(args, &results),
-        Scenario::MyDevices | Scenario::DevicesApart => run_home(args, &results),
+        Scenario::MyDevices | Scenario::DevicesApart => {
+            run_home(args, &results, HOME_CONSOLES, None)
+        }
+        Scenario::PlayTogether => run_home(args, &results, 2, Some(SLOW_NETWORK)),
         Scenario::HomeService => run_home_service(args, &results),
         _ => run_once(args, &ResultsDir::new(results), 0, None).map(drop),
     }
@@ -489,8 +495,8 @@ pub fn run(args: &Args) -> Result<()> {
 
 /// Boots the image on consoles of one network, at the same time. Each has its own results, named
 /// after `results` and its number, and goes on from those of its number of an earlier run.
-fn run_home(args: &Args, results: &Path) -> Result<()> {
-    let networks = share_network(results, HOME_CONSOLES)?;
+fn run_home(args: &Args, results: &Path, consoles: u32, delay: Option<Duration>) -> Result<()> {
+    let networks = share_network(results, consoles, delay)?;
     let failures: Vec<String> = thread::scope(|scope| {
         let consoles: Vec<_> = networks
             .iter()
@@ -525,7 +531,11 @@ fn failure<T>(machine: &str, run: thread::Result<Result<T>>) -> Option<String> {
 }
 
 /// A network for `machines`, as each of them has it.
-fn share_network(results: &Path, machines: u32) -> Result<Vec<SharedNetwork>> {
+fn share_network(
+    results: &Path,
+    machines: u32,
+    delay: Option<Duration>,
+) -> Result<Vec<SharedNetwork>> {
     let directory = PathBuf::from(format!("{}-network", results.display()));
     recreate_dir(&directory)?;
     let steps = directory.join(qemu::STEPS);
@@ -535,6 +545,7 @@ fn share_network(results: &Path, machines: u32) -> Result<Vec<SharedNetwork>> {
             console,
             consoles: machines,
             directory: directory.clone(),
+            delay,
         })
         .collect())
 }
@@ -548,7 +559,7 @@ fn run_home_service(args: &Args, results: &Path) -> Result<()> {
         "the {} scenario starts from new disks",
         args.scenario
     );
-    let networks = share_network(results, 3)?;
+    let networks = share_network(results, 3, None)?;
     let [server, first, second] = networks.as_slice() else {
         bail!("the network is not for three machines");
     };

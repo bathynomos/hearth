@@ -17,8 +17,8 @@ use bathynomos_id::{GameId, ProfileId};
 use bathynomos_peer::{
     BookCover, BookDetails, BookFile, BookFormat, BookId, BookKeeper, BookList, BookPlace,
     BookShelf, ChosenReader, Device, DeviceKind, Digits, Event, Friend, GameKey, Introduction,
-    KeptPlace, ListedBook, ListedSeries, Moved, Node, NodeSettings, Place, PlaceList, PlaceMove,
-    PublicKey, SecretKey, Services, StoreError, StoreResult,
+    KeptPlace, LinkEnd, ListedBook, ListedSeries, Moved, Node, NodeSettings, Place, PlaceList,
+    PlaceMove, PublicKey, SecretKey, Services, StoreError, StoreResult,
 };
 use bathynomos_save::Digest;
 use tempfile::NamedTempFile;
@@ -382,6 +382,25 @@ impl Services for Given {
             "long" => Some("x".repeat(bathynomos_peer::ASK_LIMIT + 1)),
             _ => None,
         }
+    }
+
+    /// Links to a game that sends a few packets and leaves, or sends back each packet.
+    fn link(&self, _from: &PublicKey, about: &str) -> Option<LinkEnd> {
+        let (mut own, game) = (!about.is_empty()).then(LinkEnd::pair)?;
+        let leaves = about == "a game that leaves";
+        tokio::spawn(async move {
+            if leaves {
+                for last in [&b"one"[..], b"two", b"three"] {
+                    own.sender.send(last.to_vec()).await.ok()?;
+                }
+                return Some(());
+            }
+            while let Some(packet) = own.receiver.recv().await {
+                own.sender.send(packet).await.ok()?;
+            }
+            Some(())
+        });
+        Some(game)
     }
 }
 

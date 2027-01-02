@@ -4,18 +4,23 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read as _, Seek as _, SeekFrom};
+use std::os::fd::OwnedFd;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Duration;
 
+use super::Services;
 use bathynomos_id::{GameId, ProfileId};
 use bathynomos_peer::{
     CoverSize, DeviceList, GameKey, GameList, GameOffer, Item, Layout, ListedGame, Marks,
     MissingFile, Offer, Overview, Player, PublicKey, Reception, SaveHead, SaveKey, SaveOffer,
-    SecretKey, Services, Statement, Statements, Store, StoreError, StoreResult,
+    SecretKey, Statement, Statements, Store, StoreError, StoreResult,
 };
 use bathynomos_save::{Contents, Digest, Made, Part, Record, SessionId};
+use rustix::net::{
+    AddressFamily, RecvFlags, SendFlags, SocketFlags, SocketType, recv, send, socketpair,
+};
 use serde::Serialize;
 use tempfile::TempDir;
 
@@ -444,6 +449,16 @@ impl Store for Memory {
 /// A service that asks its player, who does not answer.
 pub const SILENT: &str = "silent";
 
+/// The two ends of the socket of a game.
+pub fn socket_pair() -> rustix::io::Result<(OwnedFd, OwnedFd)> {
+    socketpair(
+        AddressFamily::UNIX,
+        SocketType::SEQPACKET,
+        SocketFlags::CLOEXEC,
+        None,
+    )
+}
+
 /// Answers what it is asked, for the service `echo` alone.
 pub struct Echo;
 
@@ -453,5 +468,19 @@ impl Services for Echo {
             thread::sleep(Duration::from_secs(120));
         }
         (service == "echo").then(|| body.to_owned())
+    }
+
+    /// Links to a game that sends back each packet, unless the players agreed to nothing.
+    fn link(&self, _from: &PublicKey, about: &str) -> Option<OwnedFd> {
+        let (own, game) = (!about.is_empty()).then(socket_pair)?.ok()?;
+        thread::spawn(move || {
+            let mut buffer = vec![0; 1 << 17];
+            while let Ok((_, size)) = recv(&own, &mut buffer, RecvFlags::empty()) {
+                if size == 0 || send(&own, &buffer[..size], SendFlags::NOSIGNAL).is_err() {
+                    break;
+                }
+            }
+        });
+        Some(game)
     }
 }

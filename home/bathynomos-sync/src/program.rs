@@ -1,20 +1,22 @@
 //! The end of the program: it runs the node of the console, whose store and services are
 //! those of the shell.
 
+mod socket;
 pub(crate) mod store;
 
 use std::io;
+use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
-use bathynomos_peer::{Event, KeyError, Node, NodeSettings, TransportError};
+use bathynomos_peer::{Answer, Event, KeyError, Node, NodeSettings, RequestError, TransportError};
 use tokio::sync::mpsc;
 
 use crate::frame::{End, Frame, FrameError, Kind};
 use crate::link::{Outbox, read_within};
-use crate::message::{Answered, Asked, Command, Start, Started};
+use crate::message::{Answered, Asked, Command, Linked, Start, Started};
 use store::Remote;
 
 /// How long the shell takes at most to say how to start. It does so as it connects.
@@ -44,6 +46,7 @@ pub enum Error {
 enum Told {
     Command(Command),
     Request(u64, Asked),
+    Link(u64, Linked, OwnedFd),
 }
 
 /// Runs the node on `link` until the shell leaves.
@@ -101,6 +104,10 @@ fn read(
             }
             Kind::Command => Told::Command(frame.said()?),
             Kind::Request => Told::Request(frame.id, frame.said()?),
+            Kind::Link => {
+                let linked = frame.said()?;
+                Told::Link(frame.id, linked, frame.file.ok_or(FrameError::Descriptor)?)
+            }
             _ => return Err(FrameError::OutOfTurn),
         };
         if told.send(next).is_err() {
@@ -143,6 +150,13 @@ async fn run(
                         answer_request(&outbox, id, &answer.into());
                     });
                 }
+                Some(Told::Link(id, linked, socket)) => {
+                    let (node, outbox) = (node.clone(), outbox.clone());
+                    tokio::spawn(async move {
+                        let answer = link(&node, linked, socket).await;
+                        answer_request(&outbox, id, &answer.into());
+                    });
+                }
                 None => break,
             },
             Some(event) = events.recv() => tell(outbox, &event),
@@ -152,6 +166,14 @@ async fn run(
         tracing::warn!("the node is slow to leave the network");
     }
     Ok(())
+}
+
+async fn link(node: &Node, linked: Linked, socket: OwnedFd) -> Result<Answer, RequestError> {
+    let end = socket::join(socket).map_err(|error| {
+        tracing::warn!(%error, "the socket of a game cannot be followed");
+        RequestError::Lost
+    })?;
+    node.link(&linked.device, linked.about, end).await
 }
 
 fn obey(node: &Node, command: Command) {

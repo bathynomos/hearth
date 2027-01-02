@@ -143,6 +143,13 @@ target = "Controller lost"
 effect = "after waking or an interruption, only once the controllers had the time to come back"
 
 [[global_event]]
+event = "player-asks"
+phases = ["shell"]
+when = "playing, not request-pending"
+target = "Invitation to play"
+effect = "someone on another console asks to play with the player, or both games look for another player; it waits while anything else shows"
+
+[[global_event]]
 event = "suspended-game-ended"
 phases = ["shell"]
 effect = "a suspended game exits by itself, or fails and the shell stops it: it is no longer suspended, the place on screen stays, and a failure shows its notice"
@@ -1599,6 +1606,19 @@ target = "Change disc"
 hint = "Choose"
 [[node.action]]
 button = "A"
+on = "entry:Play together"
+when = "game-in-front, plays-together, not request-pending"
+target = "Play together"
+hint = "Choose"
+[[node.action]]
+button = "A"
+on = "entry:Stop playing together"
+when = "game-in-front, playing-together, not request-pending"
+target = "pop"
+effect = "the games are no longer linked"
+hint = "Choose"
+[[node.action]]
+button = "A"
 on = "entry:Close game"
 when = "game-open, not request-pending"
 target = "Confirm (close)"
@@ -1681,6 +1701,90 @@ target = "Playing"
 effect = "put the disc in the drive of the game's console"
 hint = "Choose"
 clears_stack = true
+
+[[node]]
+id = "Play together"
+kind = "layer"
+template = "T6"
+spec = "experience.md#play-together"
+entry.fresh = "first"
+entry.return = "stable-id"
+back = "pop"
+home = "clear"
+menu = "close-all"
+ends_with_game = true
+[[node.action]]
+button = "A"
+on = "row:player"
+when = "game-in-front, players-listed"
+target = "Wait for a player"
+effect = "ask that player"
+hint = "Choose"
+closes_layers = true
+
+[[node]]
+id = "Invitation to play"
+kind = "layer"
+template = "T6"
+trigger = "event"
+event = "player-asks"
+spec = "experience.md#play-together"
+entry.fresh = "fixed:button:Play together"
+entry.return = "stable-id"
+back = "pop"
+back_hint = "Not now"
+home = "clear"
+menu = "close-all"
+menu_else = "open"
+ends_with_game = true
+[[node.action]]
+button = "A"
+on = "button:Play together"
+when = "game-in-front"
+target = "Wait for a player"
+hint = "Play together"
+closes_layers = true
+[[node.action]]
+button = "A"
+on = "button:Not now"
+target = "pop"
+effect = "the other player is told"
+hint = "Not now"
+[[node.action]]
+button = "event:player-gone"
+target = "pop"
+effect = "the other player asks no more, or their game waits no more"
+hint = ""
+
+[[node]]
+id = "Wait for a player"
+kind = "layer"
+template = "T6"
+spec = "experience.md#play-together"
+entry.fresh = "first"
+entry.return = "stable-id"
+back = "pop"
+back_hint = "Cancel"
+home = "clear"
+menu = "close-all"
+menu_else = "open"
+ends_with_game = true
+[[node.action]]
+button = "A"
+on = "button:Cancel"
+target = "pop"
+effect = "the other player is told"
+hint = "Cancel"
+[[node.action]]
+button = "event:player-agreed"
+target = "pop"
+effect = "the games are linked"
+hint = ""
+[[node.action]]
+button = "event:player-gone"
+target = "pop"
+effect = "notice"
+hint = ""
 
 [[node]]
 id = "Power menu"

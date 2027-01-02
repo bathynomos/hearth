@@ -6,11 +6,12 @@ use std::sync::Arc;
 use std::{io, thread};
 
 use bathynomos_peer::{
-    ASK_LIMIT, Item, SMALL_FILES_BYTES, SMALL_FILES_COUNT, Services, Store, StoreError, StoreResult,
+    ASK_LIMIT, Item, SMALL_FILES_BYTES, SMALL_FILES_COUNT, Store, StoreError, StoreResult,
 };
 use bathynomos_save::Digest;
 use rustix::fs::{OFlags, fcntl_getfl};
 
+use super::Services;
 use super::sinks::Sinks;
 use crate::frame::{Frame, FrameError, Kind};
 use crate::link::{Held, Load, Outbox};
@@ -140,6 +141,10 @@ impl Server {
             Call::TakeGame { from, game } => Reply::Is(store.take_game(&from, &game)?),
             Call::KeepsGame(game) => Reply::Is(store.keeps_game(&game)?),
             Call::RemoveGame(game) => Reply::Is(store.remove_game(&game)?),
+            Call::Link { from, about } => {
+                full.file = self.services.link(&from, &about);
+                Reply::Socket(full.file.is_some())
+            }
         };
         Ok((reply, full))
     }

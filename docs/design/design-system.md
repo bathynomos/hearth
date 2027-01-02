@@ -298,7 +298,7 @@ The default name fits on one line in the narrowest of them: "Profile 8" is 117 w
 
 ## Icons
 
-Phosphor, in its fill style, at `iconSize` (`iconRow` in a Row) and in the colour of the text beside them. The glyphs that are only lines have no useful fill and use the bold style: `arrow-clockwise`, `arrow-counter-clockwise`, `arrow-left`, `arrow-right`, `arrows-out-line-horizontal`, `bluetooth`, `cards-three`, `caret-left`, `caret-right`, `check`, `circle-notch`, `dots-three`, `download-simple`, `gauge`, `globe`, `list-bullets`, `microphone-stage`, `plus`, `power`, `queue`, `repeat`, `repeat-once`, `scroll`, `shuffle`, `text-aa`, `waveform`, `wifi-high`, `wifi-low`, `wifi-medium`, `wifi-none` and `x`. So does `columns`, which reads as a pause when filled. Three are used in both: `arrow-fat-up-bold` names the outline of `arrow-fat-up`, and `caret-left-fill` and `caret-right-fill` the solid carets, which the keyboard has because its symbols include < and >. Icons mark navigation entries (leading icon of a [Row](#components) at `iconRow`), device rows, network rows, the system row, Home's bottom left (controllers and display mode), the quick access bottom row (display mode), the status bar, status in notices and the subject of an empty or failed screen. [Art and icons, or text alone](#art-and-icons-or-text-alone) says when a new element takes one. The shell refers to an icon by its Phosphor name:
+Phosphor, in its fill style, at `iconSize` (`iconRow` in a Row) and in the colour of the text beside them. The glyphs that are only lines have no useful fill and use the bold style: `arrow-clockwise`, `arrow-counter-clockwise`, `arrow-left`, `arrow-right`, `arrows-out-line-horizontal`, `bluetooth`, `cards-three`, `caret-left`, `caret-right`, `check`, `circle-notch`, `dots-three`, `download-simple`, `gauge`, `globe`, `link-break`, `list-bullets`, `microphone-stage`, `plus`, `power`, `queue`, `repeat`, `repeat-once`, `scroll`, `shuffle`, `text-aa`, `waveform`, `wifi-high`, `wifi-low`, `wifi-medium`, `wifi-none` and `x`. So does `columns`, which reads as a pause when filled. Three are used in both: `arrow-fat-up-bold` names the outline of `arrow-fat-up`, and `caret-left-fill` and `caret-right-fill` the solid carets, which the keyboard has because its symbols include < and >. Icons mark navigation entries (leading icon of a [Row](#components) at `iconRow`), device rows, network rows, the system row, Home's bottom left (controllers and display mode), the quick access bottom row (display mode), the status bar, status in notices and the subject of an empty or failed screen. [Art and icons, or text alone](#art-and-icons-or-text-alone) says when a new element takes one. The shell refers to an icon by its Phosphor name:
 
 | Use | Name |
 |---|---|
@@ -331,6 +331,9 @@ Phosphor, in its fill style, at `iconSize` (`iconRow` in a Row) and in the colou
 | Quick access: Layout | `columns` |
 | Quick access: Swap screens | `swap` |
 | Quick access: Change disc | `disc` |
+| Quick access: Play together, and the notice that a player does not | `users` |
+| The notice that the other player paused the game | `pause` |
+| Quick access: Stop playing together | `link-break` |
 | Quick access: Close game | `x` |
 | Quick access: Sleep | `moon` |
 | Quick access: Power | `power` |

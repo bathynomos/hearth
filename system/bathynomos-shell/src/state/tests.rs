@@ -68,6 +68,7 @@ mod elsewhere;
 mod home_saves;
 pub(super) mod my_devices;
 mod sending;
+mod together;
 
 const UNIT: &str = "bathynomos-game-1.service";
 const OTHER_UNIT: &str = "bathynomos-game-2.service";
@@ -366,6 +367,8 @@ impl Console {
                 | Subject::Catalogue
                 | Subject::HomeDevices
                 | Subject::HomeDevice(_)
+                | Subject::Together
+                | Subject::Partner
                 | Subject::Drive(_)
                 | Subject::Update
                 | Subject::UpdateOnline

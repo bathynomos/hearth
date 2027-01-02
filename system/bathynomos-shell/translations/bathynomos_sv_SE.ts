@@ -2194,6 +2194,41 @@
     </message>
 </context>
 <context>
+    <name>Invitation</name>
+    <message>
+        <source>Play with %1</source>
+        <extracomment>The player waits for someone to play with: %1 is their name.</extracomment>
+        <translation>Spela med %1</translation>
+    </message>
+    <message>
+        <source>Play with %1?</source>
+        <extracomment>The player is asked whether to play with someone: %1 is their name.</extracomment>
+        <translation>Spela med %1?</translation>
+    </message>
+    <message>
+        <source>Waiting for an answer from %1…</source>
+        <extracomment>%1 is the name of the player who is asked whether to play.</extracomment>
+        <translation>Väntar på svar från %1 …</translation>
+    </message>
+    <message>
+        <source>%1 wants to play with you.</source>
+        <extracomment>%1 is the name of the player who asks to play together.</extracomment>
+        <translation>%1 vill spela med dig.</translation>
+    </message>
+    <message>
+        <source>Both of your games are waiting for another player.</source>
+        <translation>Båda spelen väntar på en annan spelare.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Avbryt</translation>
+    </message>
+    <message>
+        <source>Not now</source>
+        <translation>Inte nu</translation>
+    </message>
+</context>
+<context>
     <name>JoinDialog</name>
     <message>
         <source>Cancel</source>
@@ -2733,6 +2768,36 @@
     </message>
 </context>
 <context>
+    <name>PartnerList</name>
+    <message>
+        <source>Back</source>
+        <translation>Tillbaka</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>Välj</translation>
+    </message>
+    <message>
+        <source>Play with whom?</source>
+        <extracomment>The title of the list of the players on other consoles.</extracomment>
+        <translation>Vem vill du spela med?</translation>
+    </message>
+    <message>
+        <source>Nobody is there for now. On another paired console, open a game that can play with this one.</source>
+        <translation>Ingen är där just nu. Öppna ett spel som fungerar med det här på en annan parkopplad konsol.</translation>
+    </message>
+    <message>
+        <source>Searching…</source>
+        <extracomment>While the console looks for other players.</extracomment>
+        <translation>Söker …</translation>
+    </message>
+    <message>
+        <source>%1 · %2</source>
+        <extracomment>%1 is the title of a game that someone plays, and %2 the name of their console.</extracomment>
+        <translation>%1 · %2</translation>
+    </message>
+</context>
+<context>
     <name>PlayerOrderStage</name>
     <message>
         <source>Back</source>
@@ -2966,6 +3031,11 @@
         <source>Change disc</source>
         <extracomment>Opens the list of the discs of a game that comes on several.</extracomment>
         <translation>Byt skiva</translation>
+    </message>
+    <message>
+        <source>Stop playing together</source>
+        <extracomment>Ends the link of a game with that of a player on another console.</extracomment>
+        <translation>Sluta spela tillsammans</translation>
     </message>
     <message>
         <source>Close app</source>
@@ -5388,6 +5458,11 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>Uppdatering</translation>
     </message>
     <message>
+        <source>Play together</source>
+        <extracomment>Plays a game with someone on another console.</extracomment>
+        <translation>Spela tillsammans</translation>
+    </message>
+    <message>
         <source>RetroAchievements username</source>
         <extracomment>The title of the screen where the player types the name of their account of RetroAchievements.</extracomment>
         <translation>Namn i RetroAchievements</translation>
@@ -5435,6 +5510,21 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>The catalogue couldn&apos;t be added</source>
         <translation>Det gick inte att lägga till katalogen</translation>
+    </message>
+    <message>
+        <source>%1 can&apos;t play right now</source>
+        <extracomment>%1 is the name of a player who was asked to play together.</extracomment>
+        <translation>%1 kan inte spela just nu</translation>
+    </message>
+    <message>
+        <source>You couldn&apos;t be connected with %1</source>
+        <extracomment>%1 is the name of a player on another console.</extracomment>
+        <translation>Det gick inte att ansluta till %1</translation>
+    </message>
+    <message>
+        <source>%1 paused the game. It will go on once they are back.</source>
+        <extracomment>%1 is the name of the player that the game is played with, on another console.</extracomment>
+        <translation>%1 pausade spelet. Det fortsätter efter pausen.</translation>
     </message>
     <message>
         <source>There is no such file on the USB drive or the console</source>

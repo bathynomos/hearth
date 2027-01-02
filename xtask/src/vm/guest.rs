@@ -180,6 +180,7 @@ const IMPORTED_COVER: &str = "import/bathynomos-test.png";
 const IMPORTED_PACKAGE: &str = "import/packaged.bathynomos";
 const DAMAGED_PACKAGE: &str = "import/damaged.bathynomos";
 
+const LINKED_TEST_ROM: &str = "linked/bathynomos-test.gb";
 const TWO_SCREEN_TEST_ROM: &str = "two-screens/bathynomos-test.nds";
 const FIRST_TEST_DISC: &str = "two-discs/bathynomos-test (Disc 1).chd";
 const SECOND_TEST_DISC: &str = "two-discs/bathynomos-test (Disc 2).chd";
@@ -230,6 +231,7 @@ pub const CATALOGUE_DOWNLOAD_NAME: &str = "bathynomos-test-program.tar.gz";
 /// catalogue and player engine scenarios.
 const PAYLOAD_GAMES: &str = "games";
 const PAYLOAD_IMPORT: &str = "import";
+const PAYLOAD_LINKED: &str = "linked";
 const PAYLOAD_TWO_SCREENS: &str = "two-screens";
 const PAYLOAD_TWO_DISCS: &str = "two-discs";
 const PAYLOAD_SEVERAL_CONSOLES: &str = "several-consoles";
@@ -293,6 +295,7 @@ pub fn payload_files(scenario: Scenario) -> &'static [&'static str] {
         | Scenario::MyDevices
         | Scenario::InputPlumberKilled
         | Scenario::EmptyBattery => &[GAMEPAD_BINARY, PLAY_RECORDING, LIBRARY_BINARY, TEST_ROM],
+        Scenario::PlayTogether => &[GAMEPAD_BINARY, LIBRARY_BINARY, LINKED_TEST_ROM],
         Scenario::DevicesApart => &[GAMEPAD_BINARY, PLAY_RECORDING],
         Scenario::HomeService
         | Scenario::HomeServer
@@ -405,6 +408,7 @@ pub fn drive_folders(scenario: Scenario) -> Vec<&'static str> {
 /// The folder of the payload that holds the games `scenario` imports.
 pub fn games_folder(scenario: Scenario) -> &'static str {
     match scenario {
+        Scenario::PlayTogether => PAYLOAD_LINKED,
         Scenario::TwoScreens => PAYLOAD_TWO_SCREENS,
         Scenario::TwoDiscs => PAYLOAD_TWO_DISCS,
         Scenario::SeveralConsoles => PAYLOAD_SEVERAL_CONSOLES,
@@ -606,6 +610,9 @@ fn gamepad_unit(scenario: Scenario, machine: Machine<'_>) -> String {
         Scenario::Achievements => format!("achievements /run/payload/{PLAY_RECORDING}"),
         Scenario::MyDevices => {
             format!("my-devices /run/payload/{PLAY_RECORDING} --console ${{{CONSOLE_VARIABLE}}}")
+        }
+        Scenario::PlayTogether => {
+            format!("play-together --console ${{{CONSOLE_VARIABLE}}}")
         }
         Scenario::DevicesApart => {
             format!("devices-apart /run/payload/{PLAY_RECORDING} --console ${{{CONSOLE_VARIABLE}}}")
@@ -1529,7 +1536,7 @@ pub fn credentials(scenario: Scenario, machine: Machine<'_>, journal_port: u32) 
                 gamepad_unit(scenario, machine),
             ),
         ]),
-        Scenario::HomePairing => credentials.extend([
+        Scenario::PlayTogether | Scenario::HomePairing => credentials.extend([
             Credential::new("systemd.extra-unit.run-payload.mount", PAYLOAD_MOUNT_UNIT),
             Credential::new(
                 format!("systemd.extra-unit.{LIBRARY_SERVICE}"),
@@ -1776,7 +1783,7 @@ pub fn kernel_cmdline(serial_port: &str, scenario: Scenario, machine: Machine<'_
                 " systemd.wants={HOME_SERVICE} systemd.wants={GAMEPAD_UNIT}"
             );
         }
-        Scenario::HomePairing => {
+        Scenario::PlayTogether | Scenario::HomePairing => {
             let _ = write!(
                 cmdline,
                 " systemd.wants={LIBRARY_SERVICE} systemd.wants={GAMEPAD_UNIT}"

@@ -20,11 +20,11 @@ Item {
     // Whether the panel shows. It stays until the window goes, whatever then
     // comes to the front.
     property bool panelOpen: false
-    readonly property bool gone: !mapped && panel.opacity === 0 && sheet.opacity === 0 && !confirmDialog.visible && !discMenu.visible && !lostControllers.visible && !criticalBattery.visible && !powerMenu.visible
+    readonly property bool gone: !mapped && panel.opacity === 0 && sheet.opacity === 0 && !confirmDialog.visible && !discMenu.visible && !partnerList.visible && !invitation.visible && !lostControllers.visible && !criticalBattery.visible && !powerMenu.visible
     // How dark the compositor makes the outputs under the window.
     readonly property real dim: Tokens.scrimLight.a
     // Whether no layer is over the menu, so that it shows its focus.
-    readonly property bool showsFocus: shell.menuDialog === Shell.NoDialog && shell.discFocus < 0 && !shell.systemLayerOpen
+    readonly property bool showsFocus: shell.menuDialog === Shell.NoDialog && shell.discFocus < 0 && shell.partnerFocus < 0 && !shell.systemLayerOpen
     readonly property bool takesFocus: shell.screen === Shell.QuickAccess && showsFocus
     readonly property int focusedEntry: shell.menuFocus >= 0 ? shell.menuEntries[shell.menuFocus] : -1
     readonly property int game: shell.suspendedGame
@@ -45,6 +45,10 @@ Item {
             return "keyboard";
         case Shell.ChangeDisc:
             return "disc";
+        case Shell.PlayTogether:
+            return "users";
+        case Shell.StopPlayingTogether:
+            return "link-break";
         case Shell.CloseGame:
             return "x";
         case Shell.VolumeRow:
@@ -80,6 +84,11 @@ Item {
         case Shell.ChangeDisc:
             //: Opens the list of the discs of a game that comes on several.
             return qsTr("Change disc");
+        case Shell.PlayTogether:
+            return Strings.playTogether;
+        case Shell.StopPlayingTogether:
+            //: Ends the link of a game with that of a player on another console.
+            return qsTr("Stop playing together");
         case Shell.CloseGame:
             if (installer.title !== undefined)
                 return Strings.stopInstalling;
@@ -373,6 +382,22 @@ Item {
         shell: root.shell
         metrics: metrics
         panelWidth: root.besidePanel
+    }
+
+    PartnerList {
+        id: partnerList
+
+        shell: root.shell
+        metrics: metrics
+        panelWidth: root.besidePanel
+    }
+
+    Invitation {
+        id: invitation
+
+        shell: root.shell
+        metrics: metrics
+        panelWidth: root.panelOpen ? root.besidePanel : 0
     }
 
     LostControllers {

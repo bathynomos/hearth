@@ -42,17 +42,23 @@ in kebab-case (`home/bathynomos-sync/src/message.rs`).
 | 2 Started | program | The port on which it listens, or why it cannot. Once; calls may come before | 1 MiB |
 | 3 Event | program | An `Event` of the node | 1 MiB |
 | 4 Command | shell | A method of `Node` that answers nothing | 1 MiB |
-| 5 Call | program | A call of `Store` | 36 MiB |
-| 6 Ask | program | A call of `Services` | 1 MiB |
+| 5 Call | program | A call of `Store`, or the socket of a game that another console links to | 36 MiB |
+| 6 Ask | program | What another device asks of a program of this console | 1 MiB |
 | 7 Reply | shell | The answer to a call or an ask | 36 MiB |
 | 8 Request | shell | A request for another device | 36 MiB |
-| 9 Answer | program | The answer to a request | 36 MiB |
+| 9 Answer | program | The answer to a request or a link | 36 MiB |
+| 10 Link | shell | A game to link to one of another console, with its socket | 1 MiB |
 
 - **Bytes** follow a call or a reply alone. They are a cover, of 16 MiB at
   most, or small files one after the other, of 4 MiB together.
 - **Files** cross as descriptors (`SCM_RIGHTS`), one, with the first byte of a
   reply to `source` or `sink`. The bytes of a file over 1 MiB are never in a
   frame.
+- **Linked games**: the socket of a game ([`game-link.md`](game-link.md))
+  crosses in the same way, with the link that the shell asks for, or with its
+  reply to the other console that does. The program then carries the packets
+  itself, until the game, the other console or the program is gone: the socket
+  closes, which is the end of the link for the game.
 - **Several at once**: up to 16 calls and 4 asks, which together hold 64 MiB
   at most. The program waits for a reply before it goes beyond. A call counts
   until its reply, even once the program has given it up. The next program

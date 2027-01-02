@@ -28,7 +28,7 @@ pub struct Receiver<'a> {
 
 impl Shell {
     /// The consoles of the home, then those of friends.
-    fn receivers(&self) -> impl Iterator<Item = Receiver<'_>> {
+    pub(super) fn receivers(&self) -> impl Iterator<Item = Receiver<'_>> {
         let home = self.home_devices();
         let devices = home.devices.iter();
         let consoles = devices.filter(|device| device.kind == DeviceKind::Console);

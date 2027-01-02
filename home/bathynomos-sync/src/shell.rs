@@ -6,6 +6,7 @@ mod store;
 
 use std::io;
 use std::net::{Shutdown, SocketAddr};
+use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
@@ -15,13 +16,14 @@ use std::time::{Duration, Instant};
 use async_channel::{Receiver, Sender};
 use bathynomos_peer::{
     Answer, CandidateId, Digits, Event, Friend, GameKey, NodeSettings, PublicKey, Request,
-    RequestError, Services, Store,
+    RequestError, Store,
 };
 
 use crate::frame::{End, Frame, FrameError, Kind};
 use crate::link::{Load, Outbox, Pending, lock, read_within};
-use crate::message::{Answered, Asked, Command, Start, Started};
+use crate::message::{Answered, Asked, Command, Linked, Start, Started};
 use crate::pairing::Pairing;
+use serde::Serialize;
 use store::Server;
 
 /// The socket of the program, in the runtime directory of the user.
@@ -52,6 +54,16 @@ const STANDING: Duration = Duration::from_secs(600);
 /// stay on the network, or answer in the place of the next one: only whoever started it can end
 /// it. In the image, this stops the unit `bathynomos-sync.service`. Blocks.
 pub type Stop = Box<dyn Fn() -> io::Result<()> + Send>;
+
+/// What the other programs of the console answer to other devices. Blocks.
+pub trait Services: Send + Sync + 'static {
+    /// What a program answers; `None` when nothing serves `service`.
+    fn answer(&self, from: &PublicKey, service: &str, body: &str) -> Option<String>;
+
+    /// The socket of the game to link to that of the console `from`, as
+    /// `protocols/game-link.md` has it; `None` when no player agreed to what `about` tells.
+    fn link(&self, from: &PublicKey, about: &str) -> Option<OwnedFd>;
+}
 
 /// What the program tells the shell.
 #[derive(Clone, PartialEq, Debug)]
@@ -198,40 +210,44 @@ impl Client {
         device: &PublicKey,
         request: Request,
     ) -> impl Future<Output = Result<Answer, RequestError>> + Send + use<> {
-        let sent = self.send_request(device, request);
-        async move {
-            let answer = sent?;
-            let in_time = async { answer.recv().await.map_err(|_| RequestError::Lost) };
-            let too_late = async {
-                async_io::Timer::after(REQUEST_TIME).await;
-                Err(RequestError::Lost)
-            };
-            let frame = futures_lite::future::or(in_time, too_late).await?;
-            frame
-                .said::<Answered>()
-                .map_err(|_| RequestError::Misunderstood)?
-                .into()
-        }
-    }
-
-    fn send_request(
-        &self,
-        device: &PublicKey,
-        request: Request,
-    ) -> Result<Receiver<Frame>, RequestError> {
-        let (sender, answer) = async_channel::bounded(1);
         let asked = Asked {
             device: *device,
             request,
         };
+        answered(self.ask(Kind::Request, &asked, None))
+    }
+
+    /// Links the game at the other end of `socket` to one of a console that is connected, whose
+    /// player agreed to what `about` tells. The link stands upon [`Answer::Done`]; `socket` is
+    /// closed at its end, and upon any other answer.
+    pub fn link(
+        &self,
+        device: &PublicKey,
+        about: String,
+        socket: OwnedFd,
+    ) -> impl Future<Output = Result<Answer, RequestError>> + Send + use<> {
+        let linked = Linked {
+            device: *device,
+            about,
+        };
+        answered(self.ask(Kind::Link, &linked, Some(socket)))
+    }
+
+    fn ask(
+        &self,
+        kind: Kind,
+        asked: &impl Serialize,
+        socket: Option<OwnedFd>,
+    ) -> Result<Receiver<Frame>, RequestError> {
+        let (sender, answer) = async_channel::bounded(1);
         let state = lock(&self.shared.state);
         let session = state.session.as_ref().ok_or(RequestError::Offline)?;
         let id = session.requests.add(sender).ok_or(RequestError::Lost)?;
-        let frame = Frame::new(Kind::Request, id, &asked).map_err(|_| {
+        let frame = Frame::new(kind, id, asked).map_err(|_| {
             session.requests.take(id);
             RequestError::TooLarge
         })?;
-        session.outbox.send(frame);
+        session.outbox.send(frame.with_file(socket));
         Ok(answer)
     }
 
@@ -252,6 +268,21 @@ impl Client {
             Err(error) => tracing::error!(%error, "a command that bathynomos-sync cannot be told"),
         }
     }
+}
+
+/// Waits for the answer to what was sent.
+async fn answered(sent: Result<Receiver<Frame>, RequestError>) -> Result<Answer, RequestError> {
+    let answer = sent?;
+    let in_time = async { answer.recv().await.map_err(|_| RequestError::Lost) };
+    let too_late = async {
+        async_io::Timer::after(REQUEST_TIME).await;
+        Err(RequestError::Lost)
+    };
+    let frame = futures_lite::future::or(in_time, too_late).await?;
+    frame
+        .said::<Answered>()
+        .map_err(|_| RequestError::Misunderstood)?
+        .into()
 }
 
 impl Drop for Client {

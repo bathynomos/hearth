@@ -17,7 +17,7 @@ use std::{env, process, thread};
 use bathynomos_engine::unit::{extend_timeout, notify_stopping};
 use signal_hook::consts::{SIGTERM, SIGUSR1};
 use zbus::object_server::SignalEmitter;
-use zbus::{Guid, interface};
+use zbus::{Guid, OwnedFd, interface};
 
 /// How long the game runs on after `Pause`, until its last frame is done.
 const LAST_FRAME: Duration = Duration::from_millis(200);
@@ -394,6 +394,7 @@ fn serve(
             },
             play: Arc::clone(&play),
             disc: 1,
+            link: None,
             progress: Mutex::default(),
         };
         let connection = zbus::block_on(
@@ -419,6 +420,7 @@ struct Game1 {
     play: Arc<Mutex<Play>>,
     /// The disc in the drive.
     disc: u32,
+    link: Option<OwnedFd>,
     /// The `Progress` property.
     progress: Mutex<Vec<(u32, u32, u32)>>,
 }
@@ -589,6 +591,43 @@ impl Game1 {
     fn set_console_busy(&mut self, value: bool) -> zbus::fdo::Result<()> {
         self.settings.console_busy = value;
         self.settings.write()
+    }
+
+    /// Links the game, which then tells its number to the other one.
+    async fn link(
+        &mut self,
+        socket: OwnedFd,
+        number: u16,
+        #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
+    ) -> zbus::fdo::Result<bool> {
+        File::from(std::os::fd::OwnedFd::from(socket.try_clone()?))
+            .write_all(&number.to_be_bytes())?;
+        self.link = Some(socket);
+        self.link_state_changed(&emitter).await?;
+        Ok(true)
+    }
+
+    async fn unlink(
+        &mut self,
+        #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
+    ) -> zbus::fdo::Result<()> {
+        self.link = None;
+        self.link_state_changed(&emitter).await?;
+        Ok(())
+    }
+
+    #[zbus(property)]
+    fn link_protocol(&self) -> &str {
+        "test"
+    }
+
+    #[zbus(property)]
+    fn link_state(&self) -> &str {
+        if self.link.is_some() {
+            "linked"
+        } else {
+            "seeking"
+        }
     }
 
     #[zbus(property(emits_changed_signal = "const"))]

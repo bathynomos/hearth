@@ -139,6 +139,15 @@ pub(crate) async fn ask(
     connection: &Connection,
     request: &Request,
 ) -> Result<(Answer, RecvStream), RequestError> {
+    let (answer, _, receiving) = open(connection, request).await?;
+    Ok((answer, receiving))
+}
+
+/// The same, with the stream by which more can be said after the request.
+pub(crate) async fn open(
+    connection: &Connection,
+    request: &Request,
+) -> Result<(Answer, SendStream, RecvStream), RequestError> {
     let patience = match request {
         Request::Ask { .. } => PATIENCE_WITH_A_PROGRAM,
         _ => PATIENCE,
@@ -158,12 +167,11 @@ pub(crate) async fn ask(
         Err(WireError::TooLarge(_)) => return Err(RequestError::TooLarge),
         sent => sent.map_err(lost)?,
     }
-    sending.finish().map_err(|_| RequestError::Lost)?;
     let size = timeout(patience, receive_size(&mut receiving, ANSWER_LIMIT))
         .await
         .map_err(|_| RequestError::Lost)?
         .map_err(lost)?;
     let text = receive_bytes(&mut receiving, size).await.map_err(lost)?;
     let answer = serde_json::from_slice(&text).map_err(|_| RequestError::Misunderstood)?;
-    Ok((answer, receiving))
+    Ok((answer, sending, receiving))
 }

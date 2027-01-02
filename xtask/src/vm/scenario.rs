@@ -575,6 +575,10 @@ pub enum Scenario {
     /// sends it to each other, whose player takes it. The player then plays it for a while on
     /// each console in turn, and each start must find the save of the one before.
     MyDevices,
+    /// Two consoles on one network, whose cable holds back what goes each way for up to 20 ms. The
+    /// players make one home of them, start the same Game Boy game on both, and agree to play
+    /// together. The games must hear each other, until one player ends the link, and go on alone.
+    PlayTogether,
     /// The three consoles of `my-devices`, each on the disk that it left. The cables of their
     /// network are unplugged and plugged in between turns. A save goes from the third to the first
     /// through the second alone. The first and the third then both go on from it: the third, which
@@ -651,7 +655,9 @@ impl Scenario {
 
     /// Whether the player starts a game, or an app.
     pub fn launches_a_program(self) -> bool {
-        self.plays() || self.shares_its_save() || matches!(self, Self::TouchApp | Self::Endurance)
+        self.plays()
+            || self.shares_its_save()
+            || matches!(self, Self::TouchApp | Self::PlayTogether | Self::Endurance)
     }
 
     /// Whether the player plays a game on each console in turn, and closes it there.
@@ -1582,6 +1588,7 @@ pub fn evaluate(scenario: Scenario, machine: Machine<'_>, observations: &Observa
         }
         Scenario::TouchApp
         | Scenario::MyDevices
+        | Scenario::PlayTogether
         | Scenario::HomeFirstTurn
         | Scenario::HomeSecondTurn => {
             if observations.gamepad.failed {

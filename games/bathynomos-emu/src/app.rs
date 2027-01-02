@@ -1,23 +1,28 @@
 //! The game host's main thread: emulation, presentation and control.
 
 use std::ffi::c_uint;
+use std::mem;
+use std::os::fd::OwnedFd;
 use std::time::{Duration, Instant, SystemTime};
 
-use bathynomos_engine::control::{Command, Publisher, Request, State, Status};
+use anyhow::ensure;
+use bathynomos_engine::control::{Command, LinkState, Publisher, Request, State, Status};
 use bathynomos_engine::{
     AchievementProgress, ControllerHints, DiscStatus, Picture, PictureSettings, SaveError,
 };
 use bathynomos_engine_io::audio::Audio;
 use bathynomos_engine_io::input::{Gamepads, Motor};
 use bathynomos_engine_io::wayland::{Client, Event, Touch, Wayland};
-use calloop::LoopSignal;
+use calloop::generic::Generic;
+use calloop::{EventLoop, Interest, LoopHandle, LoopSignal, Mode, PostAction, RegistrationToken};
 
 use crate::achievements::Achievements;
 use crate::discs::{self, Changer};
 use crate::levels::{Adjustment, Measured};
 use crate::libretro::{
-    self, ConsoleMemory, Core, Frame, Frontend, Geometry, Memory, RumbleEffect, Timing,
+    self, ConsoleMemory, Core, Frame, Frontend, Geometry, Memory, Packet, RumbleEffect, Timing,
 };
+use crate::link::Link;
 use crate::pacing::Pacing;
 use crate::players::Joining;
 use crate::save::{Media, Saves};
@@ -64,6 +69,10 @@ impl Exit {
     }
 }
 
+/// How long a game still looks for another console once it sent its last packet to none. It tries
+/// again and again while it waits, with the texts of its own between.
+const SEEKING: Duration = Duration::from_secs(5);
+
 /// What the core reaches while it runs a frame.
 pub struct Host {
     pub screens: Screens,
@@ -73,6 +82,10 @@ pub struct Host {
     touch_screen: Option<TouchScreen>,
     /// Timing the core changed during the frame, applied after it.
     timing: Option<Timing>,
+    /// The link to the game of another console.
+    link: Option<Link>,
+    /// The game sent something to another console without a link.
+    seeks: bool,
     /// The console was turned off during the frame.
     powered_off: bool,
     /// The last video error, logged once per kind.
@@ -92,6 +105,8 @@ impl Host {
             gamepads,
             touch_screen,
             timing: None,
+            link: None,
+            seeks: false,
             powered_off: false,
             video_error: None,
         }
@@ -248,6 +263,18 @@ impl Frontend for Host {
     fn powered_off(&mut self) {
         self.powered_off = true;
     }
+
+    fn send_packet(&mut self, to: u16, packet: &[u8], reliable: bool) {
+        if let Some(link) = &mut self.link {
+            link.send(to, packet, reliable);
+        } else {
+            self.seeks = true;
+        }
+    }
+
+    fn next_packet(&mut self) -> Option<Packet> {
+        self.link.as_mut()?.next()
+    }
 }
 
 /// The console the game runs on.
@@ -307,6 +334,11 @@ impl Console {
         }
     }
 
+    /// What the engine of another console must speak too for their games to be linked.
+    pub fn link_protocol(&self) -> Option<&str> {
+        self.core.link_protocol()
+    }
+
     pub fn discs(&self) -> DiscStatus {
         self.changer.status()
     }
@@ -328,7 +360,12 @@ pub struct App {
     controller: ControllerHints,
     saves: Saves,
     wayland: Wayland<App>,
+    handle: LoopHandle<'static, App>,
     loop_signal: LoopSignal,
+    /// The time played when the game last sent something to a console that is not there.
+    sought_at: Option<Duration>,
+    /// What wakes the loop for the link.
+    link_source: Option<RegistrationToken>,
     pacing: Pacing,
     adjustment: Adjustment,
     state: State,
@@ -408,7 +445,7 @@ impl Client for App {
                 }
                 Event::MainScreenChanged => {
                     // The callback of the other screen may never come.
-                    if self.callback.take().is_some() && self.state == State::Running {
+                    if self.callback.take().is_some() && self.is_playing() {
                         self.present_again();
                     }
                 }
@@ -424,20 +461,24 @@ impl Client for App {
 impl App {
     pub fn new(
         mut console: Console,
-        host: Host,
+        mut host: Host,
         saves: Saves,
         wayland: Wayland<App>,
-        loop_signal: LoopSignal,
+        event_loop: &EventLoop<'static, App>,
         adjustment: Adjustment,
         publisher: Publisher,
     ) -> App {
         let (_, timing) = console.core.av_info();
+        console.core.await_link(&mut host);
         App {
             console,
             host,
             saves,
             wayland,
-            loop_signal,
+            handle: event_loop.handle(),
+            loop_signal: event_loop.get_signal(),
+            sought_at: None,
+            link_source: None,
             pacing: Pacing::new(timing.fps),
             adjustment,
             state: State::Running,
@@ -482,7 +523,34 @@ impl App {
             discs: self.console.discs(),
             speed: self.adjustment.speed(),
             console_busy: self.adjustment.console_busy(),
+            link: self.link_state(),
         }
+    }
+
+    fn link_state(&self) -> LinkState {
+        match &self.host.link {
+            None => {
+                let now = self.time_played();
+                let is_seeking = self.sought_at.is_some_and(|at| now < at + SEEKING);
+                if is_seeking {
+                    LinkState::Seeking
+                } else {
+                    LinkState::None
+                }
+            }
+            Some(link) if link.is_held() => LinkState::Held,
+            Some(_) => LinkState::Linked,
+        }
+    }
+
+    fn time_played(&self) -> Duration {
+        let since = self.running_since.map(|since| since.elapsed());
+        self.played + since.unwrap_or_default()
+    }
+
+    /// Whether the game goes on: not while this console is paused, nor the one it is linked to.
+    fn is_playing(&self) -> bool {
+        self.state == State::Running && self.link_state() != LinkState::Held
     }
 
     /// The save writer found out that the saves are, or are no longer, on
@@ -604,7 +672,7 @@ impl App {
     /// Obeys a control request and answers it. Once the engine is exiting,
     /// no request is obeyed and none is answered: a pause must not report
     /// success while the game is ending.
-    pub fn control(&mut self, request: Request) {
+    pub fn control(&mut self, mut request: Request) {
         if self.exit.is_some() {
             return;
         }
@@ -612,6 +680,7 @@ impl App {
             held.push(request);
             return;
         }
+        let mut done = true;
         match request.command() {
             Command::Pause => self.pause(),
             Command::Resume => self.resume(),
@@ -636,11 +705,24 @@ impl App {
             Command::ConfirmButton(button) => self.controller.confirm_button = button,
             Command::Disc(disc) => self.console.changer.choose(disc),
             Command::ConsoleBusy(busy) => self.adjustment.set_console_busy(busy),
+            Command::Link(number) => {
+                done = request
+                    .take_socket()
+                    .is_some_and(|socket| self.link(socket, number));
+            }
+            Command::Unlink => {
+                self.unlink();
+                self.follow_link();
+            }
         }
         // A command that made the engine start exiting (a failed present) is
         // not answered either.
         if self.exit.is_none() {
-            request.reply(self.status());
+            if done {
+                request.reply(self.status());
+            } else {
+                request.reply_not_done(self.status());
+            }
         }
     }
 
@@ -653,6 +735,26 @@ impl App {
             return;
         }
         self.state = State::Paused;
+        self.stop_or_go_on();
+        self.tell_link_paused(true);
+        self.publisher.publish_paused(self.played);
+        self.write_save_at_pause();
+        self.publisher.publish_progress(self.console.progress());
+        self.adjustment.paused();
+        tracing::info!("paused");
+    }
+
+    /// Stops the game when it must not play, and has it go on once it must.
+    fn stop_or_go_on(&mut self) {
+        match (self.running_since.is_some(), self.is_playing()) {
+            (true, false) => self.halt(),
+            (false, true) => self.go_on(),
+            _ => {}
+        }
+    }
+
+    /// Stops the clock, the vibration and the sound of the game.
+    fn halt(&mut self) {
         if let Some(since) = self.running_since.take() {
             self.played += since.elapsed();
         }
@@ -660,11 +762,22 @@ impl App {
         if let Err(error) = self.host.audio.pause() {
             tracing::error!("cannot pause the audio: {error:#}");
         }
-        self.publisher.publish_paused(self.played);
-        self.write_save_at_pause();
-        self.publisher.publish_progress(self.console.progress());
-        self.adjustment.paused();
-        tracing::info!("paused");
+    }
+
+    /// Starts again what [`App::halt`] stopped, and the frames.
+    fn go_on(&mut self) {
+        self.running_since = Some(Instant::now());
+        self.pacing.restart();
+        self.adjustment.resumed();
+        self.host.gamepads.set_rumble_held(false);
+        if let Err(error) = self.host.audio.resume() {
+            tracing::error!("cannot resume the audio: {error:#}");
+        }
+        // A callback still in flight from before the stop drives the next
+        // frame; otherwise nothing would.
+        if self.callback.is_none() {
+            self.display_frame();
+        }
     }
 
     fn write_save_at_pause(&mut self) {
@@ -678,26 +791,140 @@ impl App {
             return;
         }
         self.state = State::Running;
-        self.running_since = Some(Instant::now());
-        self.pacing.restart();
-        if let Some(option) = self.adjustment.resumed() {
+        if let Some(option) = self.adjustment.lighten_in_pause() {
             self.console.core.change_option(option);
         }
-        self.host.gamepads.set_rumble_held(false);
-        if let Err(error) = self.host.audio.resume() {
-            tracing::error!("cannot resume the audio: {error:#}");
-        }
+        self.tell_link_paused(false);
         tracing::info!("resumed");
-        // A callback still in flight from before the pause drives the next
-        // frame; otherwise nothing would.
-        if self.callback.is_none() {
-            self.display_frame();
+        // The game goes on after this, unless the other console paused meanwhile.
+        self.receive_packets();
+    }
+
+    /// Links the game to that of another console, through `socket`, in the place of any link before.
+    fn link(&mut self, socket: OwnedFd, number: u16) -> bool {
+        self.unlink();
+        let linked = self.try_link(socket, number);
+        if let Err(error) = &linked {
+            tracing::error!("cannot link the game: {error:#}");
+            self.unlink();
+        }
+        self.follow_link();
+        // The other console may be gone already.
+        self.host.link.is_some()
+    }
+
+    fn try_link(&mut self, socket: OwnedFd, number: u16) -> anyhow::Result<()> {
+        let link = Link::new(socket, u8::try_from(number)?);
+        let readable = Generic::new(link.socket()?, Interest::READ, Mode::Level);
+        self.link_source = Some(
+            self.handle
+                .insert_source(readable, |_, _, app| {
+                    app.receive_packets();
+                    Ok(PostAction::Continue)
+                })
+                .map_err(|error| error.error)?,
+        );
+        self.host.link = Some(link);
+        ensure!(
+            self.console.core.link(number, &mut self.host),
+            "the core refused the other console"
+        );
+        if self.state == State::Paused {
+            self.tell_link_paused(true);
+        }
+        tracing::info!(number, "linked to another console");
+        Ok(())
+    }
+
+    /// Ends the link, as a cable pulled out does. The game goes on.
+    fn unlink(&mut self) {
+        self.console.core.unlink(&mut self.host);
+        if let Some(source) = self.link_source.take() {
+            self.handle.remove(source);
+        }
+        if let Some(link) = self.host.link.take() {
+            self.sought_at = None;
+            let (sent, received) = link.exchanged();
+            tracing::info!(sent, received, "no longer linked");
+        }
+    }
+
+    /// Tells the linked console that this one is paused, or no longer. What that one sends waits
+    /// meanwhile, since the game must not go on with it.
+    fn tell_link_paused(&mut self, paused: bool) {
+        let (Some(link), Some(source)) = (&mut self.host.link, &self.link_source) else {
+            return;
+        };
+        link.tell_paused(paused);
+        let watched = if paused {
+            self.handle.disable(source)
+        } else {
+            self.handle.enable(source)
+        };
+        if let Err(error) = watched {
+            tracing::error!(%error, "cannot tell the loop of the link");
+        }
+        self.drop_ended_link();
+    }
+
+    /// Takes what the linked console sent between two frames.
+    fn receive_packets(&mut self) {
+        if self.exit.is_some() {
+            return;
+        }
+        if let Err(error) = self.console.core.receive_packets(&mut self.host) {
+            tracing::error!("the core cannot draw with the GPU: {error:#}");
+            self.stop(Exit::Gpu);
+            return;
+        }
+        self.core_ran();
+    }
+
+    /// Obeys what the core did while it ran, in a frame or for a packet.
+    fn core_ran(&mut self) {
+        for achievement in self.console.unlocked() {
+            tracing::info!(achievement, "achievement unlocked");
+            self.publisher
+                .publish_unlocked(achievement, SystemTime::now());
+        }
+        if self.host.powered_off {
+            tracing::info!("the game turned the console off");
+            self.stop(Exit::Stopped);
+            return;
+        }
+        if let Some(timing) = self.host.timing.take() {
+            self.pacing.set_fps(timing.fps);
+            self.saves.set_frame_rate(timing.fps);
+            self.adjustment.set_period(self.pacing.frame_period());
+            self.host.audio.set_source_rate(timing.sample_rate);
+        }
+        if mem::take(&mut self.host.seeks) {
+            self.sought_at = Some(self.time_played());
+        }
+        self.follow_link();
+    }
+
+    fn drop_ended_link(&mut self) {
+        if self.host.link.as_ref().is_some_and(Link::is_over) {
+            self.unlink();
+        }
+    }
+
+    /// Stops the game while the linked console is paused, and ends a link that is over.
+    fn follow_link(&mut self) {
+        self.drop_ended_link();
+        self.publisher.publish_link(self.link_state());
+        let was_playing = self.running_since.is_some();
+        self.stop_or_go_on();
+        if was_playing && self.running_since.is_none() {
+            self.write_save_at_pause();
+            tracing::info!("waiting for the other console");
         }
     }
 
     /// Emulates the frames due and shows the latest.
     fn display_frame(&mut self) {
-        if self.state == State::Paused {
+        if !self.is_playing() {
             return;
         }
         self.emulate();
@@ -721,6 +948,9 @@ impl App {
             None => {}
         }
         for _ in 0..due {
+            if !self.is_playing() {
+                return;
+            }
             self.host.move_stylus(self.pacing.frame_period());
             self.console.join(&self.host.gamepads);
             if self
@@ -743,22 +973,10 @@ impl App {
                 }
             }
             self.host.frame_passed();
-            for achievement in self.console.unlocked() {
-                tracing::info!(achievement, "achievement unlocked");
-                self.publisher
-                    .publish_unlocked(achievement, SystemTime::now());
-            }
             self.saves.frame(self.console.media());
-            if self.host.powered_off {
-                tracing::info!("the game turned the console off");
-                self.stop(Exit::Stopped);
+            self.core_ran();
+            if self.exit.is_some() {
                 return;
-            }
-            if let Some(timing) = self.host.timing.take() {
-                self.pacing.set_fps(timing.fps);
-                self.saves.set_frame_rate(timing.fps);
-                self.adjustment.set_period(self.pacing.frame_period());
-                self.host.audio.set_source_rate(timing.sample_rate);
             }
         }
         self.host.audio.set_speed(self.pacing.speed());
@@ -768,7 +986,7 @@ impl App {
     /// changed size while the game is paused: a running game draws the new
     /// size with its next frame.
     fn redraw_when_paused(&mut self) {
-        if self.state == State::Paused {
+        if !self.is_playing() {
             self.present_again();
         }
     }
@@ -798,10 +1016,10 @@ impl App {
     /// none is pending. A callback that is pending fires after the compositor
     /// shows this commit or a later one, so it is not lost.
     fn present_again(&mut self) {
-        if self.state == State::Paused {
+        if !self.is_playing() {
             self.host.screens.frame_stays();
         }
-        let paced = self.state == State::Running && self.callback.is_none();
+        let paced = self.is_playing() && self.callback.is_none();
         self.present(paced);
     }
 

@@ -7,12 +7,15 @@
 
 use std::collections::BTreeSet;
 use std::fmt;
+use std::hash::{Hash, Hasher};
+use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use bathynomos_games::{GameId, ProfileId, SystemId};
 use bathynomos_library::{Game, ProfileName};
+use serde::{Deserialize, Serialize};
 
 /// The longest name of a device, in characters.
 pub const MAX_NAME: usize = 32;
@@ -246,6 +249,16 @@ pub enum Command {
     StopFetching(GameId, VersionId),
     /// Whether the games wait for a program in front that uses the network.
     HoldGames(bool),
+    /// The game that is open here, while it can be linked to that of another console.
+    OpenToPlay(Option<OpenGame>),
+    /// Whether the player looks for someone to play with. [`Report::Partners`] tells who is
+    /// there.
+    LookForPartners(bool),
+    /// Whether the player plays with the one of this console, or no longer waits for them.
+    /// [`Report::PlaysWith`] follows once both agreed, or [`Report::PlaysAlone`] with the reason.
+    AnswerPartner(DeviceId, bool),
+    /// The open game did not take the link of [`Report::PlaysWith`] with this console.
+    LinkNotTaken(DeviceId),
 }
 
 impl Command {
@@ -264,7 +277,14 @@ impl Command {
             | Self::FollowEarlierSaves(_)
             | Self::ReadCovers(_)
             | Self::HoldGames(_)
+            | Self::OpenToPlay(_)
+            | Self::LookForPartners(_)
+            | Self::AnswerPartner(_, false)
+            | Self::LinkNotTaken(_)
             | Self::AnswerProposed { takes: false, .. } => None,
+            Self::AnswerPartner(device, true) => {
+                Some(Report::PlaysAlone(device, NotLinked::Failed))
+            }
             Self::ReturnToSave(_, game, _) => Some(Report::News(News::NotReturned(game))),
             Self::DeleteSaveEverywhere { .. } => Some(Report::DeletedEverywhere(false)),
             Self::Rename(_)
@@ -321,6 +341,12 @@ pub enum Report {
     Proposed(Vec<ProposedGame>),
     /// This game came whole from another device.
     Arrived(Box<Game>),
+    /// Those that the player can play with, in the open game; the whole list each time.
+    Partners(Vec<Partner>),
+    /// Both players agreed: the open game is to be linked to that of this console.
+    PlaysWith(DeviceId, LinkEnd),
+    /// The player of this console, who was waited for or just linked, does not play.
+    PlaysAlone(DeviceId, NotLinked),
 }
 
 /// A change that another device made, or something that was not done.
@@ -378,6 +404,82 @@ impl ProposedGame {
     /// Whether both are the same question to the player, whatever is told of them.
     pub fn is_same(&self, other: &Self) -> bool {
         (self.from, self.game, self.version) == (other.from, other.game, other.version)
+    }
+}
+
+/// A game that is open on a console, and that can be linked to another.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct OpenGame {
+    /// Two games can be linked when theirs is the same.
+    pub protocol: String,
+    pub title: String,
+    pub player: Named,
+    /// Whether it tries to speak to another one.
+    pub seeks: bool,
+}
+
+/// A player, as the others see them.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Named {
+    pub name: ProfileName,
+    pub avatar: String,
+}
+
+/// Someone that the player can play with.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Partner {
+    pub device: DeviceId,
+    /// The name of their console.
+    pub console: String,
+    pub game: OpenGame,
+    /// Whether they wait for the player of this one.
+    pub agrees: bool,
+}
+
+/// Why two players who were to play together do not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum NotLinked {
+    /// The other one said no.
+    Declined,
+    /// The other one left, or the games could not be linked.
+    Failed,
+}
+
+/// The end of a link between two consoles that goes to the game of this one
+/// ([`protocols/game-link.md`](../../../protocols/game-link.md)).
+#[derive(Debug, Clone)]
+pub struct LinkEnd {
+    socket: Arc<OwnedFd>,
+    /// The number of this console in the link.
+    pub number: u16,
+}
+
+impl LinkEnd {
+    pub fn new(socket: OwnedFd, number: u16) -> Self {
+        Self {
+            socket: Arc::new(socket),
+            number,
+        }
+    }
+
+    pub fn socket(&self) -> BorrowedFd<'_> {
+        self.socket.as_fd()
+    }
+}
+
+impl PartialEq for LinkEnd {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.socket, &other.socket) && self.number == other.number
+    }
+}
+
+impl Eq for LinkEnd {}
+
+impl Hash for LinkEnd {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        Arc::as_ptr(&self.socket).hash(state);
+        self.number.hash(state);
     }
 }
 

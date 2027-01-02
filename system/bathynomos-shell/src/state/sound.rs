@@ -9,9 +9,9 @@ use super::import::ImportAccept;
 use super::installer::Installer;
 use super::profiles::ProfilesAccept;
 use super::{
-    Accepts, Act, CriticalDialog, Effect, FirstBoot, Home, ImportStep, MenuEntry, MenuOver, Mode,
-    Outcome, PowerRow, ProfileRow, ProfilesPlace, RowKind, Screen, SettingsScreen, Shell,
-    SortingRow,
+    Accepts, Act, CriticalDialog, Effect, FirstBoot, Home, ImportStep, InvitationStage, MenuEntry,
+    MenuOver, Mode, Outcome, PowerRow, ProfileRow, ProfilesPlace, RowKind, Screen, SettingsScreen,
+    Shell, SortingRow,
 };
 
 /// The focus or a value moves with one sound at most in this long while a
@@ -40,6 +40,8 @@ pub(super) struct Scene {
     profiles: ProfilesScene,
     menu_entry: Option<MenuEntry>,
     disc_menu: Option<usize>,
+    partner_list: Option<usize>,
+    invitation: Option<InvitationStage>,
     power_menu: Option<PowerRow>,
     lost_dialog: bool,
     critical_dialog: Option<CriticalDialog>,
@@ -135,6 +137,8 @@ impl Scene {
             || self.profiles != before.profiles
             || self.menu_entry != before.menu_entry
             || self.disc_menu != before.disc_menu
+            || self.partner_list != before.partner_list
+            || self.invitation != before.invitation
             || self.power_menu != before.power_menu
             || self.typing != before.typing
             || self.lost_dialog != before.lost_dialog
@@ -186,6 +190,8 @@ impl Shell {
             },
             menu_entry: self.menu_entry(),
             disc_menu: self.disc_menu,
+            partner_list: self.partner_list(),
+            invitation: self.invitation().map(|invitation| invitation.stage),
             power_menu: self.power_menu(),
             lost_dialog: self.lost_controllers.is_open(),
             critical_dialog: self.critical_dialog,

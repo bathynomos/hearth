@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use zbus::proxy;
+use zbus::{Fd, proxy};
 
 /// The connection is peer-to-peer, where names mean nothing, but a proxy needs a
 /// destination: the interface name serves.
@@ -15,6 +15,10 @@ pub(crate) trait Game1 {
     fn pause(&self) -> zbus::Result<()>;
 
     fn resume(&self) -> zbus::Result<()>;
+
+    fn link(&self, socket: Fd<'_>, number: u16) -> zbus::Result<bool>;
+
+    fn unlink(&self) -> zbus::Result<()>;
 
     /// `running` or `paused`.
     #[zbus(property)]
@@ -61,6 +65,12 @@ pub(crate) trait Game1 {
 
     #[zbus(property)]
     fn set_console_busy(&self, value: bool) -> zbus::Result<()>;
+
+    #[zbus(property)]
+    fn link_protocol(&self) -> zbus::Result<String>;
+
+    #[zbus(property)]
+    fn link_state(&self) -> zbus::Result<String>;
 
     #[zbus(property)]
     fn unlocked(&self) -> zbus::Result<Vec<(u32, u64)>>;
@@ -118,6 +128,36 @@ pub struct DiscDrive {
     pub disc: u32,
     /// The last change failed.
     pub failed: bool,
+}
+
+/// The link of an open game with that of another console.
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
+pub struct GameLink {
+    /// What the game speaks: two games can be linked when theirs is the same.
+    pub protocol: String,
+    pub state: LinkState,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum LinkState {
+    Alone,
+    /// Alone, while the game tries to speak to another console.
+    Seeking,
+    Linked,
+    /// Linked, and stopped while the other game is paused.
+    Held,
+}
+
+impl LinkState {
+    /// Reads the `LinkState` property. A state that this library does not know is no link.
+    pub(crate) fn from_property(value: &str) -> Self {
+        match value {
+            "seeking" => Self::Seeking,
+            "linked" => Self::Linked,
+            "held" => Self::Held,
+            _ => Self::Alone,
+        }
+    }
 }
 
 /// How many achievements of a game are believed: the engine may be one that a player brought.

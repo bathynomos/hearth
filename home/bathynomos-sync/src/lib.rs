@@ -18,4 +18,4 @@ mod shell;
 mod tests;
 
 pub use frame::FrameError;
-pub use shell::{Client, Notice, SOCKET_NAME, Stop};
+pub use shell::{Client, Notice, SOCKET_NAME, Services, Stop};

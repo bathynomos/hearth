@@ -26,7 +26,7 @@ use bathynomos_library::{
 };
 use bathynomos_peer::{
     self as peer, CandidateId, Event, GameKey, Introduction, ListError, ListedGame, NodeSettings,
-    PORT, PairingFailure, Part, PublicKey, Request, Statements,
+    PORT, PairingFailure, Part, PlayerLook, PublicKey, Request, Statements,
 };
 use bathynomos_save::{Made, RevisionId};
 use bathynomos_sync::{Client, Notice, SOCKET_NAME, Stop};
@@ -46,10 +46,14 @@ use crate::state::{Input, TransferEvent};
 use crate::{importer, profiles, storage};
 
 use games::Games;
-use sent::{Heard, Mailbox, Sent, Word};
+use mailbox::{Heard, Mailbox, Said};
+use sent::Sent;
+use together::{Agreement, Together};
 
 mod games;
+mod mailbox;
 mod sent;
+mod together;
 
 /// The unit of the program, which its socket starts.
 const UNIT: &str = "bathynomos-sync.service";
@@ -66,7 +70,7 @@ const STOPPING: Duration = Duration::from_secs(20);
 const LEAVE_AGAIN: Duration = Duration::from_secs(1);
 const LEAVE_AGAIN_AT_MOST: Duration = Duration::from_secs(300);
 
-/// The words of the other consoles about games that wait to be read; one more is not heard.
+/// The words of the other consoles that wait to be read; one more is not heard.
 const MAX_WORDS: usize = 32;
 
 /// Until the time zone is known.
@@ -204,7 +208,8 @@ struct Keeper<R> {
     carried: u64,
     games: Games,
     sent: Sent,
-    /// What the other consoles say of the games that go from one to another.
+    together: Together,
+    /// What the other consoles say of the games.
     words: (Sender<Heard>, Receiver<Heard>),
 }
 
@@ -230,7 +235,16 @@ enum Answer {
     /// The files of this game were read, to send it to this device.
     ReadToSend(PublicKey, GameId, Option<Box<ListedGame>>),
     /// This device heard a word or not.
-    WordSaid(PublicKey, Word, bool),
+    WordSaid(PublicKey, sent::Word, bool),
+    /// It heard what it was told under this number or not.
+    StanceTold(PublicKey, u64, bool),
+    /// It did not, a while ago.
+    TellAgain(PublicKey, u64),
+    /// The games that were linked may ask again.
+    Rested,
+    /// The programs carry the packets between the open game and that of this console, or could
+    /// not.
+    LinkMade(PublicKey, Agreement, bool),
     /// It takes the game that is sent to it, or not.
     GameTaken(PublicKey, GameKey, bool),
 }
@@ -240,7 +254,7 @@ enum Next {
     Local(Local),
     Notice(Notice),
     Answer(Answer),
-    Word(PublicKey, Word),
+    Heard(Heard),
     /// It is time to forget the home again.
     Leave,
     /// The shell closes.
@@ -287,6 +301,7 @@ impl<R: Fn(Report)> Keeper<R> {
             carried: 0,
             games: Games::default(),
             sent: Sent::default(),
+            together: Together::default(),
             words: async_channel::bounded(MAX_WORDS),
         }
     }
@@ -313,7 +328,11 @@ impl<R: Fn(Report)> Keeper<R> {
                 Next::Local(Local::Measured) => self.retry_without_room(),
                 Next::Notice(notice) => self.hear(notice),
                 Next::Answer(answer) => self.answered(answer),
-                Next::Word(from, word) => self.hear_word(from, word),
+                Next::Heard(Heard { from, said }) => match said {
+                    Said::Sent(word) => self.hear_word(from, word),
+                    Said::Together(stance) => self.hear_stance(from, stance),
+                    Said::Linked(agreement) => self.link_came(from, agreement),
+                },
                 Next::Leave => self.forget_home(),
                 Next::Over => break,
             }
@@ -349,7 +368,7 @@ impl<R: Fn(Report)> Keeper<R> {
         let words = &self.words.1;
         let word = async {
             match words.recv().await {
-                Ok((from, word)) => Next::Word(from, word),
+                Ok(heard) => Next::Heard(heard),
                 Err(_) => future::pending().await,
             }
         };
@@ -389,6 +408,12 @@ impl<R: Fn(Report)> Keeper<R> {
             Answer::CoversRead(true) => self.tell_elsewhere(),
             Answer::ReadToSend(to, game, listed) => self.read_to_send(to, game, listed),
             Answer::WordSaid(to, word, is_heard) => self.word_said(to, word, is_heard),
+            Answer::StanceTold(to, number, is_heard) => self.stance_told(to, number, is_heard),
+            Answer::TellAgain(to, number) => self.tell_again(to, number),
+            Answer::Rested => self.rested(),
+            Answer::LinkMade(with, agreement, is_made) => {
+                self.link_made(with, agreement, is_made);
+            }
             Answer::GameTaken(by, game, is_taken) => self.game_taken(by, game, is_taken),
             Answer::GamesRead(number, is_changed) => self.games_read(number, is_changed),
             Answer::Address(meeting, address) => {
@@ -472,7 +497,10 @@ impl<R: Fn(Report)> Keeper<R> {
             (self.network.stop)(),
             &settings,
             Arc::new(HomeStore::new(Arc::clone(&self.library))),
-            Arc::new(Mailbox(self.words.0.clone())),
+            Arc::new(Mailbox {
+                words: self.words.0.clone(),
+                seat: self.together.seat.clone(),
+            }),
         )?;
         Ok(Program {
             client,
@@ -519,6 +547,7 @@ impl<R: Fn(Report)> Keeper<R> {
         }
         self.arriving.clear();
         self.forget_sent(|_| true);
+        self.forget_others(|_| true);
         if let Some((player, game)) = self.awaited {
             self.report_save(player, game);
         }
@@ -628,6 +657,7 @@ impl<R: Fn(Report)> Keeper<R> {
                 self.tell_devices_to(&[device]);
                 self.show_home();
                 self.go_on_with_games_of(&device);
+                self.greet_player(device);
                 self.tell_transfers();
             }
             Event::Offline { device } => {
@@ -636,6 +666,7 @@ impl<R: Fn(Report)> Keeper<R> {
                 }
                 self.saw(&device, SystemTime::now());
                 self.forget_sent(|away| *away == device);
+                self.forget_others(|away| *away == device);
                 self.show_home();
                 self.tell_transfers();
             }
@@ -933,6 +964,10 @@ impl<R: Fn(Report)> Keeper<R> {
             } => return self.answer_proposed(from, game, version, takes),
             Command::StopFetching(game, version) => return self.stop_fetching(game, version),
             Command::HoldGames(are_held) => return self.hold_games(are_held),
+            Command::OpenToPlay(game) => return self.open_to_play(game),
+            Command::LookForPartners(is_looking) => return self.look_for_partners(is_looking),
+            Command::AnswerPartner(with, agrees) => return self.answer_partner(with, agrees),
+            Command::LinkNotTaken(with) => return self.link_not_taken(with),
             Command::PrepareSave(player, game) => return self.report_save(player, game),
             Command::ChooseSave(player, game, save) => {
                 return self.choose_save(player, game, save);
@@ -956,6 +991,7 @@ impl<R: Fn(Report)> Keeper<R> {
             Command::Remove { device, with } => self.remove(device, &with),
             Command::ForgetFriend(device) => {
                 self.forget_sent(|left| *left == key(device));
+                self.forget_others(|left| *left == key(device));
                 self.forget_wishes_with(&BTreeSet::from([device]));
                 let forgotten = self.library.remove_friend(&key(device));
                 self.give_friends();
@@ -1443,13 +1479,16 @@ fn player_here(profile: &Profile) -> Player {
 }
 
 fn player_elsewhere(player: HomePlayer) -> Player {
-    let number = player.look.number.unwrap_or(1);
-    let name = player.look.name;
     Player {
         id: player.id,
-        name: name.map_or(ProfileName::Default(number), ProfileName::Chosen),
-        avatar: player.look.avatar,
+        avatar: player.look.avatar.clone(),
+        name: name_of_look(player.look),
     }
+}
+
+fn name_of_look(look: PlayerLook) -> ProfileName {
+    let number = ProfileName::Default(look.number.unwrap_or(1));
+    look.name.map_or(number, ProfileName::Chosen)
 }
 
 /// The address that the player typed: of the machine, by its number or its name, with a port

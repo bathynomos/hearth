@@ -47,6 +47,9 @@ pub(crate) enum Kind {
     Request = 8,
     /// From the program, to a request.
     Answer = 9,
+    /// From the shell, answered as a request: the socket of a game to link to that of another
+    /// device.
+    Link = 10,
 }
 
 /// The end of the link that reads.
@@ -57,7 +60,7 @@ pub(crate) enum End {
 }
 
 impl Kind {
-    const ALL: [Self; 9] = [
+    const ALL: [Self; 10] = [
         Self::Start,
         Self::Started,
         Self::Event,
@@ -67,18 +70,21 @@ impl Kind {
         Self::Reply,
         Self::Request,
         Self::Answer,
+        Self::Link,
     ];
 
     fn read_by(self) -> End {
         match self {
             Self::Started | Self::Event | Self::Call | Self::Ask | Self::Answer => End::Shell,
-            Self::Start | Self::Command | Self::Reply | Self::Request => End::Program,
+            Self::Start | Self::Command | Self::Reply | Self::Request | Self::Link => End::Program,
         }
     }
 
     fn json_limit(self) -> usize {
         match self {
-            Self::Start | Self::Started | Self::Event | Self::Command | Self::Ask => SMALL,
+            Self::Start | Self::Started | Self::Event | Self::Command | Self::Ask | Self::Link => {
+                SMALL
+            }
             Self::Call | Self::Reply | Self::Request | Self::Answer => LARGE,
         }
     }
@@ -216,7 +222,7 @@ impl Frame {
             .find(|known| *known as u8 == kind && known.read_by() == reader)
             .ok_or(FrameError::Kind)?;
         // A descriptor of the program's choice could hold up whoever reads it.
-        if file.is_some() && kind != Kind::Reply {
+        if file.is_some() && !matches!(kind, Kind::Reply | Kind::Link) {
             return Err(FrameError::Descriptor);
         }
         let json = u32::from_be_bytes([j0, j1, j2, j3]);

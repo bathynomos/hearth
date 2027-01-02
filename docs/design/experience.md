@@ -135,12 +135,14 @@ A hold of HOME, once it has lasted 500 ms, opens quick access on every screen bu
    | Swap screens, icon `swap` | A makes the two screens of the game trade places, and the menu stays open ([multi-screen.md](multi-screen.md#swap-screens)) | A two-screen game is in front |
    | Keyboard, icon `keyboard` | Opens the [keyboard over the program](keyboard.md#over-a-program) | A PC game, or a game or an app from a recipe, is in front, and its keyboard is not open |
    | Change disc, icon `disc` | Opens the list of the game's discs ([Change disc](#change-disc)) | The game in front comes on several discs |
+   | Play together, icon `users` | Opens the list of the players on other consoles ([Play together](#play-together)) | The game in front can be linked to that of another console and is not yet, and the console [knows another one](content.md#my-devices) |
+   | Stop playing together, icon `link-break` | Closes the menu and ends the link; both games go on alone | The game in front is linked to that of another console |
    | Close game, icon `x` | Opens the close dialog of [Close a game](#close-a-game) | A game is open. "Stop installing" in its place while a [game that asks questions](content.md#a-game-that-asks-questions) installs |
    | Downloads, icon `download-simple` | Its value is the share that is done of all that comes; A goes home and opens [Downloads](content.md#downloads) | Something is in the [downloads](content.md#downloads) that has not ended: it comes, waits, or needs the player; not during a launch, the first boot or the installation, nor before the console knows [who plays](#whos-playing) |
    | Sleep, icon `moon` | Requests sleep ([lifecycle.md](lifecycle.md#sleep-and-wake)) | Where the device can sleep, and not while a write is in progress |
    | Power, icon `power` | Opens the power menu, a T6 Dialog ([lifecycle.md](lifecycle.md#power-menu)) | Not while a write is in progress ([System events](navigation.md#system-events)) |
 
-   The game block sits under the header, above the entries. The entries form three groups, `space4` apart, with no headers: the levels, the screen and airplane mode, then Layout, Swap screens, Keyboard, Change disc, Close game and Downloads, then Sleep and Power, so that the menu opens on what a player adjusts without leaving the game, and the two ways to stop the console sit together at the end. No entry goes back to the game, since closing the menu does, nor home, since a press of HOME does. A group with no entry leaves no gap. Its bottom row holds, right-aligned, the hints of the focused element, derived as everywhere ([navigation.md](navigation.md#button-grammar)): B Back, then A Choose on an entry, A Turn on or Turn off on Airplane mode, or the D-pad Adjust on a value or level row. **Overflow.** The header (with the game block) and the bottom row are fixed, and only the entries scroll between them. The [Panel](design-system.md#components) fade rule applies: a fade in `bgOverlay` under the header, opaque at its bottom edge and transparent `panelFade` below it, and the focused entry stays at least `panelFade` + `space4` above the bottom row.
+   The game block sits under the header, above the entries. The entries form three groups, `space4` apart, with no headers: the levels, the screen and airplane mode, then Layout, Swap screens, Keyboard, Change disc, Play together or Stop playing together, Close game and Downloads, then Sleep and Power, so that the menu opens on what a player adjusts without leaving the game, and the two ways to stop the console sit together at the end. No entry goes back to the game, since closing the menu does, nor home, since a press of HOME does. A group with no entry leaves no gap. Its bottom row holds, right-aligned, the hints of the focused element, derived as everywhere ([navigation.md](navigation.md#button-grammar)): B Back, then A Choose on an entry, A Turn on or Turn off on Airplane mode, or the D-pad Adjust on a value or level row. **Overflow.** The header (with the game block) and the bottom row are fixed, and only the entries scroll between them. The [Panel](design-system.md#components) fade rule applies: a fade in `bgOverlay` under the header, opaque at its bottom edge and transparent `panelFade` below it, and the focused entry stays at least `panelFade` + `space4` above the bottom row.
 
    Focus starts on Volume every time, where A does nothing, so that a stray A neither leaves the game nor puts the console to sleep. The volume is in Settings > Sound too ([principle 6](#principles)), and Brightness is the only control of its value in the interface; the hardware keys also change both and show the [level indicator](feedback.md#volume-and-brightness), which is hidden while this menu is open. The Screen row is the quick place of the display mode; the same setting is in Settings > Display ([principle 6](#principles)). During first boot and in the installer the menu has the entries Volume, Screen (with `screen-choice`), Brightness and Power, with no game block ([lifecycle.md](lifecycle.md#first-boot), [lifecycle.md](lifecycle.md#installation)).
 3. **Closing.** B, a hold of HOME or `quick`: the panel fades out as it goes back to the right ([design-system.md](design-system.md#motion)) and the window is unmapped once it has faded; the controllers go back to the game then. A game suspended behind another screen stays suspended.
@@ -156,6 +158,21 @@ A game that comes on several discs asks for the next one at some point, as on it
 3. When the disc cannot be read, the one before it goes back in the drive and a notice says "The disc couldn't be changed" ([Notices](#notices)).
 
 The game starts the next time with the disc that was in the drive last. BathynomOS never changes the disc by itself: nothing tells which one a game waits for.
+
+### Play together
+
+Two games that could speak over a cable, each on its own console, can be linked when the consoles [share with each other](content.md#my-devices): trades, battles, or two players ([ADR 0088](../adr/0088-play-together.md)). The players see neither the cable nor the network. They meet in one of two ways:
+
+1. **By themselves.** Once both games try to speak to another one, as at the counter of a trade room, a T6 Dialog opens over each game: "Play with <player>?", with the picture of the other player, the title of their game, the text "Both of your games are waiting for another player.", and the buttons "Not now" and "Play together" (focused).
+2. **From quick access.** The entry Play together opens a T6 Dialog, "Play with whom?", with a row for each player whose open game can be linked to this one: their picture, their name, and "<title> · <console>". With nobody there, it says so beside "Searching…", and fills by itself. A on a player asks them: the dialog of the first way opens over their game, with the text "<player> wants to play with you.".
+
+The player who agreed first waits: "Play with <player>", "Waiting for an answer from <player>…" and "Cancel" (focused). As soon as both agreed, the dialogs close and the games are linked.
+
+- The game is paused under these dialogs, as under [a lost controller](feedback.md#controller-lost-during-a-game), so that the other one cannot be kept waiting in the middle of an exchange.
+- "Not now", "Cancel", B and HOME say no, and a hold of HOME does before it opens quick access. The other player reads "<player> can't play right now", and the question does not come back until the game tries anew, or a player asks from quick access. Nor do games that were just linked ask at once, where a player stopped.
+- A dialog opens over Playing alone. While something else shows, or the console sleeps, it waits. So does the question of a third player while this one waits for an answer: it shows once that wait ends.
+- A game that is linked stands still while the other one does: a notice says "<player> paused the game. It will go on once they are back." for as long as it lasts ([ADR 0088](../adr/0088-play-together.md#one-pause-for-both)).
+- When a player stops playing together from quick access, closes their game, or their console leaves, the other game goes on, as when the cable is unplugged. Quick access offers Play together again.
 
 ### Close a game
 
@@ -211,6 +228,9 @@ A failure notice is shown only for an exit the shell did not request: a game the
 | Close failed: the game is still open | "<title> couldn't be closed" | 6 s |
 | Closed by the player, but its save cannot be written: the game is still open | that of a failed save ([feedback.md](feedback.md#storage)) | 6 s |
 | The disc chosen cannot be read, or the game does not take it | "The disc couldn't be changed" | 6 s |
+| The other player does not play | "<player> can't play right now" | 6 s |
+| The other player left, or the games could not be linked | "You couldn't be connected with <player>" | 6 s |
+| The other player's game stands still: they opened quick access, or a dialog holds it | "<player> paused the game. It will go on once they are back." | As long as it does |
 
 Volume, battery and controller notices are in [feedback.md](feedback.md).
 

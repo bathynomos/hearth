@@ -10,6 +10,7 @@ mod discovery;
 mod games;
 mod hub;
 mod key;
+mod link;
 mod meeting;
 mod message;
 mod node;
@@ -38,6 +39,7 @@ pub use devices::{
     Statements, is_device_name,
 };
 pub use key::{InvalidHex, KeyError, PublicKey, SecretKey, Signature};
+pub use link::{LinkEnd, PACKET_LIMIT, both_ways};
 pub use meeting::MAX_CANDIDATES;
 pub use message::{
     ANSWER_LIMIT, ASK_LIMIT, Answer, BOOK_COVER_LIMIT, COVER_LIMIT, REQUEST_LIMIT, Request,

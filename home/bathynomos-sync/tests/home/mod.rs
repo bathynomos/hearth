@@ -18,7 +18,7 @@ use async_channel::Receiver;
 use bathynomos_peer::{
     Device, DeviceKind, Digits, Event, Introduction, Item, NodeSettings, PublicKey, SecretKey,
 };
-use bathynomos_sync::{Client, Notice, SOCKET_NAME, Stop};
+use bathynomos_sync::{Client, Notice, SOCKET_NAME, Services, Stop};
 use memory::{Echo, Memory, TestResult};
 use tempfile::TempDir;
 

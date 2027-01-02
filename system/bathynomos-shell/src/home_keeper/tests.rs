@@ -12,22 +12,25 @@ use std::time::Instant;
 use async_channel::Sender;
 use bathynomos_games::SystemId;
 use bathynomos_library::{DISC_READER, FriendConsole, GameTypes, Interrupt, Place};
+use rustix::net::{RecvFlags, SendFlags};
 use tempfile::TempDir;
 
 use super::games::{key_of, version_id};
+use super::sent::Word;
 use super::*;
 use crate::home_devices::{
-    ElsewhereGame, HomeTransfer, HomeTransferFailure, HomeTransferState, NotTaken, Runs, VersionId,
+    ElsewhereGame, HomeTransfer, HomeTransferFailure, HomeTransferState, LinkEnd, Named, NotLinked,
+    NotTaken, OpenGame, Partner, Runs, VersionId,
 };
 
-type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
+pub(super) type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
 /// How long anything may take. Nothing waits for it to pass unless a test fails.
 const LIMIT: Duration = Duration::from_secs(60);
 
-struct Console {
+pub(super) struct Console {
     name: &'static str,
-    library: Arc<Library>,
+    pub(super) library: Arc<Library>,
     player: ProfileId,
     address: IpAddr,
     commands: Option<Sender<Command>>,
@@ -49,7 +52,7 @@ fn address() -> IpAddr {
 }
 
 impl Console {
-    fn new(name: &'static str) -> TestResult<Self> {
+    pub(super) fn new(name: &'static str) -> TestResult<Self> {
         let dir = tempfile::tempdir()?;
         for made in ["data", "drive"] {
             fs::create_dir(dir.path().join(made))?;
@@ -931,6 +934,32 @@ fn a_game_that_came_another_way_is_asked_about_no_more() -> TestResult {
     ))
 }
 
+impl Console {
+    /// Makes `friend` known here, and returns its key.
+    pub(super) fn befriend(&self, friend: &Self) -> TestResult<PublicKey> {
+        let device = friend.library.introduction()?;
+        assert!(self.library.add_friend(&FriendConsole {
+            key: device.key,
+            transport: friend.library.home_transport()?.public(),
+            name: device.name,
+            seen: None,
+        })?);
+        Ok(device.key)
+    }
+
+    /// A keeper that hears what it is given, and that nobody hears.
+    pub(super) fn keeper_without_program<R: Fn(Report)>(&self, report: R) -> Keeper<R> {
+        let network = Network {
+            socket: self.dir.path().join(SOCKET_NAME),
+            stop: || Box::new(|| Ok(())),
+            address: SocketAddr::new(self.address, PORT),
+            is_announced: false,
+        };
+        let library = Arc::clone(&self.library);
+        Keeper::new(library, Box::new(|| vec![SystemId::Gba]), network, report)
+    }
+}
+
 #[test]
 fn a_game_that_is_sent_again_larger_is_asked_about_again() -> TestResult {
     let (salon, friend, other) = (
@@ -940,37 +969,13 @@ fn a_game_that_is_sent_again_larger_is_asked_about_again() -> TestResult {
     );
     let game = friend.import()?;
     let told = (friend.library.read_game_to_send(&game)?).ok_or("not to send")?;
-    let mut keys = Vec::new();
-    for console in [&friend, &other] {
-        let device = console.library.introduction()?;
-        keys.push(device.key);
-        assert!(salon.library.add_friend(&FriendConsole {
-            key: device.key,
-            transport: console.library.home_transport()?.public(),
-            name: device.name,
-            seen: None,
-        })?);
-    }
-    let (from, other) = (keys[0], keys[1]);
-    let network = Network {
-        socket: salon.dir.path().join(SOCKET_NAME),
-        stop: || Box::new(|| Ok(())),
-        address: SocketAddr::new(salon.address, PORT),
-        is_announced: false,
-    };
-    // Without its program, what it answers is not heard.
-    let library = Arc::clone(&salon.library);
+    let (from, other) = (salon.befriend(&friend)?, salon.befriend(&other)?);
     let asked = RefCell::new(Vec::new());
-    let mut keeper = Keeper::new(
-        library,
-        Box::new(|| vec![SystemId::Gba]),
-        network,
-        |report| {
-            if let Report::Proposed(games) = report {
-                asked.replace(games);
-            }
-        },
-    );
+    let mut keeper = salon.keeper_without_program(|report| {
+        if let Report::Proposed(games) = report {
+            asked.replace(games);
+        }
+    });
     let larger = ListedGame {
         size: told.size * 1000,
         ..told.clone()
@@ -1046,4 +1051,163 @@ fn a_game_sent_is_forgotten_with_the_console_that_leaves() -> TestResult {
         }
         _ => None,
     })
+}
+
+pub(super) fn open_game(console: &Console, protocol: &str, seeks: bool) -> OpenGame {
+    OpenGame {
+        protocol: protocol.into(),
+        title: "Two Rivers".into(),
+        player: Named {
+            name: ProfileName::Chosen(format!("{}'s player", console.name)),
+            avatar: "cat".into(),
+        },
+        seeks,
+    }
+}
+
+impl Console {
+    /// Opens a game, which looks for another one or not.
+    fn open_to_play(&self, seeks: bool) -> TestResult {
+        let game = open_game(self, "cable", seeks);
+        self.ask(Command::OpenToPlay(Some(game)))
+    }
+
+    /// The only player of another console, once `is_it`.
+    fn wait_partner(&self, what: &str, is_it: impl Fn(&Partner) -> bool) -> TestResult<Partner> {
+        self.wait_for(what, |report| match report {
+            Report::Partners(partners) => match &partners[..] {
+                [partner] if is_it(partner) => Some(partner.clone()),
+                _ => None,
+            },
+            _ => None,
+        })
+    }
+
+    fn wait_link(&self) -> TestResult<LinkEnd> {
+        self.wait_for("the link", |report| match report {
+            Report::PlaysWith(_, end) => Some(end),
+            _ => None,
+        })
+    }
+
+    fn wait_alone(&self, expected: NotLinked) -> TestResult {
+        self.wait_for(&format!("{expected:?}"), |report| {
+            matches!(report, Report::PlaysAlone(_, why) if why == expected).then_some(())
+        })
+    }
+}
+
+/// Both players agree to play, `one` first, and a packet crosses in each direction.
+fn play(one: &Console, other: &Console) -> TestResult {
+    let partner = one.wait_partner("the other player", |_| true)?;
+    assert_eq!(partner.console, other.name);
+    assert_eq!(partner.game.player, open_game(other, "cable", true).player);
+    one.ask(Command::AnswerPartner(partner.device, true))?;
+    let partner = other.wait_partner("the one who agrees", |partner| partner.agrees)?;
+    other.ask(Command::AnswerPartner(partner.device, true))?;
+    let (one, other) = (one.wait_link()?, other.wait_link()?);
+    assert_eq!(one.number + other.number, 1);
+    for (from, to) in [(&one, &other), (&other, &one)] {
+        rustix::net::send(from.socket(), b"hello", SendFlags::empty())?;
+        let mut packet = [0; 16];
+        let (length, _) = rustix::net::recv(to.socket(), &mut packet, RecvFlags::empty())?;
+        assert_eq!(&packet[..length], b"hello");
+    }
+    Ok(())
+}
+
+#[test]
+fn two_players_who_agree_are_linked() -> TestResult {
+    let (salon, bedroom) = paired()?;
+    salon.open_to_play(true)?;
+    bedroom.open_to_play(true)?;
+    play(&salon, &bedroom)?;
+    // The same again, from the other console.
+    for console in [&salon, &bedroom] {
+        console.ask(Command::OpenToPlay(None))?;
+        console.wait_for("the end of the other game", |report| {
+            (report == Report::Partners(Vec::new())).then_some(())
+        })?;
+        console.open_to_play(true)?;
+    }
+    play(&bedroom, &salon)
+}
+
+#[test]
+fn the_players_of_two_friends_are_linked() -> TestResult {
+    let (salon, friend) = friends()?;
+    salon.open_to_play(true)?;
+    friend.open_to_play(true)?;
+    play(&friend, &salon)
+}
+
+#[test]
+fn a_player_who_looks_finds_a_game_that_seeks_nobody() -> TestResult {
+    let (salon, bedroom) = paired()?;
+    bedroom.open_to_play(false)?;
+    salon.open_to_play(false)?;
+    salon.ask(Command::LookForPartners(true))?;
+    let partner = salon.wait_partner("the other player", |_| true)?;
+    assert!(!partner.game.seeks);
+    bedroom.ask(Command::OpenToPlay(None))?;
+    salon.wait_for("the end of the other game", |report| {
+        (report == Report::Partners(Vec::new())).then_some(())
+    })
+}
+
+#[test]
+fn games_that_speak_otherwise_are_not_proposed() -> TestResult {
+    let (salon, bedroom) = paired()?;
+    let radio = open_game(&bedroom, "radio", true);
+    bedroom.ask(Command::OpenToPlay(Some(radio)))?;
+    salon.open_to_play(true)?;
+    bedroom.open_to_play(true)?;
+    let partners = salon.wait_for("the other player", |report| match report {
+        Report::Partners(partners) if !partners.is_empty() => Some(partners),
+        _ => None,
+    })?;
+    assert!(partners.iter().all(|one| one.game.protocol == "cable"));
+    Ok(())
+}
+
+#[test]
+fn a_player_who_declines_is_waited_for_no_more() -> TestResult {
+    let (salon, bedroom) = paired()?;
+    salon.open_to_play(true)?;
+    bedroom.open_to_play(true)?;
+    let partner = salon.wait_partner("the other player", |_| true)?;
+    salon.ask(Command::AnswerPartner(partner.device, true))?;
+    let asks = bedroom.wait_partner("the one who agrees", |partner| partner.agrees)?;
+    bedroom.ask(Command::AnswerPartner(asks.device, false))?;
+    salon.wait_alone(NotLinked::Declined)?;
+    // They may change their mind.
+    play(&bedroom, &salon)
+}
+
+#[test]
+fn a_player_who_gives_up_asks_no_more() -> TestResult {
+    let (salon, bedroom) = paired()?;
+    salon.open_to_play(true)?;
+    bedroom.open_to_play(true)?;
+    let partner = salon.wait_partner("the other player", |_| true)?;
+    salon.ask(Command::AnswerPartner(partner.device, true))?;
+    bedroom.wait_partner("the one who agrees", |partner| partner.agrees)?;
+    salon.ask(Command::AnswerPartner(partner.device, false))?;
+    let partner = bedroom.wait_partner("the one who gave up", |partner| !partner.agrees)?;
+    assert!(!partner.game.seeks, "its player is asked again");
+    Ok(())
+}
+
+#[test]
+fn a_console_that_leaves_is_waited_for_no_more() -> TestResult {
+    let (salon, mut bedroom) = paired()?;
+    salon.open_to_play(true)?;
+    bedroom.open_to_play(true)?;
+    let partner = salon.wait_partner("the other player", |_| true)?;
+    salon.ask(Command::AnswerPartner(partner.device, true))?;
+    bedroom.commands = None;
+    if let Some(keeper) = bedroom.keeper.take() {
+        keeper.join().map_err(|_| "its keeper failed")?;
+    }
+    salon.wait_alone(NotLinked::Failed)
 }

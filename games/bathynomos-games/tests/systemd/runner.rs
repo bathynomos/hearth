@@ -11,6 +11,8 @@ use std::collections::HashMap;
 use std::fmt::Display;
 use std::fs;
 use std::future::Future;
+use std::io::Read as _;
+use std::os::fd::AsFd as _;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::pin::pin;
@@ -21,9 +23,9 @@ use std::{env, process, thread};
 use bathynomos_achievements::watch::Session;
 use bathynomos_games::{
     AchievementProgress, ButtonMarks, Closing, ControllerHints, DiscDrive, Engine, Error, Exit,
-    Game, GameEvent, GameId, GameSettings, GameState, Games, Launch, PausedSave, Picture,
-    PictureSettings, ProfileId, ProgramSettings, Recovered, SaveError, Surround, SystemId,
-    Termination, UnitName, Unlocked,
+    Game, GameEvent, GameId, GameLink, GameSettings, GameState, Games, Launch, LinkState,
+    PausedSave, Picture, PictureSettings, ProfileId, ProgramSettings, Recovered, SaveError,
+    Surround, SystemId, Termination, UnitName, Unlocked,
 };
 use futures_util::future::{self, Either};
 use futures_util::{Stream, StreamExt};
@@ -376,6 +378,7 @@ pub fn run(player_data: PathBuf, windows: Option<&WindowsPrograms>) -> anyhow::R
         run.cooperative().await;
         run.configured().await;
         run.disc_changed().await;
+        run.linked().await;
         run.achievements().await;
         run.uncooperative().await;
         run.slow_to_save().await;
@@ -901,6 +904,48 @@ impl Run {
         }
         .await;
         self.record("change-disc", changed);
+        self.clean_up();
+    }
+
+    /// A paused game is linked to another one and no longer, tells so, and stays frozen.
+    async fn linked(&mut self) {
+        let linked = async {
+            let game = self.start(&[]).await.map_err(fail)?;
+            self.pause_with(&game, PausedSave::Written).await?;
+            let mut links = pin!(game.links().await);
+            let (own, mut other) = UnixStream::pair().map_err(fail)?;
+            if !game.link(own.as_fd(), 1).await.map_err(fail)? {
+                return Err("the engine did not link the game".to_owned());
+            }
+            drop(own);
+            let mut number = [0; 2];
+            other.read_exact(&mut number).map_err(fail)?;
+            if number != [0, 1] {
+                return Err(format!("linked as the console {number:?}"));
+            }
+            for state in [LinkState::Linked, LinkState::Seeking] {
+                if state == LinkState::Seeking {
+                    game.unlink().await.map_err(fail)?;
+                }
+                let expected = GameLink {
+                    protocol: "test".to_owned(),
+                    state,
+                };
+                let told = async {
+                    while let Some(link) = links.next().await {
+                        if link.map_err(fail)? == expected {
+                            return Ok(());
+                        }
+                    }
+                    Err("the engine closed the connection".to_owned())
+                };
+                within(Duration::from_secs(5), told).await??;
+                self.expect_state(&game, GameState::Frozen).await?;
+            }
+            self.stop_normally(&game).await
+        }
+        .await;
+        self.record("link", linked);
         self.clean_up();
     }
 

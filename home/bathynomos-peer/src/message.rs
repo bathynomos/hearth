@@ -94,6 +94,12 @@ pub enum Request {
         service: String,
         body: String,
     },
+    /// Links the game of the device that asks to one of this device, as the players agreed;
+    /// `about` is for the shell there. After [`Answer::Done`], packets go both ways in the
+    /// stream.
+    Link {
+        about: String,
+    },
 }
 
 impl Request {

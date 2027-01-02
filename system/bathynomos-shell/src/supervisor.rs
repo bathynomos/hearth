@@ -11,7 +11,7 @@
 //! when its save cannot be written, which `GameUnsaved` reports. A pause is
 //! answered by the length of its session; a stop by the game's exit, or by
 //! `GameStopFailed`. A kill is answered by the game's
-//! exit alone. A pause, a resume or a change of the settings or of the disc is
+//! exit alone. A pause, a resume or a change of the settings or of the disc, or a link, is
 //! answered by `GameEffectFailed` when it fails, or by the game's exit if the
 //! game ended instead; a disc that the engine does not take, by `DiscNotTaken`.
 //! Each time it has frozen a game, it reports `GameFrozen`. A stop that finds
@@ -57,8 +57,8 @@ use std::time::{Duration, Instant, SystemTime};
 use bathynomos_achievements::watch;
 use bathynomos_games::{
     AchievementProgress, App, Closing, ConsoleButtons, ControllerHints, DiscDrive, Exit, Game,
-    GameId, GameSettings, Games, Launch, OpenInstaller, PausedSave, ProfileId, ProgramSettings,
-    Recovered, SaveError, Speed, SystemId, Unlocked,
+    GameId, GameLink, GameSettings, Games, Launch, OpenInstaller, PausedSave, ProfileId,
+    ProgramSettings, Recovered, SaveError, Speed, SystemId, Unlocked,
 };
 use bathynomos_library::{Achievement, Candidate, Interrupt, Place, TransferId};
 use bathynomos_machine_report::Machine;
@@ -71,6 +71,7 @@ use tracing::{error, info, warn};
 use crate::achievements;
 use crate::engines::{InUse, Wanted};
 use crate::first_boot::{self, Step};
+use crate::home_devices::LinkEnd;
 use crate::importer::{Report, clear_caches};
 use crate::installers::{self, Opener};
 use crate::library::Library;
@@ -109,6 +110,10 @@ pub enum Command {
     ConsoleBusy(bool),
     /// Puts the disc at this place in the discs of the open game in the drive.
     ChangeDisc(usize),
+    /// Links the open game to that of another console.
+    LinkGame(LinkEnd),
+    /// Ends that link.
+    UnlinkGame,
     /// Reports how long the open game has been played.
     ReadSession,
     /// Releases the inhibitor of sleep and shutdown: the system may go on.
@@ -152,6 +157,8 @@ enum Event {
     Save(zbus::Result<Option<SaveError>>),
     /// The disc drive of its console.
     Discs(zbus::Result<DiscDrive>),
+    /// Its link with the game of another console, if its engine can link it.
+    Link(zbus::Result<GameLink>),
     /// Whether the console keeps up with it, if its engine can tell.
     Speed(zbus::Result<Option<Speed>>),
     /// What was unlocked since it started.
@@ -576,6 +583,8 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
             }
             Event::Discs(Ok(drive)) => self.report_discs(drive).await,
             Event::Discs(Err(error)) => warn!(%error, "cannot read which disc is in the drive"),
+            Event::Link(Ok(link)) => (self.report)(Input::GameLink(link)),
+            Event::Link(Err(error)) => warn!(%error, "cannot read the link of the game"),
             Event::Speed(Ok(None)) => {}
             Event::Speed(Ok(Some(speed))) => self.record_speed(speed).await,
             Event::Speed(Err(error)) => {
@@ -677,6 +686,7 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
         };
         let saves = game.save_errors().await.map(Event::Save);
         let discs = game.disc_drive().await.map(Event::Discs);
+        let links = game.links().await.map(Event::Link);
         let speed = game.speed().await.map(Event::Speed);
         let unlocked = game.unlocked().await.map(Event::Unlocked);
         let progress = game.progress().await.map(Event::Progress);
@@ -685,7 +695,7 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
         let ending = async move { Event::Ending(ending.ending().await) }.into_stream();
         let ended = async move { Event::Ended(game.ended().await) }.into_stream();
         let end = stream::select(ending, ended);
-        let state = stream::select(stream::select(saves, discs), speed);
+        let state = stream::select(stream::select(saves, discs), stream::select(links, speed));
         stream::select(stream::select(state, achievements), end)
             .boxed()
             .fuse()
@@ -768,6 +778,8 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
                 self.owed != Owed::Settings && self.configure().await
             }
             Command::ChangeDisc(place) => self.change_disc(place).await,
+            Command::LinkGame(end) => self.link_game(&end).await,
+            Command::UnlinkGame => self.unlink_game().await,
             Command::ReadSession => {
                 self.report_session();
                 false
@@ -965,6 +977,37 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
                 if !taken {
                     (self.report)(Input::DiscNotTaken);
                 }
+                false
+            }
+            Err(error) => self.out_of_control(error).await,
+        }
+    }
+
+    /// Links the open game to that of another console; returns whether it ended instead.
+    async fn link_game(&mut self, end: &LinkEnd) -> bool {
+        let Some(game) = self.game() else {
+            return false;
+        };
+        match game.link(end.socket(), end.number).await {
+            Ok(is_linked) => {
+                self.report_refrozen();
+                if !is_linked {
+                    (self.report)(Input::GameNotLinked);
+                }
+                false
+            }
+            Err(error) => self.out_of_control(error).await,
+        }
+    }
+
+    /// Ends the link of the open game; returns whether the game ended instead.
+    async fn unlink_game(&mut self) -> bool {
+        let Some(game) = self.game() else {
+            return false;
+        };
+        match game.unlink().await {
+            Ok(()) => {
+                self.report_refrozen();
                 false
             }
             Err(error) => self.out_of_control(error).await,
@@ -1414,7 +1457,9 @@ fn waits_for_closing(command: &Command, closing_current: bool, held: &VecDeque<C
         | Command::Resume
         | Command::Close
         | Command::Stop
-        | Command::ChangeDisc(_) => closing_current || behind_start,
+        | Command::ChangeDisc(_)
+        | Command::LinkGame(_)
+        | Command::UnlinkGame => closing_current || behind_start,
         // Its saves go with it, and a game may be writing one.
         Command::Profile(profiles::Request::Remove(_)) => true,
         // A start is for the profile that the library had when it was asked.

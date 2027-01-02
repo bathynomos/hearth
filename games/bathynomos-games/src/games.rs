@@ -4,6 +4,7 @@ use std::collections::HashSet;
 use std::env;
 use std::fs;
 use std::io;
+use std::os::fd::BorrowedFd;
 use std::os::unix::fs::DirBuilderExt;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
@@ -18,11 +19,13 @@ use bathynomos_achievements::watch::Session;
 use bathynomos_id::DISC_LIMIT;
 use futures_util::future::{self, Either};
 use futures_util::stream::{self, BoxStream, SelectAll};
-use futures_util::{FutureExt, Stream, StreamExt};
+use futures_util::{FutureExt, Stream, StreamExt, TryStreamExt};
 use zbus::proxy::CacheProperties;
 use zbus::{Connection, OwnedObjectPath, Variant};
 
-use crate::control::{AchievementProgress, DiscDrive, Game1Proxy, SaveError, Speed, Unlocked};
+use crate::control::{
+    AchievementProgress, DiscDrive, Game1Proxy, GameLink, LinkState, SaveError, Speed, Unlocked,
+};
 use crate::manifest::{Control, Placeholders};
 use crate::security_context::{ProgramKind, SecurityContext, SecurityContextError};
 use crate::systemd::{ManagerProxy, ServiceProxy, UnitProxy};
@@ -1173,7 +1176,7 @@ struct GameInner {
     unit: UnitHandle,
     identity: Identity,
     link: Option<Link>,
-    /// Pause, resume, configure, change of disc, close and stop each read the freezer state,
+    /// Pause, resume, configure, change of disc, link, close and stop each read the freezer state,
     /// then act on it.
     operation: async_lock::Mutex<()>,
 }
@@ -1182,8 +1185,8 @@ struct GameInner {
 #[derive(Debug)]
 struct Link {
     /// Cached from the moment it connects: its property streams feed [`Game::events`],
-    /// [`Game::save_errors`], [`Game::speed`], [`Game::disc_drive`], [`Game::unlocked`] and
-    /// [`Game::progress`], also while the engine is frozen and cannot be asked.
+    /// [`Game::save_errors`], [`Game::speed`], [`Game::disc_drive`], [`Game::links`],
+    /// [`Game::unlocked`] and [`Game::progress`], also while the engine is frozen and cannot be asked.
     watch: Game1Proxy<'static>,
     /// Uncached: `SaveError` is read as the engine holds it when `Pause` returns, which a
     /// cache, updated from signals on another task, does not guarantee.
@@ -1383,6 +1386,28 @@ impl Game {
         Ok(self.thawed(write).await?.is_some())
     }
 
+    /// Asks the engine within 2 s to link the game, as the console `number`, to that of another
+    /// one through `socket`, in the place of any link before; returns whether it did.
+    /// [`Game::links`] tells when the link ends. [`Error::Ended`] if the game ended instead.
+    pub async fn link(&self, socket: BorrowedFd<'_>, number: u16) -> Result<bool> {
+        let Some(link) = &self.0.link else {
+            return Ok(false);
+        };
+        let link = link.control.link(socket.into(), number);
+        let link = self.0.unit.obeyed("Link", link);
+        Ok(self.thawed(link).await?.unwrap_or(false))
+    }
+
+    /// Asks the engine within 2 s to end the link of the game with that of another console;
+    /// [`Game::links`] tells once it did. [`Error::Ended`] if the game ended instead.
+    pub async fn unlink(&self) -> Result<()> {
+        let Some(link) = &self.0.link else {
+            return Ok(());
+        };
+        let unlink = self.0.unit.obeyed("Unlink", link.control.unlink());
+        self.thawed(unlink).await.map(drop)
+    }
+
     /// What `request` answers, a frozen unit being thawed for that time.
     async fn thawed<T>(&self, request: impl Future<Output = Result<T>>) -> Result<T> {
         let _operation = self.0.operation.lock().await;
@@ -1557,6 +1582,24 @@ impl Game {
         drive.right_stream()
     }
 
+    /// The link of the game with that of another console, as it stands when the stream starts,
+    /// then at each change; nothing from an engine that links none.
+    pub async fn links(&self) -> impl Stream<Item = zbus::Result<GameLink>> + Send + use<> {
+        let Some(Link { watch, .. }) = &self.0.link else {
+            return stream::empty().left_stream();
+        };
+        let watch = watch.clone();
+        let protocol = watch.receive_link_protocol_changed().await.map(drop);
+        let state = watch.receive_link_state_changed().await.map(drop);
+        let links = stream::select(protocol, state).then(move |()| {
+            let watch = watch.clone();
+            async move { read_link(&watch).await }
+        });
+        links
+            .try_filter(|link| future::ready(!link.protocol.is_empty()))
+            .right_stream()
+    }
+
     /// The current state first, then changes of state, play time and save errors, then the
     /// exit. Play time and the save error are each reported once as they stand when the
     /// stream starts.
@@ -1669,6 +1712,21 @@ async fn read_disc_drive(game: &Game1Proxy<'_>) -> zbus::Result<DiscDrive> {
         disc: game.disc().await?,
         failed: game.disc_error().await?,
     })
+}
+
+/// The longest `LinkProtocol`, which other consoles are told.
+const MAX_PROTOCOL: usize = 64;
+
+async fn read_link(game: &Game1Proxy<'_>) -> zbus::Result<GameLink> {
+    let protocol = game.link_protocol().await?;
+    if protocol.len() > MAX_PROTOCOL {
+        return Err(zbus::Error::Failure(format!(
+            "a link protocol of {} bytes, over {MAX_PROTOCOL}",
+            protocol.len()
+        )));
+    }
+    let state = LinkState::from_property(&game.link_state().await?);
+    Ok(GameLink { protocol, state })
 }
 
 #[cfg(test)]

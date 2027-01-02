@@ -6,10 +6,11 @@
 use anyhow::{Context as _, ensure};
 use bathynomos_games::SystemId;
 use bathynomos_rcheevos::{Console, Runtime};
+use bathynomos_test_game_boy as cartridge;
 use bathynomos_test_gamecube_wii::SIGNATURE;
 use bathynomos_test_sega_8_bit::System as Sega8Bit;
 
-use crate::games::{self, GameBoy, GameBoyBoard, Region};
+use crate::games::{self, Region};
 use crate::machine::Machine;
 use crate::{
     BLASTEM, GEARSYSTEM, GEARSYSTEM_GAME_GEAR, MELONDS_DS, MESEN, MESEN_S, MGBA, Played, SAMEBOY,
@@ -234,11 +235,11 @@ fn write_game_boy(place: &Written) -> Vec<u8> {
 }
 
 /// The cartridge of `program`, which finds the battery RAM on.
-fn game_boy_rom(program: &[u8], console: GameBoy) -> Vec<u8> {
+fn game_boy_rom(program: &[u8], console: cartridge::Console) -> Vec<u8> {
     let start = [0xF3, 0x3E, 0x0A, 0xEA, 0x00, 0x00]; // di; ld a, $0a; ld [$0000], a
     let spin = [0x18, 0xFE]; // spin: jr spin
     let program = [&start[..], program, &spin].concat();
-    games::game_boy_rom(&program, console, GameBoyBoard::Mbc5)
+    cartridge::rom(&program, console, cartridge::Board::Mbc5)
 }
 
 #[test]
@@ -248,7 +249,7 @@ fn the_memory_of_a_game_boy() -> anyhow::Result<()> {
         "game.gb",
         Console::GameBoy,
         &GAME_BOY_PLACES,
-        |program| game_boy_rom(&program, GameBoy::Original),
+        |program| game_boy_rom(&program, cartridge::Console::Original),
         write_game_boy,
     )
 }
@@ -272,7 +273,7 @@ fn the_memory_of_a_game_boy_cartridge_of_several_banks() -> anyhow::Result<()> {
         .collect();
 
     let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-    let mut rom = game_boy_rom(&program, GameBoy::Original);
+    let mut rom = game_boy_rom(&program, cartridge::Console::Original);
     set_game_boy_header(&mut rom, 0x149, 0x03); // 32 KiB of RAM
     let mut machine = Machine::load(SAMEBOY.name, "game.gb", rom, Vec::new())?;
     machine.run(START_FRAMES)?;
@@ -283,7 +284,7 @@ fn the_memory_of_a_game_boy_cartridge_of_several_banks() -> anyhow::Result<()> {
 #[test]
 fn the_memory_of_a_game_boy_cartridge_ends_with_its_ram() -> anyhow::Result<()> {
     let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-    let mut rom = game_boy_rom(&[], GameBoy::Original);
+    let mut rom = game_boy_rom(&[], cartridge::Console::Original);
     set_game_boy_header(&mut rom, 0x147, 0x06); // MBC2 with a battery
     set_game_boy_header(&mut rom, 0x149, 0x00);
     let mut machine = Machine::load(SAMEBOY.name, "game.gb", rom, Vec::new())?;
@@ -320,7 +321,7 @@ fn the_memory_of_a_game_boy_color() -> anyhow::Result<()> {
         .collect();
 
     let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-    let rom = game_boy_rom(&program, GameBoy::Color);
+    let rom = game_boy_rom(&program, cartridge::Console::Color);
     let played = (SAMEBOY_COLOR.name, SystemId::Gbc);
     let mut machine = Machine::load(played, "game.gbc", rom, Vec::new())?;
     machine.run(START_FRAMES)?;

@@ -128,6 +128,14 @@ QtObject {
         return profile.number > 0 ? defaultName.arg(profile.number) : profile.name;
     }
 
+    // The same for a player that a notice names: `number` is that of a default name, or 0.
+    function playerName(name, number) {
+        return profileName({
+            number: number,
+            name: name
+        });
+    }
+
     // The day and the time of `unixMs`: "Today, 20:15".
     function moment(unixMs) {
         //: %1 is a day, such as "Today" or "18 July 2026", and %2 a time, such as "20:15".
@@ -927,6 +935,9 @@ QtObject {
     //: The player has to say if a device stays, or who a player is.
     readonly property string waitsForAnswer: qsTr("Waiting for your answer")
 
+    //: Plays a game with someone on another console.
+    readonly property string playTogether: qsTr("Play together")
+
     // Of another console, by its name.
     function sendsGame(console) {
         //: Another console offers to copy a game to this one: %1 is its name.
@@ -1349,6 +1360,15 @@ QtObject {
         case Shell.GameNotSent:
             //: %1 is the name of the console that the player sent a game to.
             return qsTr("The game couldn't be sent to %1").arg(name);
+        case Shell.PlayDeclined:
+            //: %1 is the name of a player who was asked to play together.
+            return qsTr("%1 can't play right now").arg(playerName(name, count));
+        case Shell.NotLinked:
+            //: %1 is the name of a player on another console.
+            return qsTr("You couldn't be connected with %1").arg(playerName(name, count));
+        case Shell.PartnerPaused:
+            //: %1 is the name of the player that the game is played with, on another console.
+            return qsTr("%1 paused the game. It will go on once they are back.").arg(playerName(name, count));
         case Shell.ReceiverIsOff:
             //: %1 is the name of a console that is off.
             return qsTr("Turn on %1 to send it this game").arg(name);

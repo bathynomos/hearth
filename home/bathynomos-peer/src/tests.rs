@@ -15,6 +15,7 @@ use tokio::time::timeout;
 
 use crate::devices::{DeviceKind, Statements};
 use crate::key::SecretKey;
+use crate::link::PACKET_LIMIT;
 use crate::message::{Answer, REQUEST_LIMIT, Request};
 use crate::node::{Event, PairingFailure};
 use crate::pairing::{Introduction, Random, Side};
@@ -422,6 +423,34 @@ async fn a_save_does_not_wait_for_the_small_files_of_games() -> TestResult {
     let (answer, mut stream) = wire::ask(&connection, &of_save).await?;
     assert_eq!(answer, Answer::Bytes(10));
     assert_eq!(stream.read_to_end(LIMIT).await?, bytes(5, 10));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_friend_links_its_game_and_keeps_to_the_size_of_packets() -> TestResult {
+    let one = Member::console("One").await?;
+    let friend = Member::off("Friend", DeviceKind::Console)?;
+    one.node()?.set_friends(vec![friend.as_friend(&[])]);
+    let (_stranger, connection) = connection_as(&one, friend).await?;
+    // The console tells a friend that it is there, and gives nothing before the answer.
+    let (mut sending, mut receiving) = connection.streams().accept_bi().await?;
+    assert_eq!(
+        wire::receive::<Request>(&mut receiving, LIMIT).await?,
+        Request::Changed
+    );
+    wire::send(&mut sending, &Answer::Done, LIMIT).await?;
+
+    let about = "an echo".to_owned();
+    let (answer, mut sending, mut receiving) =
+        wire::open(&connection, &Request::Link { about }).await?;
+    assert_eq!(answer, Answer::Done);
+    sending.write_all(b"\0\0\0\x03abc").await?;
+    let mut echo = [0; 7];
+    receiving.read_exact(&mut echo).await?;
+    assert_eq!(echo, *b"\0\0\0\x03abc");
+    let too_large = u32::try_from(PACKET_LIMIT + 1)?;
+    sending.write_all(&too_large.to_be_bytes()).await?;
+    timeout(Duration::from_secs(30), connection.closed()).await?;
     Ok(())
 }
 

@@ -549,6 +549,7 @@ dependencies = [
  "bathynomos-rcheevos",
  "bathynomos-test-dreamcast",
  "bathynomos-test-engine",
+ "bathynomos-test-game-boy",
  "bathynomos-test-gamecube-wii",
  "bathynomos-test-n3ds",
  "bathynomos-test-pipewire",
@@ -1444,6 +1445,10 @@ dependencies = [
  "wayland-scanner",
  "zbus",
 ]
+
+[[package]]
+name = "bathynomos-test-game-boy"
+version = "0.0.0"
 
 [[package]]
 name = "bathynomos-test-gamecube-wii"
@@ -6824,6 +6829,7 @@ dependencies = [
  "bathynomos-test-bluez",
  "bathynomos-test-dreamcast",
  "bathynomos-test-endurance",
+ "bathynomos-test-game-boy",
  "bathynomos-test-gamecube-wii",
  "bathynomos-test-inputplumber",
  "bathynomos-test-localed",

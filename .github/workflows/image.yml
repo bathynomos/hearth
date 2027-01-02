@@ -96,7 +96,7 @@ jobs:
             ^games/bathynomos-games/tests/systemd/
             ^system/bathynomos-shell/src/(drives|installation|updates|state/(installer|settings|update))\.rs$
             ^[a-z]+/bathynomos-(components|machine|recovery|release|report|self-test|shell-client|system)/(cpp|src)/
-            ^tests/bathynomos-test-(dreamcast|gamecube-wii|ps1|psp|sega-8-bit)/
+            ^tests/bathynomos-test-(dreamcast|game-boy|gamecube-wii|ps1|psp|sega-8-bit)/
             ^image/
             ^rust-toolchain\.toml$
             ^tests/[a-z0-9]+(-[a-z0-9]+)?/
@@ -443,6 +443,7 @@ jobs:
           install -D --mode=0644 --target-directory=out/payload/import out/roms/bathynomos-test.gba out/roms/bathynomos-test.png out/roms/packaged.bathynomos out/roms/damaged.bathynomos
           install -D --mode=0644 out/roms/two-screens.nds out/payload/two-screens/bathynomos-test.nds
           install -D --mode=0644 out/roms/dreamcast.chd out/payload/several-consoles/Dreamcast.chd
+          install -D --mode=0644 out/roms/linked.gb out/payload/linked/bathynomos-test.gb
           install -D --mode=0644 out/roms/game-gear.gg "out/payload/several-consoles/Game Gear.gg"
           install -D --mode=0644 out/roms/gamecube.iso out/payload/several-consoles/GameCube.iso
           install -D --mode=0644 out/roms/master-system.sms "out/payload/several-consoles/Master System.sms"
@@ -645,6 +646,10 @@ jobs:
         id: my-devices
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: target/debug/xtask vm --twin steam-deck-lcd --scenario my-devices --label my-devices --payload out/payload --timeout 900
+
+      - name: Two consoles on a slow network link a game for two, whose players agreed, until one stops
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: target/debug/xtask vm --twin steam-deck-lcd --scenario play-together --label play-together --payload out/payload --timeout 600
 
       - name: The same consoles, not always connected, pass on a save through another one, ask which of two to continue, bring back a game of one that was away, and refuse one that was removed
         if: ${{ !cancelled() && steps.my-devices.outcome == 'success' }}

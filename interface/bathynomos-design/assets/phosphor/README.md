@@ -13,7 +13,7 @@
 `film-strip-fill.svg`, `folder-simple-fill.svg`, `game-controller-fill.svg`,
 `gauge-bold.svg`, `gear-six-fill.svg`, `globe-bold.svg`, `hard-drive-fill.svg`,
 `headphones-fill.svg`, `house-fill.svg`, `keyboard-fill.svg`, `lightning-fill.svg`,
-`list-bullets-bold.svg`, `lock-simple-fill.svg`, `microphone-fill.svg`,
+`link-break-bold.svg`, `list-bullets-bold.svg`, `lock-simple-fill.svg`, `microphone-fill.svg`,
 `microphone-stage-bold.svg`, `monitor-fill.svg`, `monitor-play-fill.svg`,
 `moon-fill.svg`, `music-notes-fill.svg`, `network-fill.svg`, `pause-fill.svg`,
 `pencil-simple-fill.svg`, `play-fill.svg`, `plus-bold.svg`, `power-bold.svg`,
@@ -21,7 +21,7 @@
 `shuffle-bold.svg`, `skip-back-fill.svg`, `skip-forward-fill.svg`,
 `speaker-high-fill.svg`, `speaker-x-fill.svg`, `squares-four-fill.svg`, `star-fill.svg`, `subtitles-fill.svg`,
 `sun-fill.svg`, `swap-fill.svg`, `text-aa-bold.svg`, `trash-fill.svg`,
-`trophy-fill.svg`, `usb-fill.svg`, `user-fill.svg`, `warning-circle-fill.svg`,
+`trophy-fill.svg`, `usb-fill.svg`, `user-fill.svg`, `users-fill.svg`, `warning-circle-fill.svg`,
 `warning-fill.svg`, `waveform-bold.svg`, `wifi-high-bold.svg`, `wifi-low-bold.svg`, `wifi-medium-bold.svg`,
 `wifi-none-bold.svg`, `x-bold.svg`: Phosphor, fill style, and bold for the
 glyphs that are only lines, for the outline of `arrow-fat-up` and for `columns`,

@@ -10,6 +10,7 @@
 //! | Books | yes | | yes | |
 //! | Places in the books | | | yes | |
 //! | Asking a program | yes | yes | yes | yes |
+//! | Linking two games | yes | | | yes |
 
 use std::fs::{File, Metadata};
 use std::io::{self, Read as _, Seek as _, SeekFrom};
@@ -24,6 +25,7 @@ use crate::books::{BookCover, BookKeeper};
 use crate::devices::{DeviceKind, Statements};
 use crate::games;
 use crate::hub::{Hub, Peer, Role};
+use crate::link::{self, LinkEnd};
 use crate::message::{
     ANSWER_LIMIT, ASK_LIMIT, Answer, BOOK_COVER_LIMIT, COVER_LIMIT, REQUEST_LIMIT, Request,
     SERVICE_LIMIT,
@@ -51,6 +53,8 @@ enum Body {
     Bytes(Vec<u8>),
     File(Opened, Haste),
     SmallFiles(Vec<u8>, Haste),
+    /// Packets, which also come the other way.
+    Link(LinkEnd),
 }
 
 /// The bytes of a file that are to be sent.
@@ -251,6 +255,7 @@ async fn reply(
             .await
             .map_err(WireError::lost)??;
         }
+        Body::Link(end) => link::carry(end, &mut sending.stream, &mut receiving).await?,
     }
     sending.finish()
 }
@@ -481,6 +486,16 @@ async fn answer(
                 None => Answer::Unsupported,
             }
         }
+        Request::Link { about } => {
+            if about.len() > ASK_LIMIT {
+                return Ok(Answer::Refused.into());
+            }
+            let services = hub.services.clone();
+            let end = hub
+                .blocking(move || Ok(services.link(&peer.key, &about)))
+                .await?;
+            return Ok(end.map_or_else(|| Answer::No.into(), |end| (Answer::Done, Body::Link(end))));
+        }
     };
     Ok(answer.into())
 }
@@ -490,6 +505,9 @@ fn may_ask(hub: &Hub, peer: &Peer, request: &Request) -> bool {
         Request::Ask { .. } | Request::Changed => true,
         Request::Devices(_) => matches!(peer.role, Role::Member(_)),
         Request::TakeGame(_) => peer.role.is_keeper() || peer.role == Role::Friend,
+        Request::Link { .. } => {
+            peer.role == Role::Member(DeviceKind::Console) || peer.role == Role::Friend
+        }
         Request::RemoveGame(_) => peer.role == Role::Member(DeviceKind::Console),
         Request::Books { .. } | Request::Book(_) | Request::BookPart(_) | Request::BookCover(_) => {
             matches!(

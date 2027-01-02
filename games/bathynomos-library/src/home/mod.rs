@@ -49,7 +49,7 @@ pub use games::{CanRun, ElsewhereGame, ElsewherePlay, ElsewhereVersion};
 pub(crate) use incoming::GAMES_DIR;
 pub(crate) use marks::sum;
 pub(crate) use players::forget_profile;
-pub use players::{HomePlayer, PlayerAnswer, PlayerQuestion, ProfileAnswer};
+pub use players::{HomePlayer, PlayerAnswer, PlayerQuestion, ProfileAnswer, is_shown_look};
 pub use sent_games::shown_game;
 pub use store::HomeStore;
 

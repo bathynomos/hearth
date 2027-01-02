@@ -5,11 +5,12 @@
 
 use anyhow::{Context as _, ensure};
 use bathynomos_games::{GameButton, Position};
+use bathynomos_test_game_boy as cartridge;
 use bathynomos_test_sega_8_bit::System;
 use clap::ValueEnum as _;
 use evdev::{AbsInfo, AbsoluteAxisCode, AttributeSet, EventType, InputEvent, KeyCode};
 
-use crate::games::{self, GameBoy, GameBoyBoard, Region};
+use crate::games::{self, Region};
 use crate::libretro::{Controller, Memory};
 use crate::machine::Machine;
 use crate::multitap::Multitaps;
@@ -252,7 +253,7 @@ const GBA: Console = Console {
 const GAME_BOY: Console = Console {
     core: &SAMEBOY,
     file_name: "game.gb",
-    rom: |_| game_boy(GameBoy::Original),
+    rom: |_| game_boy(cartridge::Console::Original),
     buttons: |ram, _| ram[0].into(),
     players: 1,
     first_player_only: 0,
@@ -290,7 +291,7 @@ const GAME_BOY: Console = Console {
 const GAME_BOY_COLOR: Console = Console {
     core: &SAMEBOY_COLOR,
     file_name: "game.gbc",
-    rom: |_| game_boy(GameBoy::Color),
+    rom: |_| game_boy(cartridge::Console::Color),
     ..GAME_BOY
 };
 
@@ -1173,7 +1174,7 @@ fn gba() -> Vec<u8> {
 /// Sound channel 1 plays 440 Hz; the first byte of the battery RAM is the
 /// inverted `P1` register, the buttons in its low half and the D-pad in its
 /// high one.
-fn game_boy(console: GameBoy) -> Vec<u8> {
+fn game_boy(console: cartridge::Console) -> Vec<u8> {
     let set = |register: u8, value: u8| [0x3E, value, 0xE0, register]; // ld a, value; ldh [register], a
     #[rustfmt::skip]
     let program = [
@@ -1205,7 +1206,7 @@ fn game_boy(console: GameBoy) -> Vec<u8> {
         &[0x18, 0xE0],       // jr loop
     ]
     .concat();
-    games::game_boy_rom(&program, console, GameBoyBoard::Mbc5)
+    cartridge::rom(&program, console, cartridge::Board::Mbc5)
 }
 
 fn md(region: Region) -> Vec<u8> {

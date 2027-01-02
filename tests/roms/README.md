@@ -3,7 +3,8 @@
 Programs written for this repository and built from source by `cargo xtask`;
 no ROM file is checked in. The PlayStation games shared by several
 tests are written in Rust, in
-[`bathynomos-test-ps1`](../bathynomos-test-ps1/src/lib.rs), those of the
+[`bathynomos-test-ps1`](../bathynomos-test-ps1/src/lib.rs), those of the Game Boy in
+[`bathynomos-test-game-boy`](../bathynomos-test-game-boy/src/lib.rs), those of the
 Master System and the Game Gear in
 [`bathynomos-test-sega-8-bit`](../bathynomos-test-sega-8-bit/src/lib.rs),
 those of the GameCube and the Wii in

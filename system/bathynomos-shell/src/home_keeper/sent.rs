@@ -8,13 +8,12 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use async_channel::Sender;
 use bathynomos_games::{GameId, SystemId};
 use bathynomos_library::{Error, shown_game};
 use bathynomos_peer::{
-    self as peer, DeviceKind, GameKey, ListedGame, PublicKey, Request, RequestError, Services,
+    self as peer, DeviceKind, GameKey, ListedGame, PublicKey, Request, RequestError,
 };
-use futures_util::FutureExt as _;
+use futures_util::future::{BoxFuture, FutureExt as _};
 use serde::{Deserialize, Serialize};
 use tracing::{error, info, warn};
 
@@ -23,15 +22,35 @@ use super::{Answer, Keeper, device_id, key};
 use crate::home_devices::{DeviceId, News, NotTaken, ProposedGame, Report, VersionId};
 
 /// The name of the service that takes a [`Word`].
-const SERVICE: &str = "send-game";
+pub(super) const SERVICE: &str = "send-game";
 
 /// How many times a console may ask the player in a while: one that is stolen could ask without
 /// end.
 pub(super) const MAX_ASKED: usize = 5;
 const ASKED_WHILE: Duration = Duration::from_secs(10 * 60);
 
-/// A word, and the device that says it.
-pub(super) type Heard = (PublicKey, Word);
+/// When each console asked the player since they last said yes to it.
+#[derive(Default)]
+pub(super) struct Questions(BTreeMap<PublicKey, VecDeque<Instant>>);
+
+impl Questions {
+    /// Whether `from` may ask once more, which is counted.
+    pub(super) fn may_ask(&mut self, from: PublicKey) -> bool {
+        let asked = self.0.entry(from).or_default();
+        while asked.front().is_some_and(|at| at.elapsed() >= ASKED_WHILE) {
+            asked.pop_front();
+        }
+        let may_ask = asked.len() < MAX_ASKED;
+        if may_ask {
+            asked.push_back(Instant::now());
+        }
+        may_ask
+    }
+
+    pub(super) fn trust_again(&mut self, console: &PublicKey) {
+        self.0.remove(console);
+    }
+}
 
 /// What a console tells another of a game that is sent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -59,22 +78,6 @@ pub(super) enum Why {
     Failed,
 }
 
-/// Hands the words of the other consoles to the keeper.
-pub(super) struct Mailbox(pub(super) Sender<Heard>);
-
-impl Services for Mailbox {
-    fn answer(&self, from: &PublicKey, service: &str, body: &str) -> Option<String> {
-        if service != SERVICE {
-            return None;
-        }
-        let word = serde_json::from_str(body)
-            .inspect_err(|error| warn!(%from, %error, "a console sends a game in unknown words"))
-            .ok()?;
-        self.0.try_send((*from, word)).ok()?;
-        Some(String::new())
-    }
-}
-
 /// The games that go from a console to another once a player says so.
 #[derive(Default)]
 pub(super) struct Sent {
@@ -84,8 +87,7 @@ pub(super) struct Sent {
     out: BTreeSet<(PublicKey, GameKey)>,
     /// Those that the player of this console was not asked about yet, one for each device.
     proposed: Vec<Proposed>,
-    /// When each console asked since the player last took a game of it.
-    asked: BTreeMap<PublicKey, VecDeque<Instant>>,
+    asked: Questions,
 }
 
 struct Proposed {
@@ -183,23 +185,34 @@ impl<R: Fn(Report)> Keeper<R> {
     }
 
     fn say(&mut self, to: PublicKey, word: Word) {
-        let body = match serde_json::to_string(&word) {
-            Ok(body) => body,
-            Err(error) => {
-                error!(%error, "a word about a game cannot be written");
-                return self.word_said(to, word, false);
-            }
-        };
-        let service = SERVICE.to_owned();
-        let Some(client) = self.client() else {
-            return self.word_said(to, word, false);
-        };
-        let asked = client.request(&to, Request::Ask { service, body });
-        let answer = asked.map(move |answer| {
-            let is_heard = is_done(&answer, |answer| matches!(answer, peer::Answer::Told(_)));
-            Answer::WordSaid(to, word, is_heard)
-        });
+        let asked = self.ask_service(&to, SERVICE, &word);
+        let answer = asked.map(move |is_heard| Answer::WordSaid(to, word, is_heard));
         self.awaited_answers.push(answer.boxed());
+    }
+
+    /// Tells `word` to a service of another console, and then whether it heard.
+    pub(super) fn ask_service(
+        &self,
+        to: &PublicKey,
+        service: &str,
+        word: &impl Serialize,
+    ) -> BoxFuture<'static, bool> {
+        let body = serde_json::to_string(word)
+            .inspect_err(|error| error!(%error, service, "a word cannot be written"));
+        let service = service.to_owned();
+        let asked = body
+            .ok()
+            .zip(self.client())
+            .map(|(body, client)| client.request(to, Request::Ask { service, body }));
+        let heard = async move {
+            let Some(asked) = asked else {
+                return false;
+            };
+            is_done(&asked.await, |answer| {
+                matches!(answer, peer::Answer::Told(_))
+            })
+        };
+        heard.boxed()
     }
 
     /// Another console heard a word or not.
@@ -337,17 +350,14 @@ impl<R: Fn(Report)> Keeper<R> {
         game.save_format.is_none() && game.system.parse().is_ok_and(is_known)
     }
 
-    /// Whether the player can be asked once more about a game of `from`, which is counted.
-    fn may_ask(&mut self, from: PublicKey) -> bool {
-        let asked = self.sent.asked.entry(from).or_default();
-        while asked.front().is_some_and(|at| at.elapsed() >= ASKED_WHILE) {
-            asked.pop_front();
-        }
-        let may_ask = asked.len() < MAX_ASKED;
-        if may_ask {
-            asked.push_back(Instant::now());
-        }
-        may_ask
+    /// Whether `from` may ask the player something once more, which is counted.
+    pub(super) fn may_ask(&mut self, from: PublicKey) -> bool {
+        self.sent.asked.may_ask(from)
+    }
+
+    /// The player said yes to `console`, which may ask as if it never had.
+    pub(super) fn trust_again(&mut self, console: PublicKey) {
+        self.sent.asked.trust_again(&console);
     }
 
     /// Asks no more about the games that came another way.
@@ -389,7 +399,7 @@ impl<R: Fn(Report)> Keeper<R> {
         let game = self.sent.proposed.remove(place).game;
         self.tell_proposed();
         if takes {
-            self.sent.asked.remove(&from);
+            self.trust_again(from);
             self.take(from, &game);
         } else {
             self.say(from, Word::DoesNotTake(key, Why::Declined));

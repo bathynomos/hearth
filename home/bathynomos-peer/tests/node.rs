@@ -8,17 +8,18 @@ use std::sync::Arc;
 
 use bathynomos_peer::{
     Answer, BookDetails, BookList, BookPart, CandidateId, ChosenReader, CoverSize, DeviceKind,
-    Event, GameKey, GameList, Guests, Item, Moved, PairingFailure, Part, Place, PlaceMove, Player,
-    PlayerLook, PublicKey, Request, RequestError, SMALL_FILES_COUNT, Statements, Store as _,
-    TransferFailure, TransferState, Transport, TransportError, Use,
+    Event, GameKey, GameList, Guests, Item, LinkEnd, Moved, PACKET_LIMIT, PairingFailure, Part,
+    Place, PlaceMove, Player, PlayerLook, PublicKey, Request, RequestError, SMALL_FILES_COUNT,
+    Statements, Store as _, TransferFailure, TransferState, Transport, TransportError, Use,
 };
 use bathynomos_save::{Digest, Revision, Shared};
 use home::relay::Relay;
 use home::store::{Called, MemoryStore};
 use home::{
-    Error, Member, OneBook, READER, TestResult, bytes, connect, game, introduce, kept, list_of,
-    player, two_connected,
+    Error, LIMIT, Member, OneBook, READER, TestResult, bytes, connect, game, introduce, kept,
+    list_of, player, two_connected,
 };
+use tokio::time::timeout;
 
 const MIB: usize = 1 << 20;
 
@@ -625,6 +626,78 @@ async fn a_program_answers_another_device() -> TestResult {
         node.request(&stranger, Request::Overview).await,
         Err(RequestError::Offline)
     ));
+    Ok(())
+}
+
+/// The game of `one` linked to one of `other`, whose player was told `about`.
+async fn link(one: &Member, other: &Member, about: &str) -> Result<(Answer, LinkEnd), Error> {
+    let (own, end) = LinkEnd::pair();
+    let to = other.id();
+    let answer = one.node()?.link(&to, about.to_owned(), end).await?;
+    Ok((answer, own))
+}
+
+#[tokio::test]
+async fn packets_go_both_ways_between_two_games() -> TestResult {
+    let (one, other) = two_connected().await?;
+    let (answer, mut own) = link(&one, &other, "an echo").await?;
+    assert_eq!(answer, Answer::Done);
+    let packets: Vec<_> = (0..64)
+        .map(|seed: u8| bytes(seed.into(), usize::from(seed) * 100))
+        .chain([bytes(64, PACKET_LIMIT)])
+        .collect();
+    let sending = async {
+        for packet in &packets {
+            own.sender.send(packet.clone()).await?;
+        }
+        Ok::<_, Error>(())
+    };
+    let receiving = async {
+        for packet in &packets {
+            assert!(own.receiver.recv().await.as_ref() == Some(packet));
+        }
+    };
+    let (sent, ()) = timeout(LIMIT, async { tokio::join!(sending, receiving) }).await?;
+    sent
+}
+
+#[tokio::test]
+async fn a_link_ends_for_both_games_with_the_last_packets() -> TestResult {
+    let (one, mut other) = two_connected().await?;
+    let (_, mut own) = link(&one, &other, "a game that leaves").await?;
+    for last in [&b"one"[..], b"two", b"three"] {
+        assert_eq!(own.receiver.recv().await.as_deref(), Some(last));
+    }
+    assert_eq!(timeout(LIMIT, own.receiver.recv()).await?, None);
+
+    let (_, mut own) = link(&one, &other, "an echo").await?;
+    other.stop().await;
+    assert_eq!(timeout(LIMIT, own.receiver.recv()).await?, None);
+    Ok(())
+}
+
+#[tokio::test]
+async fn only_the_players_of_consoles_link_their_games() -> TestResult {
+    let (one, other) = two_connected().await?;
+    let (answer, mut own) = link(&one, &other, "").await?;
+    assert_eq!(answer, Answer::No);
+    assert_eq!(own.receiver.recv().await, None);
+    let alone = Request::Link {
+        about: "an echo".to_owned(),
+    };
+    assert!(matches!(
+        one.node()?.request(&other.id(), alone).await,
+        Err(RequestError::NotAlone)
+    ));
+
+    for kind in [DeviceKind::Application, DeviceKind::HomeService] {
+        let mut console = Member::console("Console").await?;
+        let mut device = Member::new("Device", kind).await?;
+        introduce(&console, &device)?;
+        connect(&mut device, &mut console).await?;
+        let (answer, _) = link(&device, &console, "an echo").await?;
+        assert_eq!(answer, Answer::Refused, "{kind:?}");
+    }
     Ok(())
 }
 

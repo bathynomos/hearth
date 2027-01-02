@@ -5,8 +5,9 @@ use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
 use bathynomos_peer::{
-    CoverSize, GameKey, Item, Layout, Marks, Offer, Overview, Player, PublicKey, Reception,
-    SaveHead, SaveKey, SaveOffer, Services, Statement, Statements, Store, StoreError, StoreResult,
+    CoverSize, GameKey, Item, Layout, LinkEnd, Marks, Offer, Overview, Player, PublicKey,
+    Reception, SaveHead, SaveKey, SaveOffer, Services, Statement, Statements, Store, StoreError,
+    StoreResult,
 };
 use bathynomos_save::Digest;
 use serde::Serialize;
@@ -304,6 +305,24 @@ impl Store for Remote {
 }
 
 impl Services for Remote {
+    fn link(&self, from: &PublicKey, about: &str) -> Option<LinkEnd> {
+        let call = Call::Link {
+            from: *from,
+            about: about.to_owned(),
+        };
+        let socket =
+            self.call(&call, Vec::new())
+                .and_then(|(reply, frame)| match (reply, frame.file) {
+                    (Reply::Socket(true), Some(socket)) => Ok(Some(super::socket::join(socket)?)),
+                    (Reply::Socket(false), None) => Ok(None),
+                    _ => Err(misplaced()),
+                });
+        socket.unwrap_or_else(|error| {
+            tracing::warn!(%error, "a game is not linked to that of another device");
+            None
+        })
+    }
+
     fn answer(&self, from: &PublicKey, service: &str, body: &str) -> Option<String> {
         let ask = Ask {
             from: *from,

@@ -49,6 +49,7 @@ pub fn run() -> Result<()> {
     build_two_screens(&sources.join("two-screens"), &build_dir)?;
     write_discs(&build_dir)?;
     write_sega_8_bit_games(&build_dir)?;
+    write_linked_game(&build_dir)?;
     write_gamecube_and_wii_games(&build_dir)?;
     write_games_for_a_machine(&build_dir)?;
     write_dreamcast_game(&build_dir)?;
@@ -117,6 +118,14 @@ fn write_sega_8_bit_games(build_dir: &Path) -> Result<()> {
             .with_context(|| format!("failed to write {}", path.display()))?;
         println!("test ROM: {}", path.display());
     }
+    Ok(())
+}
+
+fn write_linked_game(build_dir: &Path) -> Result<()> {
+    let path = build_dir.join("linked.gb");
+    fs::write(&path, bathynomos_test_game_boy::linked_game())
+        .with_context(|| format!("failed to write {}", path.display()))?;
+    println!("test ROM: {}", path.display());
     Ok(())
 }
 
