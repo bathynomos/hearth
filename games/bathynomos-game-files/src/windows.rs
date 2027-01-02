@@ -13,6 +13,7 @@ use crate::files::{self, Found, GameFile};
 use crate::format::{self, FileType, GameFormat, System};
 use crate::installers;
 use crate::interrupt::Interrupt;
+use crate::mega_drive;
 use crate::package::{self, Archive, PackageError};
 
 pub const FORMAT: GameFormat = GameFormat {
@@ -75,12 +76,6 @@ const COMPANIONS: &[&str] = &[
     "updater",
 ];
 
-/// Extension of Mega Drive games, and of the texts that come with many programs.
-const TEXT_OR_CARTRIDGE: &str = "md";
-
-/// What the size of a Mega Drive cartridge is a multiple of.
-const CARTRIDGE_BANK: u64 = 0x1_0000;
-
 /// Most files a game may have, and how deep.
 const FILES_LIMIT: usize = 200_000;
 const DEPTH_LIMIT: usize = 32;
@@ -132,18 +127,13 @@ pub fn program_in(dir: &Path) -> io::Result<Option<String>> {
     }
 }
 
-/// Whether what a game file is named and sized like is a game for a console. A folder that
-/// holds one is an emulator's, and the games in it are found one by one.
-pub fn is_console_game(extension: &str, size: u64) -> bool {
-    extension != TEXT_OR_CARTRIDGE || (size > 0 && size.is_multiple_of(CARTRIDGE_BANK))
-}
-
-/// Whether the file is a cartridge of a console, even one that this console does not run.
-fn is_cartridge(file: &GameFile) -> bool {
+/// Whether the `file` of the folder `dir` is a cartridge of a console, even one that this
+/// console does not run. A folder that holds one is an emulator's, and the games in it are
+/// found one by one.
+fn is_cartridge(file: &GameFile, dir: &Path) -> Result<bool, PackageError> {
     let is_named_so =
         format::file_type(&file.path).is_some_and(|kind| matches!(kind.system, System::Of(_)));
-    let extension = format::extension_of(&file.path).unwrap_or_default();
-    is_named_so && is_console_game(&extension, file.found.size)
+    Ok(is_named_so && !mega_drive::is_text(&file.path, &file.found, dir, None)?)
 }
 
 fn keeps_programs(folder: &str) -> bool {
@@ -350,8 +340,10 @@ pub fn files_of(
     let Some(mut files) = files_in(dir, interrupt)? else {
         return Ok(None);
     };
-    if files.iter().any(is_cartridge) {
-        return Ok(None);
+    for file in &files {
+        if is_cartridge(file, dir)? {
+            return Ok(None);
+        }
     }
     files.sort_by(|a, b| (a.path != program, &a.path).cmp(&(b.path != program, &b.path)));
     Ok(Some(files))
@@ -556,13 +548,5 @@ mod tests {
         for name in ["Quest", "Quest-win64", "Binary Quest", "Games"] {
             assert!(!keeps_programs(name), "{name}");
         }
-    }
-
-    #[test]
-    fn a_text_is_no_cartridge() {
-        assert!(is_console_game("sfc", 1000));
-        assert!(is_console_game("md", 0x8_0000));
-        assert!(!is_console_game("md", 5321));
-        assert!(!is_console_game("md", 0));
     }
 }

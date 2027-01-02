@@ -440,7 +440,7 @@ fn zip_archives_contribute_each_game_they_hold() -> TestResult {
     console.put(
         "collection.zip",
         &zip(&[
-            ("Sonic (Europe).md", b"sonic"),
+            ("Sonic (Europe).gen", b"sonic"),
             ("docs/readme.txt", b"text"),
             ("sub/Streets.gen", b"streets"),
         ])?,
@@ -455,6 +455,31 @@ fn zip_archives_contribute_each_game_they_hold() -> TestResult {
     let sonic = console.library.game(&id_of(b"sonic"))?.ok_or("sonic")?;
     assert_eq!(sonic.system, SystemId::Md);
     assert_eq!(fs::read(&sonic.reachable_files()?.content)?, b"sonic");
+    Ok(())
+}
+
+/// Texts share the extension of the Mega Drive's games.
+#[test]
+fn a_markdown_text_is_no_game_and_is_not_told() -> TestResult {
+    let console = Console::new()?;
+    let text = b"# Read me first\n".repeat(40);
+    let mut cartridge = vec![0; 0x900];
+    cartridge[0x100..0x110].copy_from_slice(b"SEGA MEGA DRIVE ");
+    console.put("README.md", &text)?;
+    console.put("Tools/notes.MD", b"short")?;
+    console.put("Homebrew.md", &cartridge)?;
+    console.put("source.zip", &zip(&[("source/README.md", &text)])?)?;
+    console.put(
+        "Streets.zip",
+        &zip(&[("README.md", &text), ("Streets.md", &[0; 0x2_0000])])?,
+    )?;
+    console.put("Streets.png", PNG)?;
+
+    let contents = console.scan()?;
+    let titles: Vec<_> = contents.games.iter().map(Candidate::title).collect();
+    assert_eq!(titles, ["Homebrew", "Streets"]);
+    assert_eq!(contents.games[1].read_cover(), Some(PNG.to_vec()));
+    assert_eq!(contents.refused, []);
     Ok(())
 }
 
@@ -593,14 +618,14 @@ fn images_in_zip_archives_and_beside_them_are_covers() -> TestResult {
     console.put(
         "collection.zip",
         &zip(&[
-            ("Sonic (Europe).md", b"sonic"),
+            ("Sonic (Europe).gen", b"sonic"),
             ("sonic (europe).png", PNG),
             ("sub/Streets.gen", b"streets"),
             ("Streets.png", PNG),
         ])?,
     )?;
     console.put("collection.png", &big)?;
-    console.put("Ecco.zip", &zip(&[("rom/Ecco (USA).md", b"ecco")])?)?;
+    console.put("Ecco.zip", &zip(&[("rom/Ecco (USA).gen", b"ecco")])?)?;
     console.put("ecco.jpeg", JPEG)?;
 
     let contents = console.scan()?;
@@ -632,7 +657,7 @@ fn an_image_that_cannot_be_used_leaves_the_game_without_a_cover() -> TestResult 
     console.put(
         "pair.zip",
         &zip(&[
-            ("Sonic.md", b"sonic"),
+            ("Sonic.gen", b"sonic"),
             ("Sonic.png", b"not an image"),
             ("Streets.gen", b"streets"),
         ])?,
@@ -1840,8 +1865,8 @@ fn macos_archive_metadata_is_not_a_game() -> TestResult {
     console.put(
         "Sonic.zip",
         &zip(&[
-            ("Sonic/Sonic (Europe).md", b"sonic"),
-            ("__MACOSX/Sonic/._Sonic (Europe).md", b"apple double"),
+            ("Sonic/Sonic (Europe).gen", b"sonic"),
+            ("__MACOSX/Sonic/._Sonic (Europe).gen", b"apple double"),
             ("Sonic/.hidden.md", b"hidden"),
         ])?,
     )?;

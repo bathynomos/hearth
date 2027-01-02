@@ -24,6 +24,7 @@ use crate::format::{
 };
 use crate::installers;
 use crate::interrupt::{Interrupt, REMOVAL_REPORTED_WITHIN};
+use crate::mega_drive;
 use crate::package::{self, Archive, Entry, Package, PackageError};
 use crate::pe::Product;
 use crate::title;
@@ -564,10 +565,7 @@ impl WindowsGame {
     fn examine(self, examined: &mut Vec<Examined>, interrupt: &Interrupt) -> bool {
         let is_no_game = examined.iter().any(|found| {
             // An engine of the player may declare an extension that Windows games use too.
-            let is_console_game = |game: &FoundGame| {
-                !game.format.system.is_declared()
-                    && windows::is_console_game(&game.format.extension, game.size)
-            };
+            let is_console_game = |game: &FoundGame| !game.format.system.is_declared();
             let is_package = found
                 .path
                 .extension()
@@ -710,6 +708,11 @@ fn examine(
             return refuse(refused, PackageError::Unreadable);
         };
         let found = Found::on_drive(path.to_owned(), &metadata);
+        match mega_drive::is_text(&name, &found, path, None) {
+            Ok(false) => {}
+            Ok(true) => return true,
+            Err(error) => return refuse(refused, error),
+        }
         let Recognised {
             format,
             files,
@@ -835,7 +838,7 @@ fn examine(
         });
         entries.retain(|entry| !claimed.contains(&At::Entry(entry.index)));
     }
-    let count = entries.len();
+    let mut count = entries.len();
     let mut games = Vec::new();
     let mut discs = Vec::new();
     let mut listed = 0;
@@ -853,18 +856,23 @@ fn examine(
         }
         let kind = entry.kind.clone();
         let game = package::found(&mut archive, entry.index).and_then(|found| {
-            Ok((
-                entry_game(&mut archive, &entry, &found, &mut names, None)?,
-                found,
-            ))
+            if mega_drive::is_text(&entry.name, &found, path, Some(&mut archive))? {
+                return Ok(None);
+            }
+            let game = entry_game(&mut archive, &entry, &found, &mut names, None)?;
+            Ok(Some((game, found)))
         });
         let (game, found) = match game {
-            Ok((game, _)) if !types.include(game.format.system) => continue,
-            Ok((game, _)) if listed + game.files.len() > ARCHIVE_FILES_LIMIT => {
+            Ok(None) => {
+                count -= 1;
+                continue;
+            }
+            Ok(Some((game, _))) if !types.include(game.format.system) => continue,
+            Ok(Some((game, _))) if listed + game.files.len() > ARCHIVE_FILES_LIMIT => {
                 too_many = true;
                 continue;
             }
-            Ok(game) => game,
+            Ok(Some(game)) => game,
             Err(error) => {
                 read &= error != PackageError::Unreadable;
                 let refusal = Refused::new(FileName::of_entry(path, &entry), error);

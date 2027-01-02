@@ -166,6 +166,8 @@ fn an_emulator_hides_none_of_its_games() -> TestResult {
     archive.start_file("Zipped.gba", zip::write::SimpleFileOptions::default())?;
     archive.write_all(rom)?;
     let archive = archive.finish()?.into_inner();
+    let mut small = vec![0; 0x900];
+    small[0x100..0x110].copy_from_slice(b"SEGA MEGA DRIVE ");
     let console = Console::new()?;
     console.put(&[
         ("Zips/emulator.exe", &program(300)),
@@ -173,6 +175,8 @@ fn an_emulator_hides_none_of_its_games() -> TestResult {
         ("Texts/emulator.exe", &program(300)),
         ("Texts/roms/Cartridge.md", &[0; 0x2_0000]),
         ("Texts/readme.md", b"read me"),
+        ("Homebrew/emulator.exe", &program(300)),
+        ("Homebrew/Small.md", &small),
         // A name the console cannot keep.
         ("Names/emulator.exe", &program(300)),
         ("Names/bad\\name", b"x"),
@@ -180,13 +184,13 @@ fn an_emulator_hides_none_of_its_games() -> TestResult {
     ])?;
     let systems = &[SystemId::Gba, SystemId::Md, SystemId::Pc];
     let titles = console.titles(systems)?;
-    for title in ["Zipped", "Cartridge", "Named"] {
+    for title in ["Zipped", "Cartridge", "Small", "Named"] {
         assert!(titles.contains(&title.to_owned()), "{titles:?}");
     }
     assert!(
         !titles
             .iter()
-            .any(|title| ["Zips", "Texts", "Names"].contains(&&**title))
+            .any(|title| ["Zips", "Texts", "Homebrew", "Names"].contains(&&**title))
     );
     assert_eq!(console.scan(systems)?.refused, []);
     Ok(())
