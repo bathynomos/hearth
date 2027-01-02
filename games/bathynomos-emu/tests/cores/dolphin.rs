@@ -758,6 +758,16 @@ fn dolphin_runs_a_wii_game_and_finds_its_save_again() -> anyhow::Result<()> {
     WII.check_picture_and_save()
 }
 
+/// An RVZ file holds the disc decrypted, though the header of the disc says the contrary.
+#[test]
+fn a_wii_game_runs_from_an_rvz_file() -> anyhow::Result<()> {
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let file = Game::new(System::Wii).rvz();
+    let mut machine = Machine::load(WII.played(), "game.rvz", file, Vec::new())?;
+    run_until(&mut machine, |screen| screen.top == FIRST)?;
+    Ok(())
+}
+
 #[test]
 fn a_kept_gamecube_save_is_read() -> anyhow::Result<()> {
     let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());

@@ -11,7 +11,8 @@ const ROOT: u32 = 18;
 const GAME: u32 = 19;
 const SYSTEM: u32 = 20;
 const DESCRIPTION: u32 = 21;
-const PROGRAM: u32 = 22;
+const LIBRARY: u32 = 22;
+const PROGRAM: u32 = 23;
 
 /// A `.cso` file of the disc whose program is `program`.
 pub fn cso(program: &[u8]) -> Vec<u8> {
@@ -95,11 +96,40 @@ pub fn iso(program: &[u8]) -> Vec<u8> {
         folder(b"SYSDIR", SYSTEM),
     ];
     put(GAME, &listing(GAME, ROOT, &game));
-    let system = [file(b"EBOOT.BIN", PROGRAM, program.len())];
+    let library = library("sceATRAC3plus_Library");
+    let system = [
+        file(b"EBOOT.BIN", PROGRAM, program.len()),
+        file(b"MPEG.PRX", LIBRARY, library.len()),
+    ];
     put(SYSTEM, &listing(SYSTEM, GAME, &system));
     put(DESCRIPTION, &description);
+    put(LIBRARY, &library);
     put(PROGRAM, program);
     image
+}
+
+/// Puts the library called `name` on the disc instead of the one that is there.
+pub fn replace_library(image: &mut [u8], name: &str) {
+    let library = library(name);
+    image[LIBRARY as usize * SECTOR..][..library.len()].copy_from_slice(&library);
+}
+
+/// A library of the console as discs hold them, encrypted, its contents replaced by filler.
+fn library(name: &str) -> Vec<u8> {
+    const HEADER: usize = 0x150;
+    const SIZE: usize = 0x200;
+
+    let mut file = b"~PSP".to_vec();
+    file.extend([0, 0, 1, 0, 1, 1]); // compressed, version 1.1
+    file.extend(name.as_bytes());
+    file.resize(HEADER, 0);
+    file[0x27] = 1; // one segment
+    for (at, value) in [(0x28, SIZE), (0x2C, SIZE), (0x54, 0x100)] {
+        file[at..][..4].copy_from_slice(&(value as u32).to_le_bytes());
+    }
+    file[0x3C] = 0x40; // the alignment of the segment
+    file.resize(SIZE, 0xA5);
+    file
 }
 
 /// The entries of the folder at `sector`: itself, its parent and `entries`.

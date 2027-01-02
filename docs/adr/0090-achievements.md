@@ -87,6 +87,7 @@ Games have no network on BathynomOS ([0020](0020-offline-first-and-player-engine
 
 ## To do
 - A digest for the forms of discs that `rcheevos` does not read by itself.
+- The service knows a game of the PSP or the Wii by its encrypted program or sectors (from the source of `rcheevos`), and BathynomOS plays these games [decrypted](0018-game-library.md#decision): it does not recognise them, unless what decrypts them keeps the digest of the original.
 - An unlock sent to the real service, made with a network, then without one: it must arrive with its date. Tried with the service on 2026-12-31, outside the image: signing in, the list of a game, earlier unlocks and pictures, and the refusal of a wrong password or token.
 - A registered `User-Agent`, which the project owner asks for.
 - What a frame costs with the largest lists on the weakest machines.

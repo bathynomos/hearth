@@ -4384,8 +4384,8 @@ The questions that a game asks before it installs wait behind home.</extracommen
         <translation>약 %1</translation>
     </message>
     <message>
-        <source>Encrypted game</source>
-        <translation>암호화된 게임</translation>
+        <source>Decrypt this game first</source>
+        <translation>이 게임의 암호화 해제가 먼저 필요해요</translation>
     </message>
     <message>
         <source>Couldn&apos;t be installed</source>

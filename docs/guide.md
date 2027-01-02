@@ -100,8 +100,9 @@ BathynomOS never writes to that drive.
 | Master System, Game Gear | `.sms`, `.gg` |
 | PlayStation | `.chd`, or `.cue` with all its `.bin` files |
 | Dreamcast | `.chd`, `.cdi`, or `.gdi` or `.cue` with all its track files |
-| GameCube, Wii | `.iso`, `.gcm`, `.ciso`, `.wbfs`, `.gcz`, `.wia`, `.rvz` |
-| PlayStation Portable | `.iso`, `.cso`, `.chd` |
+| GameCube | `.iso`, `.gcm`, `.ciso`, `.wbfs`, `.gcz`, `.wia`, `.rvz` |
+| Wii | `.wia` or `.rvz`, or `.iso`, `.ciso`, `.wbfs`, `.gcz` decrypted |
+| PlayStation Portable | `.iso`, `.cso`, `.chd`, decrypted |
 | Nintendo DS | `.nds` |
 | Nintendo 3DS | `.3ds`, `.cci`, `.cxi`, `.3dsx`, `.cia`, decrypted |
 | Windows | the whole folder of the game, or its installer |

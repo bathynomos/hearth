@@ -88,6 +88,11 @@ impl Game {
         }
     }
 
+    /// The disc of a Wii as it is sold, in an RVZ file, which holds its partition decrypted.
+    pub fn rvz(self) -> Vec<u8> {
+        disc::rvz(&disc::wii(self.region, &self.program()))
+    }
+
     /// Its program and data as they are in memory, from 0x80010000.
     pub fn program(self) -> Vec<u8> {
         data::with_program(self)

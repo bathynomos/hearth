@@ -4384,8 +4384,8 @@ The questions that a game asks before it installs wait behind home.</extracommen
         <translation>约%1</translation>
     </message>
     <message>
-        <source>Encrypted game</source>
-        <translation>游戏已加密</translation>
+        <source>Decrypt this game first</source>
+        <translation>请先解密此游戏</translation>
     </message>
     <message>
         <source>Couldn&apos;t be installed</source>

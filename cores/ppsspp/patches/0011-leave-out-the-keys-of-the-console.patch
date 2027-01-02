@@ -1,0 +1,240 @@
+Leave out the keys of the console
+
+CONSOLE_KEYS=OFF builds the core without the keys of the console's security
+engine, copy protection, encrypted programs, saves and software. It then plays
+the discs whose program is already decrypted, and keeps the saves as the games
+hand them over.
+
+Discs also hold libraries of the console. One that is encrypted cannot run, so
+the core replaces it by its own version when it has one, including those it
+would otherwise prefer to run.
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -170,2 +170,3 @@
+ # :: Processors
++option(CONSOLE_KEYS "Include the keys of the console" ON)
+ option(ARMV7 "Set to ON if targeting an ARMv7 processor" ${ARMV7_DEVICE})
+@@ -220,2 +221,6 @@
+ 
++if(CONSOLE_KEYS)
++	add_definitions(-DCONSOLE_KEYS)
++endif()
++
+ if(USE_CCACHE)
+diff --git a/Core/CMakeLists.txt b/Core/CMakeLists.txt
+--- a/Core/CMakeLists.txt
++++ b/Core/CMakeLists.txt
+@@ -349,3 +349,3 @@
+ 	ELF/PBPReader.h
+-	ELF/PrxDecrypter.cpp
++	$<IF:$<BOOL:${CONSOLE_KEYS}>,ELF/PrxDecrypter.cpp,ELF/PrxWithoutKeys.cpp>
+ 	ELF/PrxDecrypter.h
+diff --git a/Core/Dialog/SavedataParam.cpp b/Core/Dialog/SavedataParam.cpp
+--- a/Core/Dialog/SavedataParam.cpp
++++ b/Core/Dialog/SavedataParam.cpp
+@@ -721,2 +721,6 @@
+ 	if (isCrypted) {
++#ifndef CONSOLE_KEYS
++		delete[] saveData;
++		return SCE_UTILITY_SAVEDATA_ERROR_LOAD_DATA_BROKEN;
++#endif
+ 		if (DetermineCryptMode(param) > 1 && !HasKey(param)) {
+diff --git a/Core/ELF/PrxWithoutKeys.cpp b/Core/ELF/PrxWithoutKeys.cpp
+new file mode 100644
+--- /dev/null
++++ b/Core/ELF/PrxWithoutKeys.cpp
+@@ -0,0 +1,26 @@
++// Copyright (c) 2012- PPSSPP Project.
++
++// This program is free software: you can redistribute it and/or modify
++// it under the terms of the GNU General Public License as published by
++// the Free Software Foundation, version 2.0 or later versions.
++
++// This program is distributed in the hope that it will be useful,
++// but WITHOUT ANY WARRANTY; without even the implied warranty of
++// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++// GNU General Public License 2.0 for more details.
++
++// A copy of the GPL 2.0 should have been included with the program.
++// If not, see http://www.gnu.org/licenses/
++
++// Official git repository and contact information can be found at
++// https://github.com/hrydgard/ppsspp and http://www.ppsspp.org/.
++
++// What stands for PrxDecrypter.cpp in a build without the keys of the console: no program opens.
++
++#include "Core/ELF/PrxDecrypter.h"
++
++int pspDecryptPRX(const u8 *, u8 *, u32, const u8 *, const u32 *) { return -1; }
++bool pspLooksSignChecked(const u8 *) { return false; }
++bool pspUnwrapDNASPGD(std::vector<u8> &, const u8 *, const u32 *) { return false; }
++bool pspReadDrmBBPackage(const std::vector<u8> &, const u8 *, std::vector<DrmBBFile> &, u8 *) { return false; }
++bool pspParseFuseId(std::string_view, u32 *) { return false; }
+diff --git a/Core/HLE/sceChnnlsv.cpp b/Core/HLE/sceChnnlsv.cpp
+--- a/Core/HLE/sceChnnlsv.cpp
++++ b/Core/HLE/sceChnnlsv.cpp
+@@ -37,2 +37,3 @@
+ static u8 *dataBuf2 = dataBuf + 20;
++#ifdef CONSOLE_KEYS
+ 
+@@ -46,2 +47,13 @@
+ 
++#else
++
++static const u8 hash198C[16]{};
++static const u8 hash19BC[16]{};
++static const u8 key19CC[16]{};
++static const u8 key19DC[16]{};
++static const u8 key199C[16]{};
++static const u8 key19AC[16]{};
++
++#endif
++
+ static void *memxor(void * dest, const void * src, size_t n)
+diff --git a/Core/HLE/sceKernelModule.cpp b/Core/HLE/sceKernelModule.cpp
+--- a/Core/HLE/sceKernelModule.cpp
++++ b/Core/HLE/sceKernelModule.cpp
+@@ -2033,2 +2033,12 @@
+ 
++#ifndef CONSOLE_KEYS
++		// The real library can only run if it is not encrypted.
++		const u8 *code = ptr + sizeof(PSP_Header);
++		const bool isEncrypted = elfSize < sizeof(PSP_Header) + sizeof(u32) || (Read32(code) != ELF_MAGIC && !(code[0] == 0x1F && code[1] == 0x8B));
++		const HLEModuleMeta *replacement = GetHLEModuleMeta(headModName);
++		if (isEncrypted && replacement) {
++			HLEFallBackToHLE(replacement->disableFlag);
++		}
++#endif
++
+ 		bool wasDisabled;
+@@ -2078,3 +2088,4 @@
+ 		}
+-		int decryptedSize = pspDecryptPRX(in, (u8*)ptr, head->psp_size, prxSeed, fuseId);
++		// The code of a module that is replaced is never looked at.
++		int decryptedSize = fakeLoadedModule ? 0 : pspDecryptPRX(in, (u8*)ptr, head->psp_size, prxSeed, fuseId);
+ 		// If decryption got us nowhere, the PRX may simply not be encrypted - in which case the ELF
+@@ -2116,3 +2127,3 @@
+ 		// bits 8-11 of comp_attribute, but the magic is right there and can't disagree.)
+-		if (isCompressed) {
++		if (isCompressed && !fakeLoadedModule) {
+ 			// Can't decompress in place so we need a temporary buffer.
+diff --git a/Core/HLE/scePspNpDrm_user.cpp b/Core/HLE/scePspNpDrm_user.cpp
+--- a/Core/HLE/scePspNpDrm_user.cpp
++++ b/Core/HLE/scePspNpDrm_user.cpp
+@@ -162,2 +162,3 @@
+ // PGD/amctrl side, so it isn't among the keys in ext/libkirk.
++#ifdef CONSOLE_KEYS
+ static const u8 drmModuleKey[16] = {
+@@ -165,2 +166,5 @@
+ };
++#else
++static const u8 drmModuleKey[16]{};
++#endif
+ 
+diff --git a/Core/Util/PSARUnpack.cpp b/Core/Util/PSARUnpack.cpp
+--- a/Core/Util/PSARUnpack.cpp
++++ b/Core/Util/PSARUnpack.cpp
+@@ -306,2 +306,3 @@
+ 
++#ifdef CONSOLE_KEYS
+ static const PSARTableKey kTableKeys[] = {
+@@ -314,2 +315,5 @@
+ };
++#else
++static const PSARTableKey kTableKeys[1]{};
++#endif
+ 
+diff --git a/Core/Util/PkgUnpack.cpp b/Core/Util/PkgUnpack.cpp
+--- a/Core/Util/PkgUnpack.cpp
++++ b/Core/Util/PkgUnpack.cpp
+@@ -45,2 +45,3 @@
+ // theirs from the riv instead, which we don't handle - nothing here reads Vita packages.
++#ifdef CONSOLE_KEYS
+ static const u8 PKG_PSP_KEY[16] = {
+@@ -51,2 +52,6 @@
+ };
++#else
++static const u8 PKG_PSP_KEY[16]{};
++static const u8 PKG_PS3_KEY[16]{};
++#endif
+ 
+diff --git a/ext/libkirk/CMakeLists.txt b/ext/libkirk/CMakeLists.txt
+--- a/ext/libkirk/CMakeLists.txt
++++ b/ext/libkirk/CMakeLists.txt
+@@ -1 +1,7 @@
++if(CONSOLE_KEYS)
++	set(KIRK_ENGINE amctrl.c bn.c ec.c kirk_engine.c)
++else()
++	set(KIRK_ENGINE without_keys.c)
++endif()
++
+ add_library(kirk STATIC
+@@ -3,3 +9,2 @@
+ 	AES.h
+-	amctrl.c
+ 	amctrl.h
+@@ -7,7 +12,5 @@
+ 	SHA1.h
+-	bn.c
+-	ec.c
+-	kirk_engine.c
+ 	kirk_engine.h
+ 	kirk_common.h
++	${KIRK_ENGINE}
+ )
+diff --git a/ext/libkirk/without_keys.c b/ext/libkirk/without_keys.c
+new file mode 100644
+--- /dev/null
++++ b/ext/libkirk/without_keys.c
+@@ -0,0 +1,40 @@
++// Copyright (c) 2012- PPSSPP Project.
++
++// This program is free software: you can redistribute it and/or modify
++// it under the terms of the GNU General Public License as published by
++// the Free Software Foundation, version 2.0 or later versions.
++
++// This program is distributed in the hope that it will be useful,
++// but WITHOUT ANY WARRANTY; without even the implied warranty of
++// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++// GNU General Public License 2.0 for more details.
++
++// A copy of the GPL 2.0 should have been included with the program.
++// If not, see http://www.gnu.org/licenses/
++
++// Official git repository and contact information can be found at
++// https://github.com/hrydgard/ppsspp and http://www.ppsspp.org/.
++
++// What stands for the security engine and the copy protection in a build without the keys of
++// the console: nothing opens, and nothing is encrypted.
++
++#include "amctrl.h"
++
++int kirk_init(KirkState *kirk) { return KIRK_NOT_ENABLED; }
++int kirk_init2(KirkState *kirk, u8 *seed, u32 seed_size, u32 fuseid_90, u32 fuseid_94) { return KIRK_NOT_ENABLED; }
++int kirk_sceUtilsBufferCopyWithRange(KirkState *kirk, u8 *outbuff, int outsize, u8 *inbuff, int insize, int cmd) { return KIRK_NOT_ENABLED; }
++void kirk7(u8 *outbuff, const u8 *inbuff, size_t size, int keyId) {}
++
++int sceDrmBBMacInit(MAC_KEY *mkey, int type) { return KIRK_NOT_ENABLED; }
++int sceDrmBBMacUpdate(KirkState *kirk, MAC_KEY *mkey, u8 *buf, int size) { return KIRK_NOT_ENABLED; }
++int sceDrmBBMacFinal(KirkState *kirk, MAC_KEY *mkey, u8 *buf, u8 *vkey) { return KIRK_NOT_ENABLED; }
++int sceDrmBBMacFinal2(KirkState *kirk, MAC_KEY *mkey, u8 *out, u8 *vkey) { return KIRK_NOT_ENABLED; }
++int bbmac_getkey(KirkState *kirk, MAC_KEY *mkey, u8 *bbmac, u8 *vkey) { return KIRK_NOT_ENABLED; }
++int sceDrmBBCipherInit(KirkState *kirk, CIPHER_KEY *ckey, int type, int mode, u8 *header_key, u8 *version_key, u32 seed) { return KIRK_NOT_ENABLED; }
++int sceDrmBBCipherUpdate(KirkState *kirk, CIPHER_KEY *ckey, u8 *data, int size) { return KIRK_NOT_ENABLED; }
++int sceDrmBBCipherFinal(CIPHER_KEY *ckey) { return KIRK_NOT_ENABLED; }
++int sceNpDrmGetFixedKey(KirkState *kirk, u8 *key, char *npstr, int type) { return KIRK_NOT_ENABLED; }
++
++PGD_DESC *pgd_open(KirkState *kirk, u8 *pgd_buf, int pgd_flag, u8 *pgd_vkey) { return NULL; }
++int pgd_decrypt_block(KirkState *kirk, PGD_DESC *pgd, int block) { return KIRK_NOT_ENABLED; }
++int pgd_close(PGD_DESC *pgd) { return 0; }
+diff --git a/libretro/libretro.cpp b/libretro/libretro.cpp
+--- a/libretro/libretro.cpp
++++ b/libretro/libretro.cpp
+@@ -1353,2 +1353,5 @@
+    g_Config.bAutoUpgradeFirmware = false;
++#ifndef CONSOLE_KEYS
++   g_Config.bEncryptSave = false;
++#endif
+    g_Config.nandRootDirectory = GetSysDirectory(PSPDirectories::DIRECTORY_NAND);

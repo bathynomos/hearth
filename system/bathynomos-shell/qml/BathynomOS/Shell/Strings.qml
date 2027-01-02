@@ -500,7 +500,7 @@ QtObject {
         case Shell.NotForThisConsole:
             return beyond;
         case Shell.EncryptedGame:
-            return qsTr("Encrypted game");
+            return qsTr("Decrypt this game first");
         case Shell.DoesNotGoWith:
             //: An update or an add-on that the installed game doesn't take: %1 is its title.
             return game !== "" ? qsTr("Doesn't go with %1").arg(game) : gameMissing;

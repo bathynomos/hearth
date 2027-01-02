@@ -7,8 +7,8 @@ use std::time::{Duration, Instant};
 use anyhow::{Context as _, bail, ensure};
 use bathynomos_games::GameButton;
 use bathynomos_test_psp::{
-    AGAIN, ASK, AUTOSAVE, COUNT, CRASH, FIRST, HEAVY, QUIT, SAVE_FILE, SAVED, SCREEN, SIGNATURE,
-    SPEAK, WRITE, WRITTEN, disc, game, program,
+    AGAIN, ASK, AUTOSAVE, COUNT, CRASH, FIRST, HEAVY, LOAD_LIBRARY, QUIT, SAVE_FILE, SAVED, SCREEN,
+    SIGNATURE, SPEAK, WRITE, WRITTEN, disc, game, program,
 };
 use rustix::process::Signal;
 
@@ -276,6 +276,27 @@ fn a_game_that_quits_ends() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Discs hold encrypted libraries that the core replaces by its own, without opening them.
+#[test]
+fn an_encrypted_library_of_the_console_is_replaced() -> anyhow::Result<()> {
+    const ALWAYS_REPLACED: &str = "sceATRAC3plus_Library";
+    const REPLACED_WHEN_ENCRYPTED: [&str; 4] = [
+        "sceCcc_Library",
+        "sceDEFLATE_Library",
+        "sceMpeg_library",
+        "scePsmf_library",
+    ];
+
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let mut image = disc::iso(&program(Some(&LOAD_LIBRARY)));
+    for name in [ALWAYS_REPLACED].into_iter().chain(REPLACED_WHEN_ENCRYPTED) {
+        disc::replace_library(&mut image, name);
+        let mut machine = Machine::load(CORE, "game.iso", image.clone(), Vec::new())?;
+        run_until(&mut machine, screen(AGAIN, 0, CENTRE)).context(name)?;
+    }
+    Ok(())
+}
+
 /// A crash, which the shell tells the player, is not the end of the game.
 #[test]
 fn a_game_that_crashes_is_a_crash() -> anyhow::Result<()> {
@@ -370,8 +391,6 @@ fn a_psp_game_writes_nothing_between_two_frames() -> anyhow::Result<()> {
 }
 
 /// So is what the console's own function saves, which many games save with.
-///
-/// The console encrypts the data, after 16 bytes to read them with.
 #[test]
 fn a_save_of_the_console_is_whole_after_its_frame() -> anyhow::Result<()> {
     let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
@@ -382,11 +401,7 @@ fn a_save_of_the_console_is_whole_after_its_frame() -> anyhow::Result<()> {
         if directory.exists() {
             let read = |name| std::fs::read(directory.join(name)).context(name);
             let data = read("DATA.BIN")?;
-            ensure!(
-                data.len() == 16 + SIGNATURE.len(),
-                "{} bytes of data",
-                data.len()
-            );
+            ensure!(data == SIGNATURE, "{data:x?}");
             ensure!(read("PARAM.SFO")?.starts_with(b"\0PSF"));
             return Ok(());
         }

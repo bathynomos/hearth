@@ -4384,8 +4384,8 @@ The questions that a game asks before it installs wait behind home.</extracommen
         <translation>Yaklaşık %1</translation>
     </message>
     <message>
-        <source>Encrypted game</source>
-        <translation>Şifreli oyun</translation>
+        <source>Decrypt this game first</source>
+        <translation>Önce bu oyunun şifresi çözülmeli</translation>
     </message>
     <message>
         <source>Couldn&apos;t be installed</source>

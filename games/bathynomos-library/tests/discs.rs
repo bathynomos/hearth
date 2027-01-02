@@ -9,21 +9,39 @@ use std::path::Path;
 use bathynomos_games::SystemId;
 use bathynomos_library::{DriveContents, GameTypes, Interrupt, Library, Place, Reason};
 use flate2::Compression;
-use flate2::write::DeflateEncoder;
+use flate2::write::{DeflateEncoder, ZlibEncoder};
 use sha1::{Digest as _, Sha1};
 
 mod image;
 
-use image::iso::{SECTORS, VOLUME};
+use image::iso::{ROOT, SECTORS, VOLUME, record};
 use image::{
-    GAMECUBE, Mark, RAW_SECTOR, SECTOR, TRACK, cd_chd, chd, dreamcast, iso, nintendo, playstation,
-    raw, with_subchannels, zip,
+    GAMECUBE, Mark, NOT_ENCRYPTED, RAW_SECTOR, SECTOR, TRACK, cd_chd, chd, dreamcast, iso,
+    nintendo, playstation, raw, with_subchannels, zip,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 fn psp() -> Vec<u8> {
     iso("PSP GAME", None)
+}
+
+/// The image of a disc for the PSP whose program is `program`.
+fn psp_with(program: &[u8]) -> Vec<u8> {
+    let mut image = iso("PSP GAME", None);
+    image.resize((SECTORS + 3) * SECTOR, 0);
+    let mut put =
+        |at: usize, bytes: &[u8]| image[at * SECTOR..][..bytes.len()].copy_from_slice(bytes);
+    let [game, system, start] = [SECTORS, SECTORS + 1, SECTORS + 2];
+    put(ROOT, &record(b"PSP_GAME", game, SECTOR));
+    put(game, &record(b"SYSDIR", system, SECTOR));
+    // Discs made for the CD-ROM XA have more after a name.
+    let mut file = record(b"EBOOT.BIN", start, program.len());
+    file.extend(b"\0\0\0\0\x0D\x55XA\0\0\0\0\0\0");
+    file[0] = file.len() as u8;
+    put(system, &file);
+    put(start, program);
+    image
 }
 
 fn sheet(kind: &str, start: &str) -> Vec<u8> {
@@ -56,6 +74,42 @@ fn cso(image: &[u8]) -> Result<Vec<u8>, std::io::Error> {
     header.extend(((start + body.len()) as u32).to_le_bytes());
     header.extend(body);
     Ok(header)
+}
+
+/// Blocks of a sector, all compressed or none.
+fn gcz(disc: &[u8], number: u8, is_compressed: bool) -> Result<Vec<u8>, std::io::Error> {
+    let mut places = Vec::new();
+    let mut body = Vec::new();
+    let blocks = disc.as_chunks::<SECTOR>().0;
+    let count = blocks.len() as u32;
+    for block in blocks {
+        let stored = if is_compressed { 0 } else { 1 << 63 };
+        places.extend((body.len() as u64 | stored).to_le_bytes());
+        if is_compressed {
+            let mut encoder = ZlibEncoder::new(&mut body, Compression::default());
+            encoder.write_all(block)?;
+            encoder.finish()?;
+        } else {
+            body.extend(block);
+        }
+    }
+    let mut file = vec![0x01, 0xC0, 0x0B, 0xB1, number, 0, 0, 0];
+    for size in [body.len(), disc.len()] {
+        file.extend((size as u64).to_le_bytes());
+    }
+    file.extend((SECTOR as u32).to_le_bytes());
+    file.extend(count.to_le_bytes());
+    file.extend(places);
+    file.extend(vec![0; 4 * count as usize]);
+    file.extend(body);
+    Ok(file)
+}
+
+/// The bytes of `start`, then those of `disc` from `place` on.
+fn at(start: &[u8], place: usize, disc: &[u8]) -> Vec<u8> {
+    let mut file = start.to_vec();
+    file.resize(place, 0);
+    [&file, disc].concat()
 }
 
 fn open(data: &Path, catalog: &Path) -> bathynomos_library::Result<Library> {
@@ -105,15 +159,16 @@ const ALL: &[SystemId] = &[
 
 #[track_caller]
 fn assert_system(files: &[(&str, &[u8])], system: Option<SystemId>) -> TestResult {
+    assert_told(files, system.ok_or(Reason::NotRecognised))
+}
+
+#[track_caller]
+fn assert_told(files: &[(&str, &[u8])], told: Result<SystemId, Reason>) -> TestResult {
     let names: Vec<_> = files.iter().map(|(name, _)| name).collect();
     let (contents, games) = found(files, ALL)?;
-    assert_eq!(games, Vec::from_iter(system), "{names:?}");
+    assert_eq!(games, Vec::from_iter(told.ok()), "{names:?}");
     let refused: Vec<_> = contents.refused.iter().map(|one| one.reason).collect();
-    let expected = match system {
-        Some(_) => vec![],
-        None => vec![Reason::NotRecognised],
-    };
-    assert_eq!(refused, expected, "{names:?}");
+    assert_eq!(refused, Vec::from_iter(told.err()), "{names:?}");
     Ok(())
 }
 
@@ -187,26 +242,80 @@ fn a_psp_disc_is_known_as_it_is_and_compressed() -> TestResult {
 
 #[test]
 fn a_disc_of_the_gamecube_or_the_wii_is_known_in_every_kind_of_file() -> TestResult {
-    let at = |start: &[u8], place: usize, disc: &[u8]| {
-        let mut file = start.to_vec();
-        file.resize(place, 0);
-        [&file, disc].concat()
-    };
     for (word, number, system) in [(GAMECUBE, 0, SystemId::Gc), (WII, 1, SystemId::Wii)] {
         let disc = nintendo(word, 0);
-        let gcz = at(&[0x01, 0xC0, 0x0B, 0xB1, number], 0x40, &[]);
-        let files: [(&str, &[u8]); 7] = [
+        let files: [(&str, &[u8]); 8] = [
             ("game.iso", &disc),
             ("game.GCM", &disc),
             ("game.ciso", &at(b"CISO", 0x8000, &disc)),
             ("game.wbfs", &wbfs(&disc)),
             ("game.wia", &at(b"WIA\x01", 0x58, &disc)),
             ("game.rvz", &at(b"RVZ\x01", 0x58, &disc)),
-            ("game.gcz", &gcz),
+            ("game.gcz", &gcz(&disc, number, true)?),
+            ("stored.gcz", &gcz(&disc, number, false)?),
         ];
         for file in files {
             assert_system(&[file], Some(system))?;
         }
+    }
+    Ok(())
+}
+
+/// WIA and RVZ store the partitions decrypted, whatever the header of the disc says.
+#[test]
+fn a_wii_disc_that_is_still_encrypted_is_refused() -> TestResult {
+    let mut disc = nintendo(WII, 0);
+    disc[NOT_ENCRYPTED] = 0;
+    let files: [(&str, &[u8]); 5] = [
+        ("game.iso", &disc),
+        ("game.ciso", &at(b"CISO", 0x8000, &disc)),
+        ("game.wbfs", &wbfs(&disc)),
+        ("game.gcz", &gcz(&disc, 1, true)?),
+        ("stored.gcz", &gcz(&disc, 1, false)?),
+    ];
+    for file in files {
+        assert_told(&[file], Err(Reason::Encrypted))?;
+    }
+    assert_system(
+        &[("game.rvz", &at(b"RVZ\x01", 0x58, &disc))],
+        Some(SystemId::Wii),
+    )
+}
+
+#[test]
+fn a_damaged_gcz_file_is_refused() -> TestResult {
+    const BLOCK_SIZE: usize = 24;
+    let whole = gcz(&nintendo(WII, 0), 1, true)?;
+    let mut large = whole.clone();
+    large[BLOCK_SIZE..][..4].fill(0xFF);
+    for file in [&whole[..32], &whole[..whole.len() - 8], &large] {
+        assert_told(&[("game.gcz", file)], Err(Reason::Damaged))?;
+    }
+    Ok(())
+}
+
+#[test]
+fn a_psp_disc_that_is_still_encrypted_is_refused() -> TestResult {
+    let sold = psp_with(b"~PSP");
+    let wrapped = psp_with(&at(b"~SCE\x40\0\0\0", 0x40, b"~PSP"));
+    let files: [(&str, &[u8]); 5] = [
+        ("disc.iso", &sold),
+        ("wrapped.iso", &wrapped),
+        ("disc.cso", &cso(&sold)?),
+        ("disc.chd", &chd(&sold, SECTOR, b"DVD ", &[""])),
+        ("disc.zip", &zip(&[("disc.iso", &sold)])?),
+    ];
+    for file in files {
+        assert_told(&[file], Err(Reason::Encrypted))?;
+    }
+    let decrypted = at(b"~PSP", 0x150, b"\x7FELF");
+    for program in [
+        b"\x7FELF".to_vec(),
+        at(b"~PSP", 0x150, b"\x1F\x8B"),
+        at(b"~SCE\x40\0\0\0", 0x40, &decrypted),
+        decrypted,
+    ] {
+        assert_system(&[("disc.iso", &psp_with(&program))], Some(SystemId::Psp))?;
     }
     Ok(())
 }

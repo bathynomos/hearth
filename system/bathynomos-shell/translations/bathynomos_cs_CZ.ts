@@ -4438,8 +4438,8 @@ The questions that a game asks before it installs wait behind home.</extracommen
         <translation>Asi %1</translation>
     </message>
     <message>
-        <source>Encrypted game</source>
-        <translation>Šifrovaná hra</translation>
+        <source>Decrypt this game first</source>
+        <translation>Tuto hru nejdřív dešifrujte</translation>
     </message>
     <message>
         <source>Couldn&apos;t be installed</source>

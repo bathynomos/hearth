@@ -4438,8 +4438,8 @@ The questions that a game asks before it installs wait behind home.</extracommen
         <translation>Близько %1</translation>
     </message>
     <message>
-        <source>Encrypted game</source>
-        <translation>Зашифрована гра</translation>
+        <source>Decrypt this game first</source>
+        <translation>Спершу розшифруйте цю гру</translation>
     </message>
     <message>
         <source>Couldn&apos;t be installed</source>

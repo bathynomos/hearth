@@ -4411,8 +4411,8 @@ The questions that a game asks before it installs wait behind home.</extracommen
         <translation>Cirka %1</translation>
     </message>
     <message>
-        <source>Encrypted game</source>
-        <translation>Krypterat spel</translation>
+        <source>Decrypt this game first</source>
+        <translation>Dekryptera spelet först</translation>
     </message>
     <message>
         <source>Couldn&apos;t be installed</source>

@@ -25,7 +25,10 @@ pub const HEADED_SECTOR: usize = 2336;
 /// The sector of the primary volume descriptor of ISO 9660.
 const VOLUME: u32 = 16;
 
-/// Most sectors read of the disc's first folder. It holds a few files.
+/// Where it has the record of the disc's first folder.
+const ROOT: usize = 156;
+
+/// Most sectors read of a folder of the disc. Those looked into hold a few files.
 const FOLDER_LIMIT: u32 = 16;
 
 /// How far into an entry of an archive a disc is read, in bytes: the entry is
@@ -163,17 +166,20 @@ fn discjuggler(file: &Found, folder: &mut dyn Folder) -> Result<Option<SystemId>
 }
 
 /// The console of a disc of the GameCube or of the Wii, which the words of its header
-/// tell apart.
+/// tell apart. One of the Wii plays once its header tells that its partitions are not
+/// encrypted; WIA and RVZ always store them decrypted.
 fn nintendo(
     container: Container,
     file: &Found,
     folder: &mut dyn Folder,
 ) -> Result<Option<SystemId>, PackageError> {
-    const HEADER: usize = 0x20;
+    const START: usize = 0x20;
+    const HEADER: usize = 0x62;
+    const NOT_ENCRYPTED: usize = 0x61;
     const WII: [u8; 4] = [0x5D, 0x1C, 0x9E, 0xA3];
     const GAMECUBE: [u8; 4] = [0xC2, 0x33, 0x9F, 0x3D];
 
-    let Some(start) = read_at(folder, file, 0, HEADER)? else {
+    let Some(start) = read_at(folder, file, 0, START)? else {
         return Ok(None);
     };
     let disc = match container {
@@ -182,24 +188,57 @@ fn nintendo(
         Container::Wbfs if start.starts_with(b"WBFS") && start[8] < 32 => 1 << start[8],
         Container::Rvz if start.starts_with(b"RVZ\x01") || start.starts_with(b"WIA\x01") => 0x58,
         Container::Gcz if start.starts_with(&[0x01, 0xC0, 0x0B, 0xB1]) => {
-            return Ok(match little_endian(&start, 4) {
-                0 => Some(SystemId::Gc),
-                1 => Some(SystemId::Wii),
-                _ => None,
-            });
+            return match little_endian(&start, 4) {
+                0 => Ok(Some(SystemId::Gc)),
+                1 => match first_block_of_gcz(file, folder)?.get(NOT_ENCRYPTED) {
+                    Some(0) => Err(PackageError::Encrypted),
+                    Some(_) => Ok(Some(SystemId::Wii)),
+                    None => Err(PackageError::Damaged),
+                },
+                _ => Ok(None),
+            };
         }
         _ => return Ok(None),
     };
     let Some(header) = read_at(folder, file, disc, HEADER)? else {
         return Ok(None);
     };
-    Ok(if header[0x18..0x1C] == WII {
-        Some(SystemId::Wii)
-    } else if header[0x1C..] == GAMECUBE {
-        Some(SystemId::Gc)
+    if header[0x18..0x1C] == WII {
+        if container != Container::Rvz && header[NOT_ENCRYPTED] == 0 {
+            return Err(PackageError::Encrypted);
+        }
+        Ok(Some(SystemId::Wii))
+    } else if header[0x1C..0x20] == GAMECUBE {
+        Ok(Some(SystemId::Gc))
     } else {
-        None
-    })
+        Ok(None)
+    }
+}
+
+/// The start of the disc in a GCZ file, whose blocks are compressed one by one. Their places
+/// follow its header, then their checksums, then the blocks.
+fn first_block_of_gcz(file: &Found, folder: &mut dyn Folder) -> Result<Vec<u8>, PackageError> {
+    const HEADER: usize = 32;
+    const PLACE_AND_CHECKSUM: u64 = 8 + 4;
+    const NOT_COMPRESSED: u64 = 1 << 63;
+
+    let header = read_at(folder, file, 0, HEADER + 8)?.ok_or(PackageError::Damaged)?;
+    let block_size = little_endian(&header, 24);
+    if block_size > BLOCK_LIMIT {
+        return Err(PackageError::Damaged);
+    }
+    let blocks = HEADER as u64 + u64::from(little_endian(&header, 28)) * PLACE_AND_CHECKSUM;
+    let place = u64::from_le_bytes(std::array::from_fn(|index| header[HEADER + index]));
+    let at = blocks
+        .checked_add(place & !NOT_COMPRESSED)
+        .filter(|&at| is_in_reach(file, at))
+        .ok_or(PackageError::Damaged)?;
+    let stored = folder.read_at(file, at, block_size.into())?;
+    if place & NOT_COMPRESSED == 0 {
+        inflate(Decompress::new(true), &stored, block_size as usize)
+    } else {
+        Ok(stored)
+    }
 }
 
 /// The size that a `.wbfs` file gives for itself and the parts that follow it.
@@ -229,11 +268,41 @@ pub fn identify(sector: &mut ReadSector<'_>) -> Result<Option<SystemId>, Package
         .rposition(|byte| !matches!(byte, b' ' | 0))
         .map_or(0, |last| last + 1);
     match &system[..end] {
+        b"PSP GAME" if has_an_encrypted_program(&volume, sector)? => Err(PackageError::Encrypted),
         b"PSP GAME" => Ok(Some(SystemId::Psp)),
         // The discs of the PlayStation 2 say the same.
         b"PLAYSTATION" if !starts_a_playstation_2(&volume, sector)? => Ok(Some(SystemId::Ps1)),
         _ => Ok(None),
     }
+}
+
+/// Whether the program of a PSP game is as its disc was sold. Once decrypted it is an ELF
+/// file, which may be compressed and still follow the headers of the encrypted one.
+fn has_an_encrypted_program(
+    volume: &[u8],
+    sector: &mut ReadSector<'_>,
+) -> Result<bool, PackageError> {
+    const HEADER: usize = 0x150;
+    let mut record = volume[ROOT..].to_vec();
+    for name in ["PSP_GAME", "SYSDIR", "EBOOT.BIN"] {
+        let Some(found) = find(&record, name, sector)? else {
+            return Ok(false);
+        };
+        record = found;
+    }
+    let program = sector(extent(&record).0)?.unwrap_or_default();
+    let program = if program.starts_with(b"~SCE") {
+        let size = little_endian(&program, 4) as usize;
+        program.get(size..).unwrap_or_default()
+    } else {
+        &program
+    };
+    Ok(program.starts_with(b"~PSP")
+        && !program.get(HEADER..).is_some_and(|code| {
+            [&b"\x7FELF"[..], b"\x1F\x8B"]
+                .iter()
+                .any(|magic| code.starts_with(magic))
+        }))
 }
 
 /// Whether the file that names the disc's program does it as the PlayStation 2 reads it.
@@ -242,8 +311,20 @@ fn starts_a_playstation_2(
     volume: &[u8],
     sector: &mut ReadSector<'_>,
 ) -> Result<bool, PackageError> {
-    const ROOT: usize = 156;
-    let (first, size) = extent(&volume[ROOT..]);
+    let Some(record) = find(&volume[ROOT..], "SYSTEM.CNF", sector)? else {
+        return Ok(false);
+    };
+    let text = sector(extent(&record).0)?.unwrap_or_default();
+    Ok(text.windows(5).any(|word| word == b"BOOT2"))
+}
+
+/// The record of the file or folder `name` in the folder that `folder` describes.
+fn find(
+    folder: &[u8],
+    name: &str,
+    sector: &mut ReadSector<'_>,
+) -> Result<Option<Vec<u8>>, PackageError> {
+    let (first, size) = extent(folder);
     let sectors = size.div_ceil(SECTOR as u32).min(FOLDER_LIMIT);
     for number in 0..sectors {
         let Some(folder) = sector(first.saturating_add(number))? else {
@@ -252,17 +333,18 @@ fn starts_a_playstation_2(
         let mut records = &folder[..];
         while let Some(&length) = records.first()
             && let Some((record, rest)) = records.split_at_checked(length.into())
-            && record.len() > 33
+            && let Some((header, found)) = record.split_at_checked(33)
+            && let Some(found) = found.get(..header[32].into())
         {
-            let name = &record[33..];
-            if name.len() >= 10 && name[..10].eq_ignore_ascii_case(b"SYSTEM.CNF") {
-                let text = sector(extent(record).0)?.unwrap_or_default();
-                return Ok(text.windows(5).any(|word| word == b"BOOT2"));
+            // A version may follow the name.
+            let found = found.split(|&byte| byte == b';').next();
+            if found.is_some_and(|found| found.eq_ignore_ascii_case(name.as_bytes())) {
+                return Ok(Some(record.to_vec()));
             }
             records = rest;
         }
     }
-    Ok(false)
+    Ok(None)
 }
 
 /// The first sector and the size of what a folder's record describes.
@@ -364,7 +446,7 @@ impl<'a> Cso<'a> {
         }
         let stored = self.folder.read_at(self.file, start, stored)?;
         let bytes = if little_endian(&index, 0) & NOT_COMPRESSED == 0 {
-            inflate(&stored, self.block_size as usize)?
+            inflate(Decompress::new(false), &stored, self.block_size as usize)?
         } else {
             stored
         };
@@ -373,9 +455,9 @@ impl<'a> Cso<'a> {
     }
 }
 
-fn inflate(stored: &[u8], size: usize) -> Result<Vec<u8>, PackageError> {
+fn inflate(mut decoder: Decompress, stored: &[u8], size: usize) -> Result<Vec<u8>, PackageError> {
     let mut bytes = Vec::with_capacity(size);
-    let status = Decompress::new(false)
+    let status = decoder
         .decompress_vec(stored, &mut bytes, FlushDecompress::Finish)
         .map_err(|_| PackageError::Damaged)?;
     match status {

@@ -1,6 +1,6 @@
 //! The discs of both consoles, without any file but the game's program.
 
-use aes::cipher::{BlockModeEncrypt as _, KeyIvInit as _, array::Array};
+use sha1::{Digest, Sha1};
 
 use crate::code::LOADER;
 use crate::data::ORIGIN;
@@ -57,32 +57,29 @@ pub fn gamecube(region: Region, number: u8, program: &[u8]) -> Vec<u8> {
     image
 }
 
-/// The key that the partition is encrypted with, and what its ticket has in its place: that
-/// key encrypted with the one that all consoles share, which the core knows and this game
-/// does without.
-const KEY: [u8; 16] = [
-    0x87, 0x68, 0xAE, 0x40, 0xAC, 0x0F, 0x56, 0xBF, 0xCC, 0xC6, 0x9C, 0x81, 0x29, 0x59, 0x30, 0xA0,
-];
-/// It keeps the former name of the system: another text would need another [`KEY`].
-const TICKET_KEY: &[u8; 16] = b"Hearth test game";
-
-/// The name of the game to the system. That of [`KEY`] is the same in every region.
+/// The name of the game to the system, the same in every region.
 pub const TITLE: [u32; 2] = [0x0001_0000, u32::from_be_bytes(*b"RHTE")];
+
+/// Where the disc tells that its partition is not encrypted.
+const NOT_ENCRYPTED: usize = 0x61;
 
 /// A sector of a partition, and how much of it is data, after hashes that are not checked.
 const SECTOR: usize = 0x8000;
 const HASHES: usize = 0x400;
 
+/// Where the partition is on the disc, and its data in the partition.
+const PARTITION: usize = 0x5_0000;
+const DATA: usize = 0x2_0000;
+
 pub fn wii(region: Region, program: &[u8]) -> Vec<u8> {
-    const PARTITION: usize = 0x5_0000;
     const CONTENTS: usize = 0x2C0;
-    const DATA: usize = 0x2_0000;
 
     let volume = volume(System::Wii, region, program);
     let sectors: Vec<u8> = volume.chunks(SECTOR - HASHES).flat_map(sector).collect();
 
     let mut image = vec![0; PARTITION + DATA];
     put(&mut image, 0, &volume[..0x60]);
+    image[NOT_ENCRYPTED] = 1;
     // One partition, of a game.
     put(&mut image, 0x4_0000, &words(&[1, 0x4_0020 / 4]));
     put(&mut image, 0x4_0020, &words(&[PARTITION as u32 / 4, 0]));
@@ -92,7 +89,6 @@ pub fn wii(region: Region, program: &[u8]) -> Vec<u8> {
     // Its ticket, whose signature is of the kind of all games.
     let signature = words(&[0x0001_0001]);
     put(partition, 0, &signature);
-    put(partition, 0x1BF, TICKET_KEY);
     put(partition, 0x1DC, &words(&TITLE));
     let (contents, data) = (CONTENTS as u32 / 4, DATA as u32 / 4);
     let places = [0x208, contents, 0, 0, 0, data, sectors.len() as u32 / 4];
@@ -109,11 +105,72 @@ pub fn wii(region: Region, program: &[u8]) -> Vec<u8> {
     image
 }
 
-/// A sector whose hashes are all zeros, which the key of its data starts from.
+/// A sector, its hashes all zeros.
 fn sector(data: &[u8]) -> Vec<u8> {
     let mut sector = vec![0; SECTOR];
     put(&mut sector, HASHES, data);
-    let (blocks, _) = Array::slice_as_chunks_mut(&mut sector[HASHES..]);
-    cbc::Encryptor::<aes::Aes128>::new(&KEY.into(), &[0; 16].into()).encrypt_blocks(blocks);
     sector
+}
+
+/// An RVZ file of the disc `image`, without compression. Its header says that the partition is
+/// encrypted, as on the disc that it would be made from.
+pub fn rvz(image: &[u8]) -> Vec<u8> {
+    const HEADERS: usize = 0x48 + 0xDC;
+    const ENTRIES: usize = 0x30 + 0x18 + 2 * 0xC;
+    const WII: u32 = 2;
+    const CHUNK: u32 = 2 << 20;
+    /// The start of the disc, which the header holds.
+    const START: usize = 0x80;
+
+    let (before, sectors) = image.split_at(PARTITION + DATA);
+    // The data of the partition follows the list of the hashes to change, which is empty.
+    let mut partition = vec![0; 4];
+    for sector in sectors.chunks(SECTOR) {
+        partition.extend(&sector[HASHES..]);
+    }
+
+    let before_at = HEADERS + ENTRIES;
+    let partition_at = before_at + before.len();
+    let count = (sectors.len() / SECTOR) as u32;
+    let mut partitions = vec![0; 16]; // the key of the partition, for what reads it encrypted
+    partitions.extend(words(&[(before.len() / SECTOR) as u32, count, 1, 1]));
+    partitions.extend([0; 16]);
+    let rest = (before.len() - START) as u32;
+    let others = words(&[0, START as u32, 0, rest, 0, 1]);
+    let groups = words(&[
+        before_at as u32 / 4,
+        before.len() as u32,
+        0,
+        partition_at as u32 / 4,
+        partition.len() as u32,
+        0,
+    ]);
+
+    let mut second = words(&[WII, 0, 0, CHUNK]);
+    second.extend(&image[..START]);
+    second[16 + NOT_ENCRYPTED] = 0;
+    let others_at = (HEADERS + partitions.len()) as u32;
+    let groups_at = others_at + others.len() as u32;
+    second.extend(words(&[1, partitions.len() as u32, 0, HEADERS as u32]));
+    second.extend(Sha1::digest(&partitions));
+    second.extend(words(&[1, 0, others_at, others.len() as u32]));
+    second.extend(words(&[2, 0, groups_at, groups.len() as u32]));
+    second.extend([0; 8]); // nothing for the compression
+
+    let mut file = b"RVZ\x01".to_vec();
+    file.extend(words(&[0x0100_0000, 0x0003_0000, second.len() as u32]));
+    file.extend(Sha1::digest(&second));
+    let size = partition_at + partition.len();
+    file.extend(words(&[0, image.len() as u32, 0, size as u32]));
+    file.extend(Sha1::digest(&file));
+    [
+        file,
+        second,
+        partitions,
+        others,
+        groups,
+        before.to_vec(),
+        partition,
+    ]
+    .concat()
 }

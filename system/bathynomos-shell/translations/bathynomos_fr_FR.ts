@@ -4891,8 +4891,8 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Mise à jour requise</translation>
     </message>
     <message>
-        <source>Encrypted game</source>
-        <translation>Jeu chiffré</translation>
+        <source>Decrypt this game first</source>
+        <translation>Déchiffrez d’abord ce jeu</translation>
     </message>
     <message>
         <source>Couldn&apos;t be installed</source>

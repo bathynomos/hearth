@@ -119,7 +119,7 @@ pub enum Reason {
     NotForThisConsole,
     /// "Not a recognised game".
     NotRecognised,
-    /// "Encrypted game": the keys of its console still protect it.
+    /// "Decrypt this game first": the keys of its console still protect it.
     Encrypted,
     /// "Doesn't go with" the game that it was for: its installer fails over it, or changes
     /// nothing of it.

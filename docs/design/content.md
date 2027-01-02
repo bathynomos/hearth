@@ -470,7 +470,7 @@ The states "No drive", "Unreadable drive" and "Nothing found" are empty states: 
 | Package made by a newer BathynomOS | "Needs a system update" |
 | [Recipe](../../protocols/recipe.md) whose programs are for the processor of another console | "Can't run on this console" |
 | Not recognised as a game | "Not a recognised game" |
-| Nintendo 3DS game its console's keys still protect | "Encrypted game" |
+| Wii, PSP or Nintendo 3DS game its console's keys still protect | "Decrypt this game first" |
 | Installer of a Windows game that leaves no game | "Couldn't be installed" |
 | Read error on the drive | "Couldn't be read" |
 | Storage filled during the copy | "Not enough space" |

@@ -15,12 +15,16 @@ pub const RAW_SECTOR: usize = 2352;
 pub type Mark = (usize, [u8; 4]);
 pub const GAMECUBE: Mark = (0x1C, [0xC2, 0x33, 0x9F, 0x3D]);
 
+/// Where a disc of the Wii tells that it is not encrypted.
+pub const NOT_ENCRYPTED: usize = 0x61;
+
 /// The start of the disc `number` of a game, from 0, for the console of `mark`.
 pub fn nintendo((at, word): Mark, number: u8) -> Vec<u8> {
     let mut image = vec![0; SECTOR];
     image[..6].copy_from_slice(b"GHTE01");
     image[6] = number;
     image[at..][..4].copy_from_slice(&word);
+    image[NOT_ENCRYPTED] = 1;
     image
 }
 

@@ -2,9 +2,8 @@ systems = ["psp"]
 source = "https://github.com/hrydgard/ppsspp"
 commit = "facf1f401c5fe1cf56c66463352c80ec1f2f7419"
 submodules = true
-# PPSSPP is GPL-2.0-or-later. The build includes the security engine (libkirk)
-# and aemu_postoffice (GPL-3.0-or-later), the arithmetic of the former
-# (GPL-2.0-only or GPL-3.0-only, here the latter), xBRZ (GPL-3.0-only),
+# PPSSPP is GPL-2.0-or-later. The build includes the headers of the security
+# engine (libkirk) and aemu_postoffice (GPL-3.0-or-later), xBRZ (GPL-3.0-only),
 # FFmpeg and at3_standalone (LGPL-2.1-or-later), cpu_features and Basis
 # Universal (Apache-2.0), SPIRV-Cross and the headers of OpenXR (Apache-2.0 or
 # MIT), glslang (BSD-3-Clause, BSD-2-Clause, MIT, Apache-2.0, and a parser under
@@ -17,8 +16,9 @@ submodules = true
 # (public domain).
 #
 # USING_GLES2 is the OpenGL ES renderer; the first patch has it ask for
-# version 3, the client API of the host's own contexts. The console's keys in
-# the source are built in (ADR 0022).
+# version 3, the client API of the host's own contexts. CONSOLE_KEYS=OFF
+# leaves out the console's keys, so the core plays games that are already
+# decrypted (ADR 0022).
 #
 # The letters of the console's own dialogs are drawn at the end, from the source's
 # Roboto Condensed (OFL-1.1), by a tool that is no part of the core. It needs
@@ -36,6 +36,7 @@ build = [
         "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_ASM_FLAGS=-MMD",
         "-DLIBRETRO=ON",
         "-DUSING_GLES2=ON",
+        "-DCONSOLE_KEYS=OFF",
         "-DUSE_MINIUPNPC=OFF", "-DUSE_DISCORD=OFF",
         "-DUSE_WAYLAND_WSI=OFF", "-DUSING_X11_VULKAN=OFF",
         "-DUSE_SYSTEM_LIBPNG=OFF", "-DUSE_CCACHE=OFF",

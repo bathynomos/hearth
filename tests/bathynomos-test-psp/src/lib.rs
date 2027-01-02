@@ -28,21 +28,22 @@ const PATH: u32 = 0x200;
 const DIRECTORY: u32 = 0x230;
 const SIGNATURE_AT: u32 = 0x258;
 const MODULE: u32 = 0x280;
-const LIBRARIES: u32 = 0x2C0;
-const FUNCTIONS: u32 = 0x350;
-const NAMES: u32 = 0x3A0;
+const LIBRARY_PATH: u32 = 0x2C0;
 const TONE: u32 = 0x400;
 const STUBS: u32 = 0x1000;
-const DRAWING: u32 = 0x10A0;
+const DRAWING: u32 = 0x10E0;
 const QUESTION: u32 = 0x1100;
 const SAVE: u32 = 0x1400;
 const LAYERS: u32 = 0x1A00;
 const CORNERS: u32 = 0x1A80;
-const SIZE: u32 = 0x4980;
+const LIBRARIES: u32 = 0x4980;
+const FUNCTIONS: u32 = 0x4A40;
+const NAMES: u32 = 0x4AC0;
+const SIZE: u32 = 0x4B80;
 
 /// The system's functions the program calls, by library, in the order of their
 /// stubs. A function is known by the start of the SHA-1 of its name.
-const IMPORTS: [(&[u8], &[u32]); 7] = [
+const IMPORTS: [(&[u8], &[u32]); 8] = [
     (
         b"IoFileMgrForUser\0",
         &[
@@ -96,6 +97,12 @@ const IMPORTS: [(&[u8], &[u32]); 7] = [
         &[
             0xAB49_E76A, // sceGeListEnQueue
             0xB287_BD61, // sceGeDrawSync
+        ],
+    ),
+    (
+        b"ModuleMgrForUser\0",
+        &[
+            0x977D_E386, // sceKernelLoadModule
         ],
     ),
 ];
@@ -234,6 +241,20 @@ pub const QUIT: Change = Change { at: DISPLAY, code: &[
     0x0E20_1418, // jal exit
     0x0000_0000, // nop
 ] };
+/// The program loads the library on its disc, which the core replaces by its own, and draws as
+/// if it had found its save once that is done. It saves nothing.
+#[rustfmt::skip]
+pub const LOAD_LIBRARY: Change = Change { at: FRESH, code: &[
+    0x3C04_0880, // lui a0, %hi(library_path)
+    0x3484_42C0, // ori a0, a0, %lo(library_path)
+    0x0000_2825, // move a1, zero
+    0x0E20_1428, // jal load
+    0x0000_3025, // move a2, zero
+    0x0440_FFFF, // failed: bltz v0, failed
+    0x0000_0000, // nop
+    0x1000_000C, // b display
+    0x0000_0000, // nop
+] };
 #[rustfmt::skip]
 pub const CRASH: Change = Change { at: DISPLAY, code: &[
     0x0000_0008, // jr zero                                   ; no memory there
@@ -286,7 +307,7 @@ pub const HEAVY: Change = Change { at: FRAME_VBLANK, code: &[
 #[rustfmt::skip]
 pub const ASK: Change = Change { at: FRAME, code: &[
     0x3C04_0880, // lui a0, %hi(drawing)
-    0x3484_50A0, // ori a0, a0, %lo(drawing)
+    0x3484_50E0, // ori a0, a0, %lo(drawing)
     0x0000_2825, // move a1, zero
     0x2406_FFFF, // li a2, -1
     0x0E20_1424, // jal draw
@@ -347,6 +368,7 @@ pub fn image(change: Option<&Change>) -> Vec<u8> {
     put(PATH, b"ms0:/PSP/SAVEDATA/HRTH00001/DATA.BIN\0");
     put(DIRECTORY, b"ms0:/PSP/SAVEDATA/HRTH00001\0");
     put(SIGNATURE_AT, SIGNATURE);
+    put(LIBRARY_PATH, b"disc0:/PSP_GAME/SYSDIR/MPEG.PRX\0");
     put(MODULE + 4, b"bathynomos");
     // A square wave of 459 Hz, in 16-bit samples for two sides.
     for sample in 0..768 {

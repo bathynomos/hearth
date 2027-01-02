@@ -4411,8 +4411,8 @@ The questions that a game asks before it installs wait behind home.</extracommen
         <translation>Etwa %1</translation>
     </message>
     <message>
-        <source>Encrypted game</source>
-        <translation>Verschlüsseltes Spiel</translation>
+        <source>Decrypt this game first</source>
+        <translation>Entschlüssle dieses Spiel zuerst</translation>
     </message>
     <message>
         <source>Couldn&apos;t be installed</source>

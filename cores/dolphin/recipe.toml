@@ -16,9 +16,9 @@ unused_submodules = ["Externals/FFmpeg-bin", "Externals/Qt"]
 # (BSD-2-Clause) and liblzma (public domain).
 #
 # The options and the patches leave out the services of the network and the real
-# devices that Dolphin itself uses, the keys of a console but for the Wii's common
-# key, and the settings that a real console had written. The network of the Wii
-# stays built in: the game's unit is what has none.
+# devices that Dolphin itself uses, the keys of the consoles, and the settings that a
+# real console had written. The network of the Wii stays built in: the game's unit is
+# what has none.
 license = "GPL-3.0-or-later AND GPL-2.0-or-later AND LGPL-2.1-or-later AND Apache-2.0 AND BSD-1-Clause AND BSD-2-Clause AND BSD-3-Clause AND MIT AND Zlib AND CC0-1.0 AND ISC AND libpng-2.0 AND curl AND bzip2-1.0.6 AND LicenseRef-public-domain"
 build = [
     [

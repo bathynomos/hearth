@@ -5,7 +5,7 @@ pub const SECTOR: usize = 2048;
 /// The sectors of a test disc: those of ISO 9660, then its root folder and the file that
 /// names its program.
 pub const VOLUME: usize = 16;
-const ROOT: usize = 17;
+pub const ROOT: usize = 17;
 const START: usize = 18;
 pub const SECTORS: usize = 19;
 
@@ -27,7 +27,7 @@ pub fn iso(system: &str, start: Option<&str>) -> Vec<u8> {
     image
 }
 
-fn record(name: &[u8], sector: usize, size: usize) -> Vec<u8> {
+pub fn record(name: &[u8], sector: usize, size: usize) -> Vec<u8> {
     let mut record = vec![0; 33];
     record[2..6].copy_from_slice(&(sector as u32).to_le_bytes());
     record[10..14].copy_from_slice(&(size as u32).to_le_bytes());

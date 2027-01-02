@@ -36,10 +36,11 @@ const MEMORY: u64 = 256 << 20;
 /// The most processor time it takes, in seconds. A disc takes a few hundredths of one.
 const WORK: u64 = 10;
 
-/// What it exits with when the file is not one it reads, and when the drive failed. Any
-/// other end but a success is that of a damaged file.
+/// What it exits with when the file is not one it reads, when the drive failed, and when the
+/// game is encrypted. Any other end but a success is that of a damaged file.
 const NOT_RECOGNISED: u8 = 3;
 const UNREADABLE: u8 = 4;
+const ENCRYPTED: u8 = 5;
 
 /// What describes a track, of a CD or of a GD-ROM.
 const TRACKS: [KnownMetadata; 4] = [
@@ -87,6 +88,7 @@ impl DiscReader<'_> {
         Err(match ended.status.code().map(u8::try_from) {
             Some(Ok(NOT_RECOGNISED)) => PackageError::NotRecognised,
             Some(Ok(UNREADABLE)) => PackageError::Unreadable,
+            Some(Ok(ENCRYPTED)) => PackageError::Encrypted,
             _ if ended.was_killed() || self.interrupt.get().is_some() => PackageError::Unreadable,
             _ => PackageError::Damaged,
         })
@@ -108,11 +110,10 @@ pub fn read_disc() -> ExitCode {
             }
             ExitCode::SUCCESS
         }
-        Err(
-            PackageError::NotRecognised
-            | PackageError::NeedsNewerBathynomos
-            | PackageError::Encrypted,
-        ) => NOT_RECOGNISED.into(),
+        Err(PackageError::NotRecognised | PackageError::NeedsNewerBathynomos) => {
+            NOT_RECOGNISED.into()
+        }
+        Err(PackageError::Encrypted) => ENCRYPTED.into(),
         Err(PackageError::Unreadable) => UNREADABLE.into(),
         Err(PackageError::Damaged) => ExitCode::FAILURE,
     }

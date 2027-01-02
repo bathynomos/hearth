@@ -4,56 +4,91 @@ Date: Fri, 25 Dec 2026 17:09:06 +0000
 Subject: [PATCH 02/12] IOS: add an option to leave out the keys of a console
 
 ENABLE_BUILTIN_CONSOLE_KEYS=OFF leaves out the private key, the signature and
-the number of one real console, the keys of development consoles, of Korean
-ones and of the saves on an SD card, the one that signs mail, and those of the
-figures of two games. The common key stays: without it no disc can be read.
+the number of one real console, the keys of the discs, of development consoles,
+of Korean ones, of the saves on an SD card and of the Wii's mode of the Wii U,
+the one that signs mail, those that check the signatures of software, and those
+of the figures of two games and of the codes of a cheat device. The core then
+reads the discs that are already decrypted.
 ---
- CMakeLists.txt                                |  5 ++++
- Source/Core/Core/HW/WiiSave.cpp               |  4 +++
- Source/Core/Core/IOS/IOSC.cpp                 | 26 +++++++++++++++++++
- .../Core/Core/IOS/Network/KD/NetKDRequest.h   |  4 +++
- .../Core/Core/IOS/USB/Emulated/Infinity.cpp   |  4 +++
- .../Emulated/Skylanders/SkylanderFigure.cpp   |  4 +++
- 6 files changed, 47 insertions(+)
+ CMakeLists.txt                                     |  5 ++++
+ Source/Core/Core/ARDecrypt.cpp                     |  4 +++
+ Source/Core/Core/Boot/DolReader.cpp                |  4 +++
+ Source/Core/Core/HW/WiiSave.cpp                    |  4 +++
+ Source/Core/Core/IOS/IOSC.cpp                      | 33 ++++++++++++++++++++++
+ Source/Core/Core/IOS/Network/KD/NetKDRequest.cpp   |  4 +++
+ Source/Core/Core/IOS/USB/Emulated/Infinity.cpp     |  4 +++
+ .../USB/Emulated/Skylanders/SkylanderCrypto.cpp    |  5 ++++
+ .../USB/Emulated/Skylanders/SkylanderFigure.cpp    |  4 +++
+ 9 files changed, 67 insertions(+)
 
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index d98173e..eb84fd7 100644
+index d98173e..6126aa5 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -130,2 +130,3 @@ option(ENABLE_LIBUSB "Enables access to real USB devices" ON)
+@@ -130,2 +130,3 @@
  option(ENABLE_HIDAPI "Enables real controllers through hidapi" ON)
-+option(ENABLE_BUILTIN_CONSOLE_KEYS "Include the keys other than the common key, and the identity of a console" ON)
++option(ENABLE_BUILTIN_CONSOLE_KEYS "Include the keys and the identity of a console" ON)
  option(LIBRETRO "Build as a libretro library" OFF)
-@@ -684,2 +685,6 @@ endif()
+@@ -684,2 +685,6 @@
  
 +if(ENABLE_BUILTIN_CONSOLE_KEYS)
 +  add_definitions(-DENABLE_BUILTIN_CONSOLE_KEYS)
 +endif()
 +
  if(ENABLE_ANALYTICS)
-diff --git a/Source/Core/Core/HW/WiiSave.cpp b/Source/Core/Core/HW/WiiSave.cpp
-index c90d49a..9cc04bb 100644
---- a/Source/Core/Core/HW/WiiSave.cpp
-+++ b/Source/Core/Core/HW/WiiSave.cpp
-@@ -51,3 +51,7 @@ constexpr Md5 s_md5_blanker{{0x0E, 0x65, 0x37, 0x81, 0x99, 0xBE, 0x45, 0x17, 0xA
-                              0x45, 0x1A, 0x57, 0x93}};
+diff --git a/Source/Core/Core/ARDecrypt.cpp b/Source/Core/Core/ARDecrypt.cpp
+index 64b6652..0e8ce5e 100644
+--- a/Source/Core/Core/ARDecrypt.cpp
++++ b/Source/Core/Core/ARDecrypt.cpp
+@@ -59,2 +59,3 @@
+ 
 +#ifdef ENABLE_BUILTIN_CONSOLE_KEYS
- constexpr u32 s_ng_id = 0x0403AC68;
+ constexpr std::array<u8, 8> gensubtable{
+@@ -62,2 +63,5 @@
+ };
 +#else
-+constexpr u32 s_ng_id = 1;
++constexpr std::array<u8, 8> gensubtable{};
 +#endif
  
-diff --git a/Source/Core/Core/IOS/IOSC.cpp b/Source/Core/Core/IOS/IOSC.cpp
-index 09eeeaa..495fd19 100644
---- a/Source/Core/Core/IOS/IOSC.cpp
-+++ b/Source/Core/Core/IOS/IOSC.cpp
-@@ -171,2 +171,3 @@ constexpr std::array<u8, 512> ROOT_PUBLIC_KEY_DEV = {
+diff --git a/Source/Core/Core/Boot/DolReader.cpp b/Source/Core/Core/Boot/DolReader.cpp
+index 46d00be..eee3cb6 100644
+--- a/Source/Core/Core/Boot/DolReader.cpp
++++ b/Source/Core/Core/Boot/DolReader.cpp
+@@ -248,2 +248,3 @@
  
 +#ifdef ENABLE_BUILTIN_CONSOLE_KEYS
- constexpr u32 DEFAULT_DEVICE_ID = 0x0403AC68;
-@@ -189,2 +190,12 @@ constexpr Common::ec::Signature DEFAULT_SIGNATURE = {{
+   // Decrypt the Ancast image
+@@ -273,2 +274,5 @@
+   return true;
++#else
++  return false;
++#endif
+ }
+diff --git a/Source/Core/Core/HW/WiiSave.cpp b/Source/Core/Core/HW/WiiSave.cpp
+index c90d49a..eaa429e 100644
+--- a/Source/Core/Core/HW/WiiSave.cpp
++++ b/Source/Core/Core/HW/WiiSave.cpp
+@@ -138,3 +138,7 @@
+     bk_hdr.magic = BK_HDR_MAGIC;
++#ifdef ENABLE_BUILTIN_CONSOLE_KEYS
+     bk_hdr.ngid = s_ng_id;
++#else
++    bk_hdr.ngid = 1;
++#endif
+     bk_hdr.number_of_files = static_cast<u32>(m_files_list.size());
+diff --git a/Source/Core/Core/IOS/IOSC.cpp b/Source/Core/Core/IOS/IOSC.cpp
+index 09eeeaa..89feb85 100644
+--- a/Source/Core/Core/IOS/IOSC.cpp
++++ b/Source/Core/Core/IOS/IOSC.cpp
+@@ -97,2 +97,3 @@
+ {
++#ifdef ENABLE_BUILTIN_CONSOLE_KEYS
+ constexpr std::array<u8, 512> ROOT_PUBLIC_KEY = {
+@@ -189,2 +190,14 @@
  // clang-format on
 +#else
++constexpr std::array<u8, 512> ROOT_PUBLIC_KEY{};
++constexpr std::array<u8, 512> ROOT_PUBLIC_KEY_DEV{};
 +constexpr u32 DEFAULT_DEVICE_ID = 1;
 +constexpr u32 DEFAULT_KEY_ID = 0;
 +constexpr std::array<u8, 30> DEFAULT_PRIVATE_KEY = [] {
@@ -64,78 +99,102 @@ index 09eeeaa..495fd19 100644
 +constexpr Common::ec::Signature DEFAULT_SIGNATURE{};
 +#endif
  
-@@ -592,2 +603,3 @@ void IOSC::LoadDefaultEntries()
-   case ConsoleType::RVT:
+@@ -578,2 +591,3 @@
+   case ConsoleType::Retail:
 +#ifdef ENABLE_BUILTIN_CONSOLE_KEYS
      m_key_entries[HANDLE_COMMON_KEY] = {TYPE_SECRET_KEY,
-@@ -597,2 +609,6 @@ void IOSC::LoadDefaultEntries()
+@@ -583,2 +597,6 @@
                                          3};
 +#else
 +    m_key_entries[HANDLE_COMMON_KEY] = {TYPE_SECRET_KEY, ObjectSubType::AES128,
 +        std::vector<u8>(AES128_KEY_SIZE), 3};
 +#endif
      m_root_key_entry = {TYPE_PUBLIC_KEY, ObjectSubType::RSA4096,
-@@ -608,2 +624,3 @@ void IOSC::LoadDefaultEntries()
+@@ -592,2 +610,3 @@
+   case ConsoleType::RVT:
++#ifdef ENABLE_BUILTIN_CONSOLE_KEYS
+     m_key_entries[HANDLE_COMMON_KEY] = {TYPE_SECRET_KEY,
+@@ -597,2 +616,6 @@
+                                         3};
++#else
++    m_key_entries[HANDLE_COMMON_KEY] = {TYPE_SECRET_KEY, ObjectSubType::AES128,
++        std::vector<u8>(AES128_KEY_SIZE), 3};
++#endif
+     m_root_key_entry = {TYPE_PUBLIC_KEY, ObjectSubType::RSA4096,
+@@ -608,2 +631,3 @@
  
 +#ifdef ENABLE_BUILTIN_CONSOLE_KEYS
    m_key_entries[HANDLE_SD_KEY] = {TYPE_SECRET_KEY,
-@@ -613,2 +630,6 @@ void IOSC::LoadDefaultEntries()
+@@ -613,2 +637,6 @@
                                    3};
 +#else
 +  m_key_entries[HANDLE_SD_KEY] = {TYPE_SECRET_KEY, ObjectSubType::AES128,
 +      std::vector<u8>(AES128_KEY_SIZE), 3};
 +#endif
  
-@@ -619,2 +640,3 @@ void IOSC::LoadDefaultEntries()
+@@ -619,2 +647,3 @@
  
 +#ifdef ENABLE_BUILTIN_CONSOLE_KEYS
    m_key_entries[HANDLE_NEW_COMMON_KEY] = {TYPE_SECRET_KEY,
-@@ -624,2 +646,6 @@ void IOSC::LoadDefaultEntries()
+@@ -624,2 +653,6 @@
                                            3};
 +#else
 +  m_key_entries[HANDLE_NEW_COMMON_KEY] = {TYPE_SECRET_KEY, ObjectSubType::AES128,
 +      std::vector<u8>(AES128_KEY_SIZE), 3};
 +#endif
  }
-diff --git a/Source/Core/Core/IOS/Network/KD/NetKDRequest.h b/Source/Core/Core/IOS/Network/KD/NetKDRequest.h
-index e41b554..d1a4da7 100644
---- a/Source/Core/Core/IOS/Network/KD/NetKDRequest.h
-+++ b/Source/Core/Core/IOS/Network/KD/NetKDRequest.h
-@@ -101,2 +101,3 @@ private:
-   static std::string GetValueFromCGIResponse(const std::string& response, const std::string& key);
+diff --git a/Source/Core/Core/IOS/Network/KD/NetKDRequest.cpp b/Source/Core/Core/IOS/Network/KD/NetKDRequest.cpp
+index 484c9d1..118f021 100644
+--- a/Source/Core/Core/IOS/Network/KD/NetKDRequest.cpp
++++ b/Source/Core/Core/IOS/Network/KD/NetKDRequest.cpp
+@@ -401,3 +401,7 @@
+   Common::HMAC::HMACWithSHA1(
 +#ifdef ENABLE_BUILTIN_CONSOLE_KEYS
-   static constexpr std::array<u8, 20> MAIL_CHECK_KEY = {0xce, 0x4c, 0xf2, 0x9a, 0x3d, 0x6b, 0xe1,
-@@ -104,2 +105,5 @@ private:
-                                                         0x8c, 0x89, 0x72, 0xd4, 0x50, 0xad};
+       MAIL_CHECK_KEY,
 +#else
-+  static constexpr std::array<u8, 20> MAIL_CHECK_KEY{};
++      std::array<u8, 20>{},
 +#endif
- 
+       std::span<const u8>(reinterpret_cast<const u8*>(hmac_message.data()), hmac_message.size()),
 diff --git a/Source/Core/Core/IOS/USB/Emulated/Infinity.cpp b/Source/Core/Core/IOS/USB/Emulated/Infinity.cpp
-index 442c0ef..9510bd6 100644
+index 442c0ef..00e49e4 100644
 --- a/Source/Core/Core/IOS/USB/Emulated/Infinity.cpp
 +++ b/Source/Core/Core/IOS/USB/Emulated/Infinity.cpp
-@@ -130,2 +130,3 @@ const std::array<std::pair<const char*, const u32>, 104> list_infinity_figures =
- 
+@@ -129,2 +129,3 @@
+      {"Phineas and Ferb - Danville Sky - Customization (Skydome)", 0x3D0946}}};
 +#ifdef ENABLE_BUILTIN_CONSOLE_KEYS
- static constexpr std::array<u8, 32> SHA1_CONSTANT = {
-@@ -133,2 +134,5 @@ static constexpr std::array<u8, 32> SHA1_CONSTANT = {
-     0x28, 0x63, 0x29, 0x20, 0x44, 0x69, 0x73, 0x6e, 0x65, 0x79, 0x20, 0x32, 0x30, 0x31, 0x33};
+ 
+@@ -134,2 +135,5 @@
+ 
 +#else
 +static constexpr std::array<u8, 32> SHA1_CONSTANT{};
 +#endif
+ static constexpr std::array<u8, 16> BLANK_BLOCK = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+diff --git a/Source/Core/Core/IOS/USB/Emulated/Skylanders/SkylanderCrypto.cpp b/Source/Core/Core/IOS/USB/Emulated/Skylanders/SkylanderCrypto.cpp
+index 904b315..f835a53 100644
+--- a/Source/Core/Core/IOS/USB/Emulated/Skylanders/SkylanderCrypto.cpp
++++ b/Source/Core/Core/IOS/USB/Emulated/Skylanders/SkylanderCrypto.cpp
+@@ -65,2 +65,3 @@
+ {
++#ifdef ENABLE_BUILTIN_CONSOLE_KEYS
+   if (sector == 0)
+@@ -69,2 +70,6 @@
+   }
++#else
++  if (sector == 0)
++    return 0;
++#endif
  
 diff --git a/Source/Core/Core/IOS/USB/Emulated/Skylanders/SkylanderFigure.cpp b/Source/Core/Core/IOS/USB/Emulated/Skylanders/SkylanderFigure.cpp
-index e702e3c..c151b9a 100644
+index e702e3c..89e5cba 100644
 --- a/Source/Core/Core/IOS/USB/Emulated/Skylanders/SkylanderFigure.cpp
 +++ b/Source/Core/Core/IOS/USB/Emulated/Skylanders/SkylanderFigure.cpp
-@@ -70,2 +70,3 @@ void SkylanderFigure::GenerateIncompleteHashIn(u8* dest) const
+@@ -70,2 +70,3 @@
    // the start of the string is intentional
 +#ifdef ENABLE_BUILTIN_CONSOLE_KEYS
    static constexpr std::array<u8, 0x35> HASH_CONST = {
-@@ -75,2 +76,5 @@ void SkylanderFigure::GenerateIncompleteHashIn(u8* dest) const
-       0x20, 0x52, 0x65, 0x73, 0x65, 0x72, 0x76, 0x65, 0x64, 0x2E, 0x20};
+@@ -76,2 +77,5 @@
+ 
 +#else
 +  static constexpr std::array<u8, 0x35> HASH_CONST{};
 +#endif
- 
+   memcpy(hash_in.data() + 0x21, HASH_CONST.data(), HASH_CONST.size());
