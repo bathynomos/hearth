@@ -1,0 +1,1065 @@
+Draw a new material with a general shader while its own is linked
+
+Linking a program stops the picture for tens of milliseconds. A program that
+reads the material from a uniform can draw meanwhile, and a thread with a context
+of its own links the exact one. There is one general program for each scene, made
+by the same thread, and it computes the same thing as the exact one, which takes
+over as soon as it is ready.
+
+It is used only where it helps: once a stop was longer than a picture, with four
+processors or more, and as long as the time measured on the graphics chip stays
+below the time of the stops it avoids.
+
+The option "General Shaders" holds it, and is off by default.
+
+diff --git a/CMakeModules/GenerateSettingKeys.cmake b/CMakeModules/GenerateSettingKeys.cmake
+index 20b8d60..5356b93 100644
+--- a/CMakeModules/GenerateSettingKeys.cmake
++++ b/CMakeModules/GenerateSettingKeys.cmake
+@@ -45,6 +45,7 @@ foreach(KEY IN ITEMS
+     "use_hw_shader"
+     "use_disk_shader_cache"
+     "keep_draws"
++    "use_general_shaders"
+     "shaders_accurate_mul"
+     "shaders_fast_precision"
+     "use_vsync"
+diff --git a/src/citra_libretro/core_settings.cpp b/src/citra_libretro/core_settings.cpp
+index eb94b90..7dbaebd 100644
+--- a/src/citra_libretro/core_settings.cpp
++++ b/src/citra_libretro/core_settings.cpp
+@@ -64,6 +64,7 @@ static constexpr const char* shaders_fast_precision =
+     citra_setting(BaseKeys::shaders_fast_precision);
+ static constexpr const char* use_disk_shader_cache = citra_setting(BaseKeys::use_disk_shader_cache);
+ static constexpr const char* keep_draws = citra_setting(BaseKeys::keep_draws);
++static constexpr const char* use_general_shaders = citra_setting(BaseKeys::use_general_shaders);
+ static constexpr const char* resolution_factor = citra_setting(BaseKeys::resolution_factor);
+ static constexpr const char* texture_filter = citra_setting(BaseKeys::texture_filter);
+ static constexpr const char* texture_sampling = citra_setting(BaseKeys::texture_sampling);
+@@ -411,6 +412,20 @@ static constexpr retro_core_option_v2_definition option_definitions[] = {
+         },
+         config::disabled
+     },
++    {
++        config::graphics::use_general_shaders,
++        "General Shaders",
++        "General Shaders",
++        "Draw a new material with a general shader while its own is built. OpenGL ES only. Takes effect when the game starts.",
++        nullptr,
++        config::category::graphics,
++        {
++            { config::enabled, "Enabled" },
++            { config::disabled, "Disabled" },
++            { nullptr, nullptr }
++        },
++        config::disabled
++    },
+     {
+         config::graphics::resolution_factor,
+         "Internal Resolution",
+@@ -1121,6 +1136,10 @@ static void ParseGraphicsOptions(void) {
+     Settings::values.keep_draws =
+         LibRetro::FetchVariable(config::graphics::keep_draws, config::disabled) == config::enabled;
+ 
++    Settings::values.use_general_shaders =
++        LibRetro::FetchVariable(config::graphics::use_general_shaders, config::disabled) ==
++        config::enabled;
++
+     auto resolution = LibRetro::FetchVariable(config::graphics::resolution_factor, "1");
+     Settings::values.resolution_factor = std::stoi(resolution);
+ 
+diff --git a/src/common/settings.cpp b/src/common/settings.cpp
+index 311398e..10fb63c 100644
+--- a/src/common/settings.cpp
++++ b/src/common/settings.cpp
+@@ -100,6 +100,7 @@ void LogSettings() {
+     log_setting("Renderer_PicaDebugging", values.pica_debugging.GetValue());
+     log_setting("Renderer_UseHwShader", values.use_hw_shader.GetValue());
+     log_setting("Renderer_KeepDraws", values.keep_draws.GetValue());
++    log_setting("Renderer_UseGeneralShaders", values.use_general_shaders.GetValue());
+     log_setting("Renderer_ShadersAccurateMul", values.shaders_accurate_mul.GetValue());
+     log_setting("Renderer_ShadersFastPrecision", values.shaders_fast_precision.GetValue());
+     log_setting("Renderer_UseShaderJit", values.use_shader_jit.GetValue());
+@@ -228,6 +229,7 @@ void RestoreGlobalState(bool is_powered_on) {
+     values.use_hw_shader.SetGlobal(true);
+     values.use_disk_shader_cache.SetGlobal(true);
+     values.keep_draws.SetGlobal(true);
++    values.use_general_shaders.SetGlobal(true);
+     values.shaders_accurate_mul.SetGlobal(true);
+     values.shaders_fast_precision.SetGlobal(true);
+     values.use_vsync.SetGlobal(true);
+diff --git a/src/common/settings.h b/src/common/settings.h
+index b6f7610..c182a4f 100644
+--- a/src/common/settings.h
++++ b/src/common/settings.h
+@@ -572,6 +572,7 @@ struct Values {
+     SwitchableSetting<bool> use_hw_shader{true, Keys::use_hw_shader};
+     SwitchableSetting<bool> use_disk_shader_cache{true, Keys::use_disk_shader_cache};
+     SwitchableSetting<bool> keep_draws{false, Keys::keep_draws};
++    SwitchableSetting<bool> use_general_shaders{false, Keys::use_general_shaders};
+     SwitchableSetting<bool> use_limit_frames_ahead_of_gpu{false,
+                                                           Keys::use_limit_frames_ahead_of_gpu};
+     SwitchableSetting<bool> use_skip_duplicate_frames{false, Keys::use_skip_duplicate_frames};
+diff --git a/src/video_core/CMakeLists.txt b/src/video_core/CMakeLists.txt
+index 3350df7..b8ac98a 100644
+--- a/src/video_core/CMakeLists.txt
++++ b/src/video_core/CMakeLists.txt
+@@ -148,6 +148,10 @@ if (ENABLE_OPENGL)
+         renderer_opengl/gl_shader_disk_cache.h
+         renderer_opengl/gl_shader_manager.cpp
+         renderer_opengl/gl_shader_manager.h
++        renderer_opengl/gl_general_program_gate.cpp
++        renderer_opengl/gl_general_program_gate.h
++        renderer_opengl/gl_program_builder.cpp
++        renderer_opengl/gl_program_builder.h
+         renderer_opengl/gl_shader_util.cpp
+         renderer_opengl/gl_shader_util.h
+         renderer_opengl/gl_state.cpp
+@@ -166,7 +170,7 @@ if (ENABLE_OPENGL)
+         renderer_opengl/renderer_opengl.cpp
+         renderer_opengl/renderer_opengl.h
+     )
+-    target_link_libraries(video_core PRIVATE glad)
++    target_link_libraries(video_core PRIVATE glad EGL)
+ endif()
+ if (ENABLE_VULKAN)
+     target_sources(video_core PRIVATE
+diff --git a/src/video_core/renderer_opengl/gl_general_program_gate.cpp b/src/video_core/renderer_opengl/gl_general_program_gate.cpp
+new file mode 100644
+index 0000000..53c9cdb
+--- /dev/null
++++ b/src/video_core/renderer_opengl/gl_general_program_gate.cpp
+@@ -0,0 +1,97 @@
++// Copyright Citra Emulator Project / Azahar Emulator Project
++// Licensed under GPLv2 or any later version
++// Refer to the license.txt file included.
++
++#include <algorithm>
++#include <thread>
++#include "common/logging/log.h"
++#include "common/settings.h"
++#include "video_core/renderer_opengl/gl_general_program_gate.h"
++
++namespace OpenGL {
++
++using namespace std::chrono_literals;
++
++constexpr GeneralProgramGate::Duration PictureTime = 1'000'000'000ns / 60;
++/// What general programs may take of a picture before it is late, with the rest of the game to draw
++constexpr GeneralProgramGate::Duration SpareTime = PictureTime / 2;
++/// The emulated processors, the chip's driver, the sound, and the thread that links
++constexpr unsigned MinimumCores = 4;
++
++static bool HasTimer() {
++    GLint bits = 0;
++    glGetQueryiv(GL_TIME_ELAPSED, GL_QUERY_COUNTER_BITS, &bits);
++    return glGetError() == GL_NO_ERROR && bits > 0;
++}
++
++GeneralProgramGate::GeneralProgramGate()
++    : is_possible{Settings::values.use_general_shaders &&
++                  std::thread::hardware_concurrency() >= MinimumCores && HasTimer()} {}
++
++GeneralProgramGate::~GeneralProgramGate() {
++    EndDraws();
++    pictures.push_back(std::move(current));
++    pictures.push_back(std::move(unused));
++    for (const Queries& queries : pictures) {
++        glDeleteQueries(static_cast<GLsizei>(queries.size()), queries.data());
++    }
++}
++
++void GeneralProgramGate::BeginDraws() {
++    if (is_measuring) {
++        return;
++    }
++    if (unused.empty()) {
++        glGenQueries(1, &unused.emplace_back());
++    }
++    current.push_back(unused.back());
++    unused.pop_back();
++    glBeginQuery(GL_TIME_ELAPSED, current.back());
++    is_measuring = true;
++}
++
++void GeneralProgramGate::EndDraws() {
++    if (is_measuring) {
++        glEndQuery(GL_TIME_ELAPSED);
++        is_measuring = false;
++    }
++}
++
++void GeneralProgramGate::EndPicture() {
++    EndDraws();
++    if (!current.empty()) {
++        pictures.push_back(std::move(current));
++        current.clear();
++    }
++    has_stopped |= stopped > PictureTime;
++    stopped = {};
++    const bool was_open = IsOpen();
++    ReadPictures();
++    if (was_open && !IsOpen()) {
++        LOG_INFO(Render_OpenGL,
++                 "General programs lost {} ms and avoided stops of {} ms: no longer used",
++                 lost / 1ms, avoided / 1ms);
++    }
++}
++
++void GeneralProgramGate::ReadPictures() {
++    while (!pictures.empty()) {
++        const Queries& queries = pictures.front();
++        GLuint is_known = GL_FALSE;
++        glGetQueryObjectuiv(queries.back(), GL_QUERY_RESULT_AVAILABLE, &is_known);
++        if (!is_known) {
++            return;
++        }
++        Duration drawn{};
++        for (const GLuint query : queries) {
++            GLuint time = 0;
++            glGetQueryObjectuiv(query, GL_QUERY_RESULT, &time);
++            drawn += Duration{time};
++        }
++        lost += std::max(drawn - SpareTime, Duration{});
++        unused.insert(unused.end(), queries.begin(), queries.end());
++        pictures.pop_front();
++    }
++}
++
++} // namespace OpenGL
+diff --git a/src/video_core/renderer_opengl/gl_general_program_gate.h b/src/video_core/renderer_opengl/gl_general_program_gate.h
+new file mode 100644
+index 0000000..f36980d
+--- /dev/null
++++ b/src/video_core/renderer_opengl/gl_general_program_gate.h
+@@ -0,0 +1,63 @@
++// Copyright Citra Emulator Project / Azahar Emulator Project
++// Licensed under GPLv2 or any later version
++// Refer to the license.txt file included.
++
++#pragma once
++
++#include <chrono>
++#include <deque>
++#include <vector>
++#include <glad/glad.h>
++
++namespace OpenGL {
++
++/// Decides, from what it measures while the game runs, whether general programs draw in place of
++/// those not linked yet. They do on a machine where linking stops the game for longer than a
++/// picture, as long as they cost less time than the stops that they avoid.
++class GeneralProgramGate {
++public:
++    using Duration = std::chrono::nanoseconds;
++
++    GeneralProgramGate();
++    ~GeneralProgramGate();
++
++    GeneralProgramGate(const GeneralProgramGate&) = delete;
++    GeneralProgramGate& operator=(const GeneralProgramGate&) = delete;
++
++    bool IsOpen() const {
++        return is_possible && has_stopped && lost <= avoided;
++    }
++
++    /// The game waited for a program.
++    void AddStop(Duration time) {
++        stopped += time;
++    }
++
++    /// The game did not wait for a program.
++    void AddAvoidedStop(Duration time) {
++        avoided += time;
++    }
++
++    /// Measures what the chip draws from here to the next call of EndDraws.
++    void BeginDraws();
++    void EndDraws();
++
++    void EndPicture();
++
++private:
++    void ReadPictures();
++
++    using Queries = std::vector<GLuint>;
++
++    bool is_possible;
++    bool has_stopped = false;
++    bool is_measuring = false;
++    Duration stopped{};
++    Duration avoided{};
++    Duration lost{};
++    Queries current;
++    std::deque<Queries> pictures; ///< Those whose times are not known yet
++    Queries unused;
++};
++
++} // namespace OpenGL
+diff --git a/src/video_core/renderer_opengl/gl_program_builder.cpp b/src/video_core/renderer_opengl/gl_program_builder.cpp
+new file mode 100644
+index 0000000..9b1e863
+--- /dev/null
++++ b/src/video_core/renderer_opengl/gl_program_builder.cpp
+@@ -0,0 +1,100 @@
++// Copyright Citra Emulator Project / Azahar Emulator Project
++// Licensed under GPLv2 or any later version
++// Refer to the license.txt file included.
++
++#include <array>
++#include <EGL/egl.h>
++#include "common/logging/log.h"
++#include "common/thread.h"
++#include "video_core/renderer_opengl/gl_program_builder.h"
++#include "video_core/renderer_opengl/gl_shader_util.h"
++
++namespace OpenGL {
++
++static ShaderDiskCacheDump Link(const ProgramBuilder::Sources& sources) {
++    const std::array shaders{
++        LoadShader(sources.vertex, GL_VERTEX_SHADER, "vertex"),
++        sources.geometry.empty() ? 0 : LoadShader(sources.geometry, GL_GEOMETRY_SHADER, "geometry"),
++        LoadShader(sources.fragment, GL_FRAGMENT_SHADER, "fragment"),
++    };
++    const GLuint program = LoadProgram(false, shaders, "program");
++    for (const GLuint shader : shaders) {
++        glDeleteShader(shader);
++    }
++    GLint size{};
++    glGetProgramiv(program, GL_PROGRAM_BINARY_LENGTH, &size);
++    ShaderDiskCacheDump dump{0, std::vector<u8>(size)};
++    glGetProgramBinary(program, size, nullptr, &dump.binary_format, dump.binary.data());
++    glDeleteProgram(program);
++    return dump;
++}
++
++ProgramBuilder::ProgramBuilder() : display{eglGetCurrentDisplay()}, context{EGL_NO_CONTEXT} {
++    const EGLContext current = eglGetCurrentContext();
++    std::array<EGLint, 3> wanted{EGL_CONFIG_ID, 0, EGL_NONE};
++    eglQueryContext(display, current, EGL_CONFIG_ID, &wanted[1]);
++    EGLConfig config{};
++    EGLint count{};
++    eglChooseConfig(display, wanted.data(), &config, 1, &count);
++    constexpr std::array version{EGL_CONTEXT_MAJOR_VERSION, 3, EGL_CONTEXT_MINOR_VERSION, 2,
++                                 EGL_NONE};
++    context = eglCreateContext(display, config, EGL_NO_CONTEXT, version.data());
++    if (context == EGL_NO_CONTEXT) {
++        LOG_ERROR(Render_OpenGL, "No context to link programs in: EGL error {:x}", eglGetError());
++        return;
++    }
++    thread = std::jthread([this](std::stop_token stop) { Run(stop); });
++}
++
++ProgramBuilder::~ProgramBuilder() {
++    if (thread.joinable()) {
++        thread.request_stop();
++        thread.join();
++        eglDestroyContext(display, context);
++    }
++}
++
++void ProgramBuilder::Request(u64 id, Sources sources) {
++    requested.insert(id);
++    {
++        std::scoped_lock lock{mutex};
++        waiting.emplace_back(id, std::move(sources));
++    }
++    wake.notify_one();
++}
++
++std::optional<ShaderDiskCacheDump> ProgramBuilder::Take(u64 id) {
++    std::scoped_lock lock{mutex};
++    auto entry = linked.extract(id);
++    if (entry.empty()) {
++        return std::nullopt;
++    }
++    return std::move(entry.mapped());
++}
++
++std::chrono::nanoseconds ProgramBuilder::MeanLinkTime() {
++    std::scoped_lock lock{mutex};
++    return link_count == 0 ? std::chrono::nanoseconds{} : link_time / link_count;
++}
++
++void ProgramBuilder::Run(std::stop_token stop) {
++    Common::SetCurrentThreadName("ProgramBuilder");
++    eglBindAPI(EGL_OPENGL_ES_API);
++    eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, context);
++    std::unique_lock lock{mutex};
++    while (wake.wait(lock, stop, [this] { return !waiting.empty(); })) {
++        const auto [id, sources] = std::move(waiting.front());
++        waiting.pop_front();
++        lock.unlock();
++        const auto start = std::chrono::steady_clock::now();
++        ShaderDiskCacheDump dump = Link(sources);
++        const auto time = std::chrono::steady_clock::now() - start;
++        lock.lock();
++        link_time += time;
++        link_count++;
++        linked.emplace(id, std::move(dump));
++    }
++    eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
++}
++
++} // namespace OpenGL
+diff --git a/src/video_core/renderer_opengl/gl_program_builder.h b/src/video_core/renderer_opengl/gl_program_builder.h
+new file mode 100644
+index 0000000..a768f6d
+--- /dev/null
++++ b/src/video_core/renderer_opengl/gl_program_builder.h
+@@ -0,0 +1,62 @@
++// Copyright Citra Emulator Project / Azahar Emulator Project
++// Licensed under GPLv2 or any later version
++// Refer to the license.txt file included.
++
++#pragma once
++
++#include <chrono>
++#include <condition_variable>
++#include <deque>
++#include <mutex>
++#include <optional>
++#include <string>
++#include <thread>
++#include <unordered_map>
++#include <unordered_set>
++#include "video_core/renderer_opengl/gl_shader_disk_cache.h"
++
++namespace OpenGL {
++
++/// Links programs on a thread of its own and hands them over as binaries of the driver. Its EGL
++/// context shares nothing with that of the renderer.
++class ProgramBuilder {
++public:
++    struct Sources {
++        std::string vertex;
++        std::string geometry; ///< Empty if the program has no geometry shader
++        std::string fragment;
++    };
++
++    /// Made on the thread of the renderer, whose EGL display and config it takes.
++    ProgramBuilder();
++    ~ProgramBuilder();
++
++    bool IsRequested(u64 id) const {
++        return requested.contains(id);
++    }
++
++    void Request(u64 id, Sources sources);
++
++    /// Takes a program once it is linked.
++    std::optional<ShaderDiskCacheDump> Take(u64 id);
++
++    /// How long it took to link a program, on average
++    std::chrono::nanoseconds MeanLinkTime();
++
++private:
++    void Run(std::stop_token stop);
++
++    void* display;
++    void* context;
++    std::unordered_set<u64> requested;
++
++    std::mutex mutex;
++    std::condition_variable_any wake;
++    std::deque<std::pair<u64, Sources>> waiting;
++    std::unordered_map<u64, ShaderDiskCacheDump> linked;
++    std::chrono::nanoseconds link_time{};
++    u32 link_count = 0;
++    std::jthread thread;
++};
++
++} // namespace OpenGL
+diff --git a/src/video_core/renderer_opengl/gl_rasterizer.cpp b/src/video_core/renderer_opengl/gl_rasterizer.cpp
+index 0cca390..ab4180e 100644
+--- a/src/video_core/renderer_opengl/gl_rasterizer.cpp
++++ b/src/video_core/renderer_opengl/gl_rasterizer.cpp
+@@ -167,14 +167,23 @@ RasterizerOpenGL::RasterizerOpenGL(Memory::MemorySystem& memory, Pica::PicaCore&
+ 
+ RasterizerOpenGL::~RasterizerOpenGL() = default;
+ 
+-void RasterizerOpenGL::TickFrame() {
++void RasterizerOpenGL::FinishDraws() {
+     ClosePicture();
++    if (curr_shader_manager) {
++        curr_shader_manager->LeaveGeneralProgram();
++    }
++}
++
++void RasterizerOpenGL::TickFrame() {
+     target.reset();
+     const u64 removed_surfaces = res_cache.RemovedSurfaces();
+     res_cache.TickFrame();
+     if (res_cache.RemovedSurfaces() != removed_surfaces) {
+         CarryOutAllFills();
+     }
++    if (curr_shader_manager) {
++        curr_shader_manager->TickFrame();
++    }
+ }
+ 
+ void RasterizerOpenGL::LoadDefaultDiskResources(
+@@ -204,7 +213,7 @@ void RasterizerOpenGL::SwitchDiskResources(u64 title_id) {
+     }
+ 
+     // The draws that wait need the programs of the current one.
+-    ClosePicture();
++    FinishDraws();
+ 
+     // Search for an existing manager
+     size_t new_pos = 0;
+diff --git a/src/video_core/renderer_opengl/gl_rasterizer.h b/src/video_core/renderer_opengl/gl_rasterizer.h
+index 66c6c49..273fb86 100644
+--- a/src/video_core/renderer_opengl/gl_rasterizer.h
++++ b/src/video_core/renderer_opengl/gl_rasterizer.h
+@@ -49,6 +49,8 @@ public:
+                               VideoCore::RendererBase& renderer, Driver& driver);
+     ~RasterizerOpenGL() override;
+ 
++    /// Ends what the current picture still draws, before another program uses the context
++    void FinishDraws();
+     void TickFrame();
+     void LoadDefaultDiskResources(const std::atomic_bool& stop_loading,
+                                   const VideoCore::DiskResourceLoadCallback& callback) override;
+diff --git a/src/video_core/renderer_opengl/gl_ready_draws.cpp b/src/video_core/renderer_opengl/gl_ready_draws.cpp
+index 446728d..90526d5 100644
+--- a/src/video_core/renderer_opengl/gl_ready_draws.cpp
++++ b/src/video_core/renderer_opengl/gl_ready_draws.cpp
+@@ -156,7 +156,7 @@ bool RasterizerOpenGL::KeepsDraws() const {
+ 
+ std::unique_ptr<VideoCore::ReadyDraw> RasterizerOpenGL::KeepDraw() {
+     using TextureType = Pica::TexturingRegs::TextureConfig::TextureType;
+-    if (!target || !can_keep_draw) {
++    if (!target || !can_keep_draw || curr_shader_manager->IsGeneralProgram()) {
+         return nullptr;
+     }
+     auto draw = std::make_unique<KeptDraw>();
+@@ -440,6 +440,7 @@ void RasterizerOpenGL::SyncTables() {
+ void RasterizerOpenGL::DrawAlone(const KeptDraw& draw, const DrawData& data,
+                                  std::span<const std::span<const u8>> vertices) {
+     LeaveGroup();
++    curr_shader_manager->LeaveGeneralProgram();
+     state = draw.state;
+     UploadUniforms(true);
+ 
+@@ -516,6 +517,7 @@ void RasterizerOpenGL::AddToGroup(const GroupedDraw& draw) {
+ }
+ 
+ void RasterizerOpenGL::StartGroup(const GroupedDraw& draw) {
++    curr_shader_manager->LeaveGeneralProgram();
+     state = group_states[draw.state];
+     if (clip) {
+         const s32 right = std::min(state.scissor.x + state.scissor.width, clip->right);
+diff --git a/src/video_core/renderer_opengl/gl_shader_manager.cpp b/src/video_core/renderer_opengl/gl_shader_manager.cpp
+index c11ec2f..4d2fb2b 100644
+--- a/src/video_core/renderer_opengl/gl_shader_manager.cpp
++++ b/src/video_core/renderer_opengl/gl_shader_manager.cpp
+@@ -14,6 +14,8 @@
+ #include "core/frontend/emu_window.h"
+ #include "video_core/pica/shader_setup.h"
+ #include "video_core/renderer_opengl/gl_driver.h"
++#include "video_core/renderer_opengl/gl_general_program_gate.h"
++#include "video_core/renderer_opengl/gl_program_builder.h"
+ #include "video_core/renderer_opengl/gl_resource_manager.h"
+ #include "video_core/renderer_opengl/gl_shader_disk_cache.h"
+ #include "video_core/renderer_opengl/gl_shader_manager.h"
+@@ -349,11 +351,21 @@ public:
+         OGLProgram program;
+         bool has_slots{}; ///< It reads its vertex uniforms from a slot.
+     };
++    struct GeneralProgram {
++        CachedProgram linked;
++        GLint material = -1;
++    };
+     std::unordered_map<u64, CachedProgram> program_cache;
++    GeneralProgramGate general_gate;
++    /// Links the programs that appear while the game runs, once the gate opens
++    std::optional<ProgramBuilder> builder;
++    /// Programs that take the material as a uniform, by the state of the scene
++    std::unordered_map<u64, GeneralProgram> general_programs;
+     OGLPipeline pipeline;
+     ShaderDiskCache disk_cache;
+     bool uniform_slots;
+     bool current_has_slots{};
++    bool current_is_general{};
+ 
+     // Raw entries of the transferable cache, by the hash of the fragment shader that each holds, or
+     // of the vertex shader with the geometry shader that follows it.
+@@ -400,6 +412,65 @@ public:
+         return program;
+     }
+ 
++    /// Sources of the program of the current hashes, for the given fragment shader
++    ProgramBuilder::Sources CurrentSources(const PicaFixedGSConfig* gs_config,
++                                           std::string fragment) const {
++        const ExtraFixedGSConfig extra{
++            .use_clip_planes = profile.has_clip_planes,
++            .separable_shader = false,
++        };
++        return {
++            .vertex = current_vs
++                          ? current_vs->source
++                          : GLSL::GenerateTrivialVertexShader(profile.has_clip_planes, false),
++            .geometry =
++                gs_config ? GLSL::GenerateFixedGeometryShader(*gs_config, extra) : std::string{},
++            .fragment = std::move(fragment),
++        };
++    }
++
++    /// Takes a program from the builder, or asks for it with the sources that the function gives.
++    /// Returns nothing while it is being built, and an empty program if that failed.
++    template <typename Function>
++    std::optional<OGLProgram> TakeOrRequest(u64 id, Function&& sources) {
++        if (!builder->IsRequested(id)) {
++            builder->Request(id, sources());
++            return std::nullopt;
++        }
++        const auto dump = builder->Take(id);
++        if (!dump) {
++            return std::nullopt;
++        }
++        return GeneratePrecompiledProgram(*dump, {dump->binary_format}, false);
++    }
++
++    /// Finds a program that draws as the current one would, with the material as a uniform, and
++    /// sets that uniform. Returns null while the scene has none.
++    const CachedProgram* UseGeneralProgram(const PicaFixedGSConfig* gs_config,
++                                           const Pica::RegsInternal& regs,
++                                           const FSConfig& fs_config) {
++        const FSConfig scene = FSConfig{regs, false, accurate_color_truncation}.WithoutMaterial();
++        ShaderTuple hashes = current;
++        hashes.fs_hash = scene.Hash();
++        const u64 id = Common::HashCombine(hashes.GetConfigHash(), u64{1});
++        GeneralProgram& general = general_programs[id];
++        if (general.linked.program.handle == 0) {
++            std::optional<OGLProgram> program = TakeOrRequest(id, [&] {
++                return CurrentSources(gs_config,
++                                      GLSL::GenerateGeneralFragmentShader(scene, profile));
++            });
++            if (!program || program->handle == 0) {
++                return nullptr;
++            }
++            general.linked = CachedProgram{std::move(*program)};
++            general.material = glGetUniformLocation(general.linked.program.handle, "material");
++        }
++        const GLSL::MaterialUniforms material{fs_config};
++        glProgramUniform4uiv(general.linked.program.handle, general.material, 7,
++                             reinterpret_cast<const GLuint*>(&material));
++        return &general.linked;
++    }
++
+     u64 SaveVertexShader(const Pica::RegsInternal& regs, const Pica::ShaderSetup& setup) {
+         const auto& program_code = setup.GetProgramCode();
+         const auto& swizzle_data = setup.GetSwizzleData();
+@@ -535,15 +606,42 @@ void ShaderProgramManager::ApplyTo(OpenGLState& state, const Pica::RegsInternal&
+         if (cached.program.handle == 0) {
+             const PicaFixedGSConfig gs_config{regs};
+             const FSConfig fs_config{regs, true, impl->accurate_color_truncation};
+-            cached = Impl::CachedProgram{
+-                impl->LinkProgram(impl->current_vs, impl->current.gs_hash ? &gs_config : nullptr,
+-                                  fs_config, user)};
++            const PicaFixedGSConfig* const geometry = impl->current.gs_hash ? &gs_config : nullptr;
++            OGLProgram program;
++            if (impl->general_gate.IsOpen() && user.IsCacheable()) {
++                if (!impl->builder) {
++                    impl->builder.emplace();
++                }
++                if (const Impl::CachedProgram* const general =
++                        impl->UseGeneralProgram(geometry, regs, fs_config)) {
++                    std::optional<OGLProgram> exact = impl->TakeOrRequest(unique_identifier, [&] {
++                        impl->general_gate.AddAvoidedStop(impl->builder->MeanLinkTime());
++                        return impl->CurrentSources(
++                            geometry, GLSL::GenerateFragmentShader(fs_config, user, impl->profile));
++                    });
++                    if (!exact) {
++                        impl->general_gate.BeginDraws();
++                        impl->current_is_general = true;
++                        impl->current_has_slots = general->has_slots;
++                        state.draw.shader_program = general->program.handle;
++                        return;
++                    }
++                    program = std::move(*exact);
++                }
++            }
++            const auto start = std::chrono::steady_clock::now();
++            if (program.handle == 0) {
++                program = impl->LinkProgram(impl->current_vs, geometry, fs_config, user);
++            }
++            cached = Impl::CachedProgram{std::move(program)};
+             if (user.IsCacheable()) {
+                 impl->SaveProgram(regs, setup);
+                 impl->disk_cache.SaveDumpToFile(unique_identifier, cached.program.handle,
+                                                 accurate_mul);
+             }
++            impl->general_gate.AddStop(std::chrono::steady_clock::now() - start);
+         }
++        LeaveGeneralProgram();
+         state.draw.shader_program = cached.program.handle;
+         impl->current_has_slots = cached.has_slots;
+     }
+@@ -553,6 +651,19 @@ bool ShaderProgramManager::HasUniformSlots() const {
+     return impl->current_has_slots;
+ }
+ 
++bool ShaderProgramManager::IsGeneralProgram() const {
++    return impl->current_is_general;
++}
++
++void ShaderProgramManager::LeaveGeneralProgram() {
++    impl->general_gate.EndDraws();
++    impl->current_is_general = false;
++}
++
++void ShaderProgramManager::TickFrame() {
++    impl->general_gate.EndPicture();
++}
++
+ u64 ShaderProgramManager::GetProgramID() const {
+     return impl->disk_cache.GetProgramID();
+ }
+diff --git a/src/video_core/renderer_opengl/gl_shader_manager.h b/src/video_core/renderer_opengl/gl_shader_manager.h
+index c4ab0c5..27979b8 100644
+--- a/src/video_core/renderer_opengl/gl_shader_manager.h
++++ b/src/video_core/renderer_opengl/gl_shader_manager.h
+@@ -59,6 +59,14 @@ public:
+     /// Returns true if the program that was applied last reads its vertex uniforms from a slot
+     bool HasUniformSlots() const;
+ 
++    /// Returns true if the program that was applied last only stands in for one still being linked
++    bool IsGeneralProgram() const;
++
++    /// Must be called before draws whose program did not come from ApplyTo
++    void LeaveGeneralProgram();
++
++    void TickFrame();
++
+     u64 GetProgramID() const;
+ 
+ private:
+diff --git a/src/video_core/renderer_opengl/renderer_opengl.cpp b/src/video_core/renderer_opengl/renderer_opengl.cpp
+index 92121df..d8a173d 100644
+--- a/src/video_core/renderer_opengl/renderer_opengl.cpp
++++ b/src/video_core/renderer_opengl/renderer_opengl.cpp
+@@ -94,6 +94,7 @@ RendererOpenGL::~RendererOpenGL() {
+ 
+ void RendererOpenGL::SwapBuffers() {
+     system.perf_stats->StartSwap();
++    rasterizer.FinishDraws();
+     // Maintain the rasterizer's state as a priority
+     OpenGLState prev_state = OpenGLState::GetCurState();
+     state.Apply();
+diff --git a/src/video_core/shader/generator/glsl_fs_shader_gen.cpp b/src/video_core/shader/generator/glsl_fs_shader_gen.cpp
+index 0259092..a2d627c 100644
+--- a/src/video_core/shader/generator/glsl_fs_shader_gen.cpp
++++ b/src/video_core/shader/generator/glsl_fs_shader_gen.cpp
+@@ -36,6 +36,26 @@ static bool IsPassThroughTevStage(const Pica::TexturingRegs::TevStageConfig& sta
+             stage.GetColorMultiplier() == 1 && stage.GetAlphaMultiplier() == 1);
+ }
+ 
++MaterialUniforms::MaterialUniforms(const FSConfig& config)
++    : stages{}, stage_count{}, textures_read{},
++      combiner_buffer_input{config.texture.combiner_buffer_input},
++      alpha_test_func{static_cast<u32>(config.framebuffer.alpha_test_func.Value())} {
++    for (u32 i = 0; i < stages.size(); i++) {
++        const TexturingRegs::TevStageConfig stage = config.texture.tev_stages[i];
++        const bool enable = !IsPassThroughTevStage(stage);
++        stages[i] = {stage.sources_raw, stage.modifiers_raw, stage.ops_raw, enable};
++        if (!enable) {
++            continue;
++        }
++        stage_count = i + 1;
++        for (const auto source : {stage.color_source1.Value(), stage.color_source2.Value(),
++                                  stage.color_source3.Value(), stage.alpha_source1.Value(),
++                                  stage.alpha_source2.Value(), stage.alpha_source3.Value()}) {
++            textures_read |= 1u << static_cast<u32>(source);
++        }
++    }
++}
++
+ /// Scale of a lighting LUT (0 to 6 for d0, d1, sp, fr, rr, rg, rb), from the uniforms
+ static std::string LutScale(u32 lut) {
+     return fmt::format("lighting_lut_scale[{}].{}", lut / 4, "xyzw"[lut % 4]);
+@@ -118,8 +138,8 @@ layout (binding = 2, std140) uniform fs_data {
+ )";
+ 
+ FragmentModule::FragmentModule(const FSConfig& config_, const UserConfig& user_,
+-                               const Profile& profile_)
+-    : config{config_}, user{user_}, profile{profile_} {
++                               const Profile& profile_, bool is_general_)
++    : config{config_}, user{user_}, profile{profile_}, is_general{is_general_} {
+     config.ApplyProfile(profile_);
+     out.reserve(RESERVE_SIZE);
+     DefineExtensions();
+@@ -136,6 +156,9 @@ FragmentModule::FragmentModule(const FSConfig& config_, const UserConfig& user_,
+     for (u32 i = 0; i < 4; i++) {
+         DefineTexUnitSampler(i);
+     }
++    if (is_general) {
++        DefineGeneralMaterial();
++    }
+ }
+ 
+ FragmentModule::~FragmentModule() = default;
+@@ -175,13 +198,19 @@ vec4 secondary_fragment_color = vec4(0.0);
+            "medp float alpha_results_2 = 0.0;\n"
+            "medp float alpha_results_3 = 0.0;\n";
+ 
+-    // Write shader source to emulate PICA TEV stages
+-    for (u32 index = 0; index < config.texture.tev_stages.size(); index++) {
+-        WriteTevStage(index);
+-    }
++    if (is_general) {
++        out += "combiner_output = CombineMaterial(rounded_primary_color, primary_fragment_color, "
++               "secondary_fragment_color);\n"
++               "if (FailsAlphaTest(combiner_output.a)) discard;\n";
++    } else {
++        // Write shader source to emulate PICA TEV stages
++        for (u32 index = 0; index < config.texture.tev_stages.size(); index++) {
++            WriteTevStage(index);
++        }
+ 
+-    // Append the alpha test condition
+-    WriteAlphaTestCondition(config.framebuffer.alpha_test_func);
++        // Append the alpha test condition
++        WriteAlphaTestCondition(config.framebuffer.alpha_test_func);
++    }
+ 
+     // Emulate the fog
+     switch (config.texture.fog_mode) {
+@@ -453,6 +482,126 @@ void FragmentModule::WriteAlphaTestCondition(FramebufferRegs::CompareFunc func)
+     out += fmt::format("if ({}) discard;\n", get_cond());
+ }
+ 
++void FragmentModule::DefineGeneralMaterial() {
++    // The numbers are those of TevStageConfig and CompareFunc. A source that the normalized config
++    // does not read is the primary color, whose reading costs nothing.
++    out += R"(
++uniform uvec4 material[7];
++
++vec4 tev_sources[16];
++
++vec3 ColorOperand(uint source, uint modifier) {
++    vec4 value = tev_sources[source];
++    vec3 operand;
++    switch (modifier >> 1) {
++    case 0u: operand = value.rgb; break;
++    case 1u: operand = value.aaa; break;
++    case 2u: operand = value.rrr; break;
++    case 4u: operand = value.ggg; break;
++    default: operand = value.bbb; break;
++    }
++    return (modifier & 1u) != 0u ? vec3(1.0) - operand : operand;
++}
++
++float AlphaOperand(uint source, uint modifier) {
++    const int components[] = int[](3, 0, 1, 2);
++    float operand = tev_sources[source][components[modifier >> 1]];
++    return (modifier & 1u) != 0u ? 1.0 - operand : operand;
++}
++
++vec3 CombineColor(uint op, vec3 a, vec3 b, vec3 c) {
++    switch (op) {
++    case 0u: return a;
++    case 1u: return a * b;
++    case 2u: return a + b;
++    case 3u: return a + b - vec3(0.5);
++    case 4u: return mix(b, a, c);
++    case 5u: return a - b;
++    case 6u:
++    case 7u: return vec3(dot(a - vec3(0.5), b - vec3(0.5)) * 4.0);
++    case 8u: return fma(a, b, c);
++    case 9u: return min(a + b, vec3(1.0)) * c;
++    default: return vec3(0.0);
++    }
++}
++
++float CombineAlpha(uint op, float a, float b, float c) {
++    switch (op) {
++    case 0u: return a;
++    case 1u: return a * b;
++    case 2u: return a + b;
++    case 3u: return a + b - 0.5;
++    case 4u: return mix(b, a, c);
++    case 5u: return a - b;
++    case 8u: return fma(a, b, c);
++    case 9u: return min(a + b, 1.0) * c;
++    default: return 0.0;
++    }
++}
++
++vec4 CombineMaterial(vec4 primary, vec4 diffuse, vec4 specular) {
++    const uint PREVIOUS = 15u;
++    uint stage_count = material[6].x;
++    uint sources_read = material[6].y;
++    uint buffer_input = material[6].z;
++    tev_sources[0] = primary;
++    tev_sources[1] = diffuse;
++    tev_sources[2] = specular;
++    tev_sources[3] = (sources_read & 0x08u) != 0u ? sampleTexUnit0() : vec4(0.0);
++    tev_sources[4] = (sources_read & 0x10u) != 0u ? sampleTexUnit1() : vec4(0.0);
++    tev_sources[5] = (sources_read & 0x20u) != 0u ? sampleTexUnit2() : vec4(0.0);
++    tev_sources[6] = (sources_read & 0x40u) != 0u ? sampleTexUnit3() : vec4(0.0);
++    tev_sources[13] = vec4(0.0);
++    tev_sources[PREVIOUS] = vec4(0.0);
++    vec4 next_buffer = tev_combiner_buffer_color;
++    for (uint i = 0u; i < stage_count; i++) {
++        uvec4 stage = material[i];
++        if (stage.w != 0u) {
++            tev_sources[14] = const_color[i];
++            uvec3 color_sources = (uvec3(stage.x) >> uvec3(0, 4, 8)) & 15u;
++            uvec3 alpha_sources = (uvec3(stage.x) >> uvec3(16, 20, 24)) & 15u;
++            if (i == 0u) {
++                color_sources = mix(color_sources, color_sources.zzz, equal(color_sources, uvec3(PREVIOUS)));
++                alpha_sources = mix(alpha_sources, alpha_sources.zzz, equal(alpha_sources, uvec3(PREVIOUS)));
++            }
++            uvec3 color_modifiers = (uvec3(stage.y) >> uvec3(0, 4, 8)) & 15u;
++            uvec3 alpha_modifiers = (uvec3(stage.y) >> uvec3(12, 16, 20)) & 7u;
++            uint color_op = stage.z & 15u;
++            vec3 color = byteround(clamp(CombineColor(color_op,
++                ColorOperand(color_sources.x, color_modifiers.x),
++                ColorOperand(color_sources.y, color_modifiers.y),
++                ColorOperand(color_sources.z, color_modifiers.z)), vec3(0.0), vec3(1.0)));
++            float alpha = color_op == 7u ? color.r : byteround(clamp(CombineAlpha((stage.z >> 16) & 15u,
++                AlphaOperand(alpha_sources.x, alpha_modifiers.x),
++                AlphaOperand(alpha_sources.y, alpha_modifiers.y),
++                AlphaOperand(alpha_sources.z, alpha_modifiers.z)), 0.0, 1.0));
++            vec4 scales = tev_scale[i >> 1];
++            vec2 scale = (i & 1u) == 0u ? scales.xy : scales.zw;
++            tev_sources[PREVIOUS] = clamp(vec4(color, alpha) * scale.xxxy, vec4(0.0), vec4(1.0));
++        }
++        tev_sources[13] = next_buffer;
++        if (((buffer_input >> i) & 1u) != 0u && i < 4u) next_buffer.rgb = tev_sources[PREVIOUS].rgb;
++        if (((buffer_input >> (i + 4u)) & 1u) != 0u && i < 4u) next_buffer.a = tev_sources[PREVIOUS].a;
++    }
++    return tev_sources[PREVIOUS];
++}
++
++bool FailsAlphaTest(float alpha) {
++    int value = int(round(alpha * 255.0));
++    switch (material[6].w) {
++    case 0u: return true;
++    case 1u: return false;
++    case 2u: return value != alphatest_ref;
++    case 3u: return value == alphatest_ref;
++    case 4u: return value >= alphatest_ref;
++    case 5u: return value > alphatest_ref;
++    case 6u: return value <= alphatest_ref;
++    default: return value < alphatest_ref;
++    }
++}
++)";
++}
++
+ void FragmentModule::WriteTevStage(u32 index) {
+     const TexturingRegs::TevStageConfig stage = config.texture.tev_stages[index];
+     if (!IsPassThroughTevStage(stage)) {
+@@ -1825,4 +1974,9 @@ std::string GenerateFragmentShader(const FSConfig& config, const UserConfig& use
+     return module.Generate();
+ }
+ 
++std::string GenerateGeneralFragmentShader(const FSConfig& config, const Profile& profile) {
++    FragmentModule module{config, {}, profile, true};
++    return module.Generate();
++}
++
+ } // namespace Pica::Shader::Generator::GLSL
+diff --git a/src/video_core/shader/generator/glsl_fs_shader_gen.h b/src/video_core/shader/generator/glsl_fs_shader_gen.h
+index a415bb7..dbd7a26 100644
+--- a/src/video_core/shader/generator/glsl_fs_shader_gen.h
++++ b/src/video_core/shader/generator/glsl_fs_shader_gen.h
+@@ -8,9 +8,28 @@
+ 
+ namespace Pica::Shader::Generator::GLSL {
+ 
++/// What a general shader reads of the material, in the uniform `material`
++struct MaterialUniforms {
++    explicit MaterialUniforms(const FSConfig& config);
++
++    struct Stage {
++        u32 sources;
++        u32 modifiers;
++        u32 ops;
++        u32 enable;
++    };
++    std::array<Stage, 6> stages;
++    u32 stage_count;
++    u32 textures_read;
++    u32 combiner_buffer_input;
++    u32 alpha_test_func;
++};
++static_assert(sizeof(MaterialUniforms) == 7 * sizeof(Common::Vec4u));
++
+ class FragmentModule {
+ public:
+-    explicit FragmentModule(const FSConfig& config, const UserConfig& user, const Profile& profile);
++    explicit FragmentModule(const FSConfig& config, const UserConfig& user, const Profile& profile,
++                            bool is_general = false);
+     ~FragmentModule();
+ 
+     /// Emits GLSL source corresponding to the provided pica fragment configuration
+@@ -64,6 +83,9 @@ private:
+     /// Writes the if-statement condition used to evaluate alpha testing
+     void WriteAlphaTestCondition(Pica::FramebufferRegs::CompareFunc func);
+ 
++    /// Defines the combiner stages and the alpha test that follow the uniform `material`
++    void DefineGeneralMaterial();
++
+     /// Writes the code to emulate the specified TEV stage
+     void WriteTevStage(u32 index);
+ 
+@@ -89,6 +111,7 @@ private:
+     FSConfig config;
+     const UserConfig& user;
+     const Profile& profile;
++    bool is_general;
+     std::string out;
+     bool use_blend_fallback{};
+     bool use_fragment_shader_interlock{};
+@@ -104,4 +127,10 @@ private:
+ std::string GenerateFragmentShader(const FSConfig& config, const UserConfig& user,
+                                    const Profile& profile);
+ 
++/**
++ * Generates a fragment shader that reads the material as uniforms.
++ * @param config The config given by FSConfig::WithoutMaterial
++ */
++std::string GenerateGeneralFragmentShader(const FSConfig& config, const Profile& profile);
++
+ } // namespace Pica::Shader::Generator::GLSL
+diff --git a/src/video_core/shader/generator/pica_fs_config.cpp b/src/video_core/shader/generator/pica_fs_config.cpp
+index 957af97..79b30ee 100644
+--- a/src/video_core/shader/generator/pica_fs_config.cpp
++++ b/src/video_core/shader/generator/pica_fs_config.cpp
+@@ -619,6 +619,17 @@ FSConfig::FSConfig(const Pica::RegsInternal& regs, bool normalize, bool store_co
+     }
+ }
+ 
++FSConfig FSConfig::WithoutMaterial() const {
++    FSConfig config = *this;
++    config.framebuffer.Normalize();
++    config.framebuffer.alpha_test_func.Assign(Pica::FramebufferRegs::CompareFunc::Always);
++    config.texture.Normalize();
++    config.texture.tev_stages = {};
++    config.texture.combiner_buffer_input.Assign(0);
++    config.lighting.Normalize();
++    return config;
++}
++
+ void FSConfig::Normalize() {
+     framebuffer.Normalize();
+     texture.Normalize();
+diff --git a/src/video_core/shader/generator/pica_fs_config.h b/src/video_core/shader/generator/pica_fs_config.h
+index 366c03d..ed02428 100644
+--- a/src/video_core/shader/generator/pica_fs_config.h
++++ b/src/video_core/shader/generator/pica_fs_config.h
+@@ -411,6 +411,10 @@ struct FSConfig {
+ 
+     void Normalize();
+ 
++    /// The config of the shader that reads the combiner stages and the alpha test as uniforms, for
++    /// all the materials of a scene. Made from a config that is not normalized.
++    [[nodiscard]] FSConfig WithoutMaterial() const;
++
+     [[nodiscard]] bool TevStageUpdatesCombinerBufferColor(u32 stage_index) const {
+         return (stage_index < 4) && (texture.combiner_buffer_input & (1 << stage_index));
+     }

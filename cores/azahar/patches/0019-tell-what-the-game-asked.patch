@@ -1,0 +1,305 @@
+Tell what a game asked of the renderer
+
+When a game ends, one line on the standard error says how many command lists it
+sent, how many of their draws were recognized, how many pictures were left as
+they were, and the time spent on new programs. It holds figures only, and
+nothing on the player or the game's content.
+
+diff --git a/src/citra_libretro/citra_libretro.cpp b/src/citra_libretro/citra_libretro.cpp
+index 22b9045..7500827 100644
+--- a/src/citra_libretro/citra_libretro.cpp
++++ b/src/citra_libretro/citra_libretro.cpp
+@@ -3,6 +3,7 @@
+ // Refer to the LICENSE.txt file included.
+ 
+ #include <algorithm>
++#include <chrono>
+ #include <list>
+ #include <numeric>
+ #include <vector>
+@@ -15,11 +16,13 @@
+ #include "glad/glad.h"
+ #include "video_core/renderer_opengl/gl_vars.h"
+ #endif
++#include <fmt/format.h>
+ #include "libretro.h"
+ 
+ #include "audio_core/libretro_input.h"
+ #include "audio_core/libretro_sink.h"
+ #include "video_core/gpu.h"
++#include "video_core/pica/pica_core.h"
+ #ifdef ENABLE_OPENGL
+ #include "video_core/renderer_opengl/renderer_opengl.h"
+ #endif
+@@ -296,6 +299,20 @@ static void UpdateVideoViews() {
+     std::abort();
+ }
+ 
++/// Tells in the journal of the frontend what the game has asked of the renderer.
++static void WriteDrawingReport() {
++    using Milliseconds = std::chrono::duration<double, std::milli>;
++    const VideoCore::DrawingReport& report = Core::System::GetInstance().GPU().PicaCore().report;
++    const std::string line = fmt::format(
++        "3DS graphics: {} command lists in {:.0f} ms; "
++        "draws: {} translated, {} kept and sent as {}; "
++        "compared pictures: {} same, {} drawn in part, {} whole; {:.0f} ms on new programs",
++        report.command_lists, Milliseconds{report.command_list_time}.count(),
++        report.translated_draws, report.kept_draws, report.kept_draws_sent, report.same_pictures,
++        report.partial_pictures, report.whole_pictures, Milliseconds{report.program_time}.count());
++    std::fprintf(stderr, "%s\n", line.c_str());
++}
++
+ /**
+  * libretro callback; Called every game tick.
+  */
+@@ -746,6 +763,10 @@ bool retro_load_game(const struct retro_game_info* info) {
+ 
+ void retro_unload_game() {
+     LOG_DEBUG(Frontend, "Unloading game...");
++    if (emu_instance->game_loaded) {
++        WriteDrawingReport();
++        emu_instance->game_loaded = false;
++    }
+     Core::System::GetInstance().Shutdown();
+     // The mode outlives retro_deinit() while the core stays loaded.
+     LibRetro::VideoViews::SetCurrentMode({});
+diff --git a/src/video_core/CMakeLists.txt b/src/video_core/CMakeLists.txt
+index b8ac98a..3dbabb6 100644
+--- a/src/video_core/CMakeLists.txt
++++ b/src/video_core/CMakeLists.txt
+@@ -11,6 +11,7 @@ add_library(video_core STATIC EXCLUDE_FROM_ALL
+     custom_textures/material.h
+     debug_utils/debug_utils.cpp
+     debug_utils/debug_utils.h
++    drawing_report.h
+     gpu.cpp
+     gpu.h
+     gpu_debugger.h
+diff --git a/src/video_core/drawing_report.h b/src/video_core/drawing_report.h
+new file mode 100644
+index 0000000..d6f2f6d
+--- /dev/null
++++ b/src/video_core/drawing_report.h
+@@ -0,0 +1,28 @@
++// Copyright 2026 Citra Emulator Project / Azahar Emulator Project
++// Licensed under GPLv3 or any later version
++// Refer to the LICENSE.txt file included.
++
++#pragma once
++
++#include <chrono>
++#include "common/common_types.h"
++
++namespace VideoCore {
++
++/// What a game asked of the renderer since it started, or since a state was loaded.
++struct DrawingReport {
++    u32 command_lists{};
++    std::chrono::nanoseconds command_list_time{};
++
++    u32 translated_draws{}; ///< Taken from the registers.
++    u32 kept_draws{};       ///< Recognized, whether or not they had to be drawn again.
++    u32 kept_draws_sent{};  ///< What was asked of the driver for these, once grouped.
++
++    u32 same_pictures{};    ///< Compared with the last one, and not drawn.
++    u32 partial_pictures{}; ///< Drawn where they changed.
++    u32 whole_pictures{};   ///< Compared with the last one for nothing.
++
++    std::chrono::nanoseconds program_time{}; ///< Spent linking and storing new programs.
++};
++
++} // namespace VideoCore
+diff --git a/src/video_core/pica/pica_core.cpp b/src/video_core/pica/pica_core.cpp
+index d046d3c..9cff0ae 100644
+--- a/src/video_core/pica/pica_core.cpp
++++ b/src/video_core/pica/pica_core.cpp
+@@ -2,6 +2,7 @@
+ // Licensed under GPLv3 or any later version
+ // Refer to the LICENSE.txt file included.
+ 
++#include <chrono>
+ #include "common/arch.h"
+ #include "common/archives.h"
+ #include "common/microprofile.h"
+@@ -252,6 +253,12 @@ void PicaCore::ProcessCmdList(PAddr list, u32 size) [[hot]] {
+     const u8* head = memory.GetPhysicalPointer(list);
+     cmd_list.Reset(list, head, size);
+ 
++    const auto start = std::chrono::steady_clock::now();
++    SCOPE_EXIT({
++        report.command_lists++;
++        report.command_list_time += std::chrono::steady_clock::now() - start;
++    });
++
+     trace.Trim();
+     is_learning = rasterizer->KeepsDraws() && Settings::values.use_hw_shader && !debug_context &&
+                   !track_drawn_targets;
+diff --git a/src/video_core/pica/pica_core.h b/src/video_core/pica/pica_core.h
+index 2dd0980..f06616a 100644
+--- a/src/video_core/pica/pica_core.h
++++ b/src/video_core/pica/pica_core.h
+@@ -9,6 +9,7 @@
+ #include "common/common_types.h"
+ #include "common/math_util.h"
+ #include "core/hle/service/gsp/gsp_interrupt.h"
++#include "video_core/drawing_report.h"
+ #include "video_core/pica/command_trace.h"
+ #include "video_core/pica/dirty_regs.h"
+ #include "video_core/pica/geometry_pipeline.h"
+@@ -424,6 +425,8 @@ public:
+     DelayGenerator delay_generator{};
+     bool track_drawn_targets = false;
+     SkippedDraws skipped_draws{};
++    VideoCore::DrawingReport report;
++
+     std::array<DrawnTarget, 8> drawn_targets{};
+     u32 last_drawn_target = 0;
+ 
+diff --git a/src/video_core/renderer_opengl/gl_kept_pictures.cpp b/src/video_core/renderer_opengl/gl_kept_pictures.cpp
+index 8e4d9f2..8680c53 100644
+--- a/src/video_core/renderer_opengl/gl_kept_pictures.cpp
++++ b/src/video_core/renderer_opengl/gl_kept_pictures.cpp
+@@ -263,6 +263,13 @@ void RasterizerOpenGL::ClosePicture() {
+     if (has_depth) {
+         picture.depth.tick = res_cache.GetSurface(picture.depth.surface).ModificationTick();
+     }
++    if (is_same) {
++        pica.report.same_pictures++;
++    } else if (area) {
++        pica.report.partial_pictures++;
++    } else if (is_comparable) {
++        pica.report.whole_pictures++;
++    }
+     if (is_same || area) {
+         picture.useless_comparisons = 0;
+     } else if (is_comparable && ++picture.useless_comparisons >= MaxUselessComparisons) {
+diff --git a/src/video_core/renderer_opengl/gl_rasterizer.cpp b/src/video_core/renderer_opengl/gl_rasterizer.cpp
+index ab4180e..283e805 100644
+--- a/src/video_core/renderer_opengl/gl_rasterizer.cpp
++++ b/src/video_core/renderer_opengl/gl_rasterizer.cpp
+@@ -500,7 +500,8 @@ bool RasterizerOpenGL::AccelerateDrawBatchInternal(bool is_indexed) {
+         return false;
+     }
+ 
+-    curr_shader_manager->ApplyTo(state, regs, pica.vs_setup, user_config, accurate_mul);
++    pica.report.program_time +=
++        curr_shader_manager->ApplyTo(state, regs, pica.vs_setup, user_config, accurate_mul);
+     state.draw.vertex_buffer = vertex_buffer.GetHandle();
+     state.Apply();
+ 
+@@ -553,6 +554,7 @@ bool RasterizerOpenGL::Draw(bool accelerate, bool is_indexed) {
+     MICROPROFILE_SCOPE(OpenGL_Drawing);
+     const DebugScope scope(runtime, Common::Vec4f{}, "RasterizerOpenGL::Draw");
+     BeforeAccess();
++    pica.report.translated_draws++;
+ 
+     SyncDrawState();
+ 
+@@ -648,7 +650,8 @@ bool RasterizerOpenGL::Draw(bool accelerate, bool is_indexed) {
+         state.draw.vertex_buffer = vertex_buffer.GetHandle();
+         curr_shader_manager->UseTrivialVertexShader();
+         curr_shader_manager->UseTrivialGeometryShader();
+-        curr_shader_manager->ApplyTo(state, regs, pica.vs_setup, user_config, accurate_mul);
++        pica.report.program_time +=
++            curr_shader_manager->ApplyTo(state, regs, pica.vs_setup, user_config, accurate_mul);
+         state.Apply();
+ 
+         std::size_t max_vertices = 3 * (VERTEX_BUFFER_SIZE / (3 * sizeof(HardwareVertex)));
+diff --git a/src/video_core/renderer_opengl/gl_ready_draws.cpp b/src/video_core/renderer_opengl/gl_ready_draws.cpp
+index 90526d5..778fd13 100644
+--- a/src/video_core/renderer_opengl/gl_ready_draws.cpp
++++ b/src/video_core/renderer_opengl/gl_ready_draws.cpp
+@@ -421,6 +421,7 @@ bool RasterizerOpenGL::DrawReady(VideoCore::ReadyDraw& ready_draw, bool is_index
+     } else {
+         DrawAlone(draw, data, {vertices.data(), draw.layout.streams.size()});
+     }
++    pica.report.kept_draws++;
+     return true;
+ }
+ 
+@@ -442,6 +443,7 @@ void RasterizerOpenGL::DrawAlone(const KeptDraw& draw, const DrawData& data,
+     LeaveGroup();
+     curr_shader_manager->LeaveGeneralProgram();
+     state = draw.state;
++    pica.report.kept_draws_sent++;
+     UploadUniforms(true);
+ 
+     GLintptr index_offset{};
+@@ -564,6 +566,7 @@ void RasterizerOpenGL::SendGroup() {
+     if (group.count == 0) {
+         return;
+     }
++    pica.report.kept_draws_sent++;
+     if (group.count == 1) {
+         // One draw costs less without the command buffer.
+         const auto& command = group.commands[0];
+diff --git a/src/video_core/renderer_opengl/gl_shader_manager.cpp b/src/video_core/renderer_opengl/gl_shader_manager.cpp
+index 4d2fb2b..84ef6b3 100644
+--- a/src/video_core/renderer_opengl/gl_shader_manager.cpp
++++ b/src/video_core/renderer_opengl/gl_shader_manager.cpp
+@@ -585,9 +585,12 @@ void ShaderProgramManager::UseFragmentShader(const Pica::RegsInternal& regs,
+     }
+ }
+ 
+-void ShaderProgramManager::ApplyTo(OpenGLState& state, const Pica::RegsInternal& regs,
+-                                   const Pica::ShaderSetup& setup,
+-                                   const Pica::Shader::UserConfig& user, bool accurate_mul) {
++std::chrono::nanoseconds ShaderProgramManager::ApplyTo(OpenGLState& state,
++                                                       const Pica::RegsInternal& regs,
++                                                       const Pica::ShaderSetup& setup,
++                                                       const Pica::Shader::UserConfig& user,
++                                                       bool accurate_mul) {
++    std::chrono::nanoseconds waited{};
+     if (impl->separable) {
+         if (driver.HasBug(DriverBug::ShaderStageChangeFreeze)) {
+             glUseProgramStages(
+@@ -624,7 +627,7 @@ void ShaderProgramManager::ApplyTo(OpenGLState& state, const Pica::RegsInternal&
+                         impl->current_is_general = true;
+                         impl->current_has_slots = general->has_slots;
+                         state.draw.shader_program = general->program.handle;
+-                        return;
++                        return waited;
+                     }
+                     program = std::move(*exact);
+                 }
+@@ -639,12 +642,14 @@ void ShaderProgramManager::ApplyTo(OpenGLState& state, const Pica::RegsInternal&
+                 impl->disk_cache.SaveDumpToFile(unique_identifier, cached.program.handle,
+                                                 accurate_mul);
+             }
+-            impl->general_gate.AddStop(std::chrono::steady_clock::now() - start);
++            waited = std::chrono::steady_clock::now() - start;
++            impl->general_gate.AddStop(waited);
+         }
+         LeaveGeneralProgram();
+         state.draw.shader_program = cached.program.handle;
+         impl->current_has_slots = cached.has_slots;
+     }
++    return waited;
+ }
+ 
+ bool ShaderProgramManager::HasUniformSlots() const {
+diff --git a/src/video_core/renderer_opengl/gl_shader_manager.h b/src/video_core/renderer_opengl/gl_shader_manager.h
+index 27979b8..977dad6 100644
+--- a/src/video_core/renderer_opengl/gl_shader_manager.h
++++ b/src/video_core/renderer_opengl/gl_shader_manager.h
+@@ -4,6 +4,7 @@
+ 
+ #pragma once
+ 
++#include <chrono>
+ #include <memory>
+ #include "video_core/rasterizer_interface.h"
+ 
+@@ -53,8 +54,10 @@ public:
+ 
+     void UseFragmentShader(const Pica::RegsInternal& config, const Pica::Shader::UserConfig& user);
+ 
+-    void ApplyTo(OpenGLState& state, const Pica::RegsInternal& regs, const Pica::ShaderSetup& setup,
+-                 const Pica::Shader::UserConfig& user, bool accurate_mul);
++    /// Returns how long it took to link and store a new program
++    std::chrono::nanoseconds ApplyTo(OpenGLState& state, const Pica::RegsInternal& regs,
++                                     const Pica::ShaderSetup& setup,
++                                     const Pica::Shader::UserConfig& user, bool accurate_mul);
+ 
+     /// Returns true if the program that was applied last reads its vertex uniforms from a slot
+     bool HasUniformSlots() const;

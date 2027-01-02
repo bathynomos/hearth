@@ -1,0 +1,592 @@
+Prepare whole programs before the game starts
+
+The shader cache kept the sources and the binaries of a game's shaders, but on
+OpenGL ES a program is linked from a vertex, a geometry and a fragment shader
+together, and that took place when the game first drew with it: a stop in the
+middle of play. The cache now keeps which shaders went together, and links those
+programs while the game loads.
+
+A cache in the former format is deleted once.
+
+diff --git a/src/video_core/renderer_opengl/gl_rasterizer.cpp b/src/video_core/renderer_opengl/gl_rasterizer.cpp
+index 13d2c03..0cca390 100644
+--- a/src/video_core/renderer_opengl/gl_rasterizer.cpp
++++ b/src/video_core/renderer_opengl/gl_rasterizer.cpp
+@@ -491,7 +491,7 @@ bool RasterizerOpenGL::AccelerateDrawBatchInternal(bool is_indexed) {
+         return false;
+     }
+ 
+-    curr_shader_manager->ApplyTo(state, accurate_mul);
++    curr_shader_manager->ApplyTo(state, regs, pica.vs_setup, user_config, accurate_mul);
+     state.draw.vertex_buffer = vertex_buffer.GetHandle();
+     state.Apply();
+ 
+@@ -639,7 +639,7 @@ bool RasterizerOpenGL::Draw(bool accelerate, bool is_indexed) {
+         state.draw.vertex_buffer = vertex_buffer.GetHandle();
+         curr_shader_manager->UseTrivialVertexShader();
+         curr_shader_manager->UseTrivialGeometryShader();
+-        curr_shader_manager->ApplyTo(state, accurate_mul);
++        curr_shader_manager->ApplyTo(state, regs, pica.vs_setup, user_config, accurate_mul);
+         state.Apply();
+ 
+         std::size_t max_vertices = 3 * (VERTEX_BUFFER_SIZE / (3 * sizeof(HardwareVertex)));
+diff --git a/src/video_core/renderer_opengl/gl_shader_disk_cache.cpp b/src/video_core/renderer_opengl/gl_shader_disk_cache.cpp
+index 3dae1fd..cbd3e96 100644
+--- a/src/video_core/renderer_opengl/gl_shader_disk_cache.cpp
++++ b/src/video_core/renderer_opengl/gl_shader_disk_cache.cpp
+@@ -25,6 +25,7 @@ using ShaderCacheVersionHash = std::array<u8, HASH_LENGTH>;
+ 
+ enum class TransferableEntryKind : u32 {
+     Raw,
++    Program,
+ };
+ 
+ enum class PrecompiledEntryKind : u32 {
+@@ -32,7 +33,7 @@ enum class PrecompiledEntryKind : u32 {
+     Dump,
+ };
+ 
+-constexpr u32 NativeVersion = 1;
++constexpr u32 NativeVersion = 2;
+ 
+ // The hash is based on relevant files. The list of files can be found at src/common/CMakeLists.txt
+ // and CMakeModules/GenerateSCMRev.cmake
+@@ -166,6 +167,16 @@ std::optional<std::vector<ShaderDiskCacheRaw>> ShaderDiskCache::LoadTransferable
+             raws.push_back(std::move(entry));
+             break;
+         }
++        case TransferableEntryKind::Program: {
++            ShaderDiskCacheProgram entry;
++            if (transferable_file.ReadBytes(&entry, sizeof(entry)) != sizeof(entry)) {
++                LOG_ERROR(Render_OpenGL, "Failed to load transferable program entry - removing");
++                InvalidateAll();
++                return std::nullopt;
++            }
++            programs.push_back(entry);
++            break;
++        }
+         default:
+             LOG_ERROR(Render_OpenGL, "Unknown transferable shader cache entry kind={} - removing",
+                       kind);
+@@ -337,6 +348,8 @@ bool ShaderDiskCache::SaveDecompiledToCache(u64 unique_identifier, const std::st
+ }
+ 
+ void ShaderDiskCache::InvalidateAll() {
++    transferable.clear();
++    programs.clear();
+     transferable_file.Close();
+     if (!FileUtil::Delete(GetTransferablePath())) {
+         LOG_ERROR(Render_OpenGL, "Failed to invalidate transferable file={}",
+@@ -378,6 +391,19 @@ void ShaderDiskCache::SaveRaw(const ShaderDiskCacheRaw& entry) {
+     transferable_file.Flush();
+ }
+ 
++void ShaderDiskCache::SaveProgram(const ShaderDiskCacheProgram& program) {
++    if (!IsUsable())
++        return;
++
++    if (transferable_file.WriteObject(TransferableEntryKind::Program) != 1 ||
++        transferable_file.WriteObject(program) != 1) {
++        LOG_ERROR(Render_OpenGL, "Failed to save transferable program entry - removing");
++        InvalidateAll();
++        return;
++    }
++    transferable_file.Flush();
++}
++
+ void ShaderDiskCache::SaveDecompiled(u64 unique_identifier, const std::string& code,
+                                      bool sanitize_mul) {
+     if (!IsUsable())
+diff --git a/src/video_core/renderer_opengl/gl_shader_disk_cache.h b/src/video_core/renderer_opengl/gl_shader_disk_cache.h
+index 1443fe1..8716815 100644
+--- a/src/video_core/renderer_opengl/gl_shader_disk_cache.h
++++ b/src/video_core/renderer_opengl/gl_shader_disk_cache.h
+@@ -73,6 +73,12 @@ private:
+     ProgramCode program_code{};
+ };
+ 
++/// The shaders that the game drew with together, by the identifiers of their raw entries
++struct ShaderDiskCacheProgram {
++    u64 vertex; ///< 0 when the vertices were processed by the CPU
++    u64 fragment;
++};
++
+ /// Contains decompiled data from a shader
+ struct ShaderDiskCacheDecompiled {
+     std::string code;
+@@ -93,6 +99,11 @@ public:
+     /// Loads transferable cache. If file has a old version or on failure, it deletes the file.
+     std::optional<std::vector<ShaderDiskCacheRaw>> LoadTransferable();
+ 
++    /// Programs listed in the transferable cache, once it is loaded
++    const std::vector<ShaderDiskCacheProgram>& Programs() const {
++        return programs;
++    }
++
+     /// Loads current game's precompiled cache. Invalidates on failure.
+     std::pair<ShaderDecompiledMap, ShaderDumpsMap> LoadPrecompiled(bool compressed);
+ 
+@@ -105,6 +116,9 @@ public:
+     /// Saves a raw dump to the transferable file. Checks for collisions.
+     void SaveRaw(const ShaderDiskCacheRaw& entry);
+ 
++    /// Saves which shaders make a program to the transferable file. Does not check for collisions.
++    void SaveProgram(const ShaderDiskCacheProgram& program);
++
+     /// Saves a decompiled entry to the precompiled file. Does not check for collisions.
+     void SaveDecompiled(u64 unique_identifier, const std::string& code, bool sanitize_mul);
+ 
+@@ -213,6 +227,8 @@ private:
+     // Stored transferable shaders
+     std::unordered_map<u64, ShaderDiskCacheRaw> transferable;
+ 
++    std::vector<ShaderDiskCacheProgram> programs;
++
+     // The cache has been loaded at boot
+     bool tried_to_load{};
+ 
+diff --git a/src/video_core/renderer_opengl/gl_shader_manager.cpp b/src/video_core/renderer_opengl/gl_shader_manager.cpp
+index a3a49fa..c11ec2f 100644
+--- a/src/video_core/renderer_opengl/gl_shader_manager.cpp
++++ b/src/video_core/renderer_opengl/gl_shader_manager.cpp
+@@ -197,58 +197,62 @@ template <typename KeyConfigType, typename ExtraConfigType,
+           GLenum ShaderType>
+ class ShaderDoubleCache {
+ public:
++    struct Shader {
++        u64 hash; ///< Of the source, the same whatever the game loaded before
++        std::string source;
++        OGLShaderStage stage;
++    };
++
+     explicit ShaderDoubleCache(bool _separable) : separable{_separable} {}
+-    std::tuple<u64, GLuint, std::optional<std::string>> Get(const KeyConfigType& key,
+-                                                            const ExtraConfigType& extra,
+-                                                            const Pica::ShaderSetup& setup) {
+-        std::optional<std::string> result{};
+-        const size_t key_hash = key.Hash();
+-        auto map_it = shader_map.find(key_hash);
+-        if (map_it == shader_map.end()) {
+-            auto program = Common::HashableString(CodeGenerator(setup, key, extra));
+-            if (program.empty()) {
+-                shader_map[key_hash] = nullptr;
+-                return {0, 0, std::nullopt};
+-            }
+ 
+-            auto [iter, new_shader] =
+-                shader_cache.emplace(program.Hash(), OGLShaderStage{separable});
+-            OGLShaderStage& cached_shader = iter->second;
+-            if (new_shader) {
+-                result = std::move(program);
+-                cached_shader.Create((*result).c_str(), ShaderType);
++    /// Finds the source of a shader, without compiling it, and tells if it is a new one. The shader
++    /// is nullptr if it does not translate.
++    std::pair<Shader*, bool> Translate(const KeyConfigType& key, const ExtraConfigType& extra,
++                                       const Pica::ShaderSetup& setup) {
++        const auto [map_it, new_key] = shader_map.try_emplace(key.Hash(), nullptr);
++        bool new_shader = false;
++        if (new_key) {
++            auto program = Common::HashableString(CodeGenerator(setup, key, extra));
++            if (!program.empty()) {
++                const u64 hash = program.Hash();
++                const auto [iter, inserted] = shader_cache.try_emplace(
++                    hash, Shader{hash, std::move(program), OGLShaderStage{separable}});
++                map_it->second = &iter->second;
++                new_shader = inserted;
+             }
+-            shader_map[key_hash] = &cached_shader;
+-            return {key_hash, cached_shader.GetHandle(), std::move(result)};
+         }
++        return {map_it->second, new_shader};
++    }
+ 
+-        if (map_it->second == nullptr) {
+-            return {0, 0, std::nullopt};
++    GLuint Compile(Shader& shader) {
++        if (shader.stage.GetHandle() == 0) {
++            shader.stage.Create(shader.source.c_str(), ShaderType);
+         }
+-
+-        return {key_hash, map_it->second->GetHandle(), std::nullopt};
++        return shader.stage.GetHandle();
+     }
+ 
+     void Inject(const KeyConfigType& key, std::string decomp, OGLProgram&& program) {
+         OGLShaderStage stage{separable};
+         stage.Inject(std::move(program));
+-        auto decomp_hash = Common::HashableString(std::move(decomp));
+-        const auto iter = shader_cache.emplace(decomp_hash.Hash(), std::move(stage)).first;
+-        OGLShaderStage& cached_shader = iter->second;
+-        shader_map.insert_or_assign(key.Hash(), &cached_shader);
++        auto source = Common::HashableString(std::move(decomp));
++        const u64 hash = source.Hash();
++        const auto iter =
++            shader_cache.try_emplace(hash, Shader{hash, std::move(source), std::move(stage)}).first;
++        shader_map.insert_or_assign(key.Hash(), &iter->second);
+     }
+ 
+     void Inject(const KeyConfigType& key, std::string decomp, OGLShaderStage&& stage) {
+-        auto decomp_hash = Common::HashableString(std::move(decomp));
+-        const auto iter = shader_cache.emplace(decomp_hash.Hash(), std::move(stage)).first;
+-        OGLShaderStage& cached_shader = iter->second;
+-        shader_map.insert_or_assign(key.Hash(), &cached_shader);
++        auto source = Common::HashableString(std::move(decomp));
++        const u64 hash = source.Hash();
++        const auto iter =
++            shader_cache.try_emplace(hash, Shader{hash, std::move(source), std::move(stage)}).first;
++        shader_map.insert_or_assign(key.Hash(), &iter->second);
+     }
+ 
+ private:
+     bool separable;
+-    std::unordered_map<u64, OGLShaderStage*> shader_map;
+-    std::unordered_map<u64, OGLShaderStage> shader_cache;
++    std::unordered_map<u64, Shader*> shader_map;
++    std::unordered_map<u64, Shader> shader_cache;
+ };
+ 
+ using ProgrammableVertexShaders =
+@@ -326,6 +330,7 @@ public:
+     bool accurate_color_truncation;
+     Pica::Shader::Profile profile{};
+     ShaderTuple current;
++    ProgrammableVertexShaders::Shader* current_vs{};
+ 
+     ProgrammableVertexShaders programmable_vertex_shaders;
+     TrivialVertexShader trivial_vertex_shader;
+@@ -350,6 +355,11 @@ public:
+     bool uniform_slots;
+     bool current_has_slots{};
+ 
++    // Raw entries of the transferable cache, by the hash of the fragment shader that each holds, or
++    // of the vertex shader with the geometry shader that follows it.
++    std::unordered_map<u64, u64> vs_raws;
++    std::unordered_map<u64, u64> fs_raws;
++
+     Pica::Shader::Generator::ExtraVSConfig CalcExtraConfig(
+         const Pica::Shader::Generator::PicaVSConfig& config, bool accurate_mul) {
+         auto res = ExtraVSConfig();
+@@ -367,6 +377,59 @@ public:
+ 
+         return res;
+     }
++
++    GLuint GetGeometryShader(const PicaFixedGSConfig& config) {
++        const ExtraFixedGSConfig extra{
++            .use_clip_planes = profile.has_clip_planes,
++            .separable_shader = separable,
++        };
++        return std::get<GLuint>(fixed_geometry_shaders.Get(config, extra));
++    }
++
++    /// Links the program of the current hashes, whose shaders are made from the given state where
++    /// no other program has needed them.
++    OGLProgram LinkProgram(ProgrammableVertexShaders::Shader* vertex,
++                           const PicaFixedGSConfig* gs_config, const FSConfig& fs_config,
++                           const Pica::Shader::UserConfig& user) {
++        const GLuint vs =
++            vertex ? programmable_vertex_shaders.Compile(*vertex) : trivial_vertex_shader.Get();
++        const GLuint gs = gs_config ? GetGeometryShader(*gs_config) : 0;
++        const GLuint fs = std::get<GLuint>(fragment_shaders.Get(fs_config, user, profile));
++        OGLProgram program;
++        program.Create(false, std::array{vs, gs, fs});
++        return program;
++    }
++
++    u64 SaveVertexShader(const Pica::RegsInternal& regs, const Pica::ShaderSetup& setup) {
++        const auto& program_code = setup.GetProgramCode();
++        const auto& swizzle_data = setup.GetSwizzleData();
++        ProgramCode code{program_code.begin(), program_code.end()};
++        code.insert(code.end(), swizzle_data.begin(), swizzle_data.end());
++        const u64 unique_identifier = GetUniqueIdentifier(regs, code);
++        disk_cache.SaveRaw(
++            ShaderDiskCacheRaw{unique_identifier, ProgramType::VS, regs, std::move(code)});
++        return unique_identifier;
++    }
++
++    /// Saves what it takes to link the current program again with another driver.
++    void SaveProgram(const Pica::RegsInternal& regs, const Pica::ShaderSetup& setup) {
++        ShaderDiskCacheProgram program{};
++        if (current_vs) {
++            const auto [raw, missing] =
++                vs_raws.try_emplace(Common::HashCombine(current.vs_hash, current.gs_hash));
++            if (missing) {
++                raw->second = SaveVertexShader(regs, setup);
++            }
++            program.vertex = raw->second;
++        }
++        const auto [raw, missing] = fs_raws.try_emplace(current.fs_hash);
++        if (missing) {
++            raw->second = GetUniqueIdentifier(regs, {});
++            disk_cache.SaveRaw(ShaderDiskCacheRaw{raw->second, ProgramType::FS, regs, {}});
++        }
++        program.fragment = raw->second;
++        disk_cache.SaveProgram(program);
++    }
+ };
+ 
+ ShaderProgramManager::ShaderProgramManager(Frontend::EmuWindow& emu_window_, const Driver& driver_,
+@@ -382,26 +445,24 @@ bool ShaderProgramManager::UseProgrammableVertexShader(const Pica::RegsInternal&
+                                                        bool accurate_mul) {
+ 
+     PicaVSConfig config{regs, setup};
+-    ExtraVSConfig extra = impl->CalcExtraConfig(config, accurate_mul);
++    const ExtraVSConfig extra = impl->CalcExtraConfig(config, accurate_mul);
+ 
+-    auto [hash, handle, result] = impl->programmable_vertex_shaders.Get(config, extra, setup);
+-    if (handle == 0)
++    const auto [shader, new_shader] =
++        impl->programmable_vertex_shaders.Translate(config, extra, setup);
++    if (!shader)
+         return false;
+-    impl->current.vs = handle;
+-    impl->current.vs_hash = hash;
++    impl->current_vs = shader;
++    impl->current.vs_hash = shader->hash;
++    if (!impl->separable) {
++        // ApplyTo compiles the shader if no program has it yet.
++        return true;
++    }
++    impl->current.vs = impl->programmable_vertex_shaders.Compile(*shader);
+ 
+     // Save VS to the disk cache if its a new shader
+-    if (result) {
+-        auto& disk_cache = impl->disk_cache;
+-        const auto& program_code = setup.GetProgramCode();
+-        const auto& swizzle_data = setup.GetSwizzleData();
+-        ProgramCode new_program_code{program_code.begin(), program_code.end()};
+-        new_program_code.insert(new_program_code.end(), swizzle_data.begin(), swizzle_data.end());
+-        const u64 unique_identifier = GetUniqueIdentifier(regs, new_program_code);
+-        const ShaderDiskCacheRaw raw{unique_identifier, ProgramType::VS, regs,
+-                                     std::move(new_program_code)};
+-        disk_cache.SaveRaw(raw);
+-        disk_cache.SaveDecompiled(unique_identifier, *result, accurate_mul);
++    if (new_shader) {
++        const u64 unique_identifier = impl->SaveVertexShader(regs, setup);
++        impl->disk_cache.SaveDecompiled(unique_identifier, shader->source, accurate_mul);
+     }
+     return true;
+ }
+@@ -409,18 +470,13 @@ bool ShaderProgramManager::UseProgrammableVertexShader(const Pica::RegsInternal&
+ void ShaderProgramManager::UseTrivialVertexShader() {
+     impl->current.vs = impl->trivial_vertex_shader.Get();
+     impl->current.vs_hash = 0;
++    impl->current_vs = nullptr;
+ }
+ 
+ void ShaderProgramManager::UseFixedGeometryShader(const Pica::RegsInternal& regs) {
+     PicaFixedGSConfig gs_config(regs);
+-    ExtraFixedGSConfig extra{
+-        .use_clip_planes = driver.HasClipCullDistance(),
+-        .separable_shader = impl->separable,
+-    };
+-
+-    auto [hash, handle, _] = impl->fixed_geometry_shaders.Get(gs_config, extra);
+-    impl->current.gs = handle;
+-    impl->current.gs_hash = hash;
++    impl->current.gs_hash = gs_config.Hash();
++    impl->current.gs = impl->separable ? impl->GetGeometryShader(gs_config) : 0;
+ }
+ 
+ void ShaderProgramManager::UseTrivialGeometryShader() {
+@@ -438,6 +494,12 @@ void ShaderProgramManager::UseFragmentShader(const Pica::RegsInternal& regs,
+     }
+ 
+     fs_config.Normalize();
++    if (!impl->separable) {
++        // ApplyTo compiles the shader if no program has it yet.
++        it_regs->second = {fs_config.Hash(), 0};
++        std::tie(impl->current.fs_hash, impl->current.fs) = it_regs->second;
++        return;
++    }
+     auto [hash, handle, result] = impl->fragment_shaders.Get(fs_config, user, impl->profile);
+     it_regs->second = {hash, handle};
+     impl->current.fs = handle;
+@@ -452,7 +514,9 @@ void ShaderProgramManager::UseFragmentShader(const Pica::RegsInternal& regs,
+     }
+ }
+ 
+-void ShaderProgramManager::ApplyTo(OpenGLState& state, bool accurate_mul) {
++void ShaderProgramManager::ApplyTo(OpenGLState& state, const Pica::RegsInternal& regs,
++                                   const Pica::ShaderSetup& setup,
++                                   const Pica::Shader::UserConfig& user, bool accurate_mul) {
+     if (impl->separable) {
+         if (driver.HasBug(DriverBug::ShaderStageChangeFreeze)) {
+             glUseProgramStages(
+@@ -469,11 +533,16 @@ void ShaderProgramManager::ApplyTo(OpenGLState& state, bool accurate_mul) {
+         const u64 unique_identifier = impl->current.GetConfigHash();
+         Impl::CachedProgram& cached = impl->program_cache[unique_identifier];
+         if (cached.program.handle == 0) {
+-            OGLProgram program;
+-            program.Create(false, std::array{impl->current.vs, impl->current.gs, impl->current.fs});
+-            cached = Impl::CachedProgram{std::move(program)};
+-            auto& disk_cache = impl->disk_cache;
+-            disk_cache.SaveDumpToFile(unique_identifier, cached.program.handle, accurate_mul);
++            const PicaFixedGSConfig gs_config{regs};
++            const FSConfig fs_config{regs, true, impl->accurate_color_truncation};
++            cached = Impl::CachedProgram{
++                impl->LinkProgram(impl->current_vs, impl->current.gs_hash ? &gs_config : nullptr,
++                                  fs_config, user)};
++            if (user.IsCacheable()) {
++                impl->SaveProgram(regs, setup);
++                impl->disk_cache.SaveDumpToFile(unique_identifier, cached.program.handle,
++                                                accurate_mul);
++            }
+         }
+         state.draw.shader_program = cached.program.handle;
+         impl->current_has_slots = cached.has_slots;
+@@ -488,6 +557,86 @@ u64 ShaderProgramManager::GetProgramID() const {
+     return impl->disk_cache.GetProgramID();
+ }
+ 
++void ShaderProgramManager::BuildPrograms(const std::vector<ShaderDiskCacheRaw>& raws,
++                                         const std::atomic_bool& stop_loading,
++                                         const VideoCore::DiskResourceLoadCallback& callback,
++                                         bool accurate_mul) {
++    struct VertexShader {
++        ProgrammableVertexShaders::Shader* shader;
++        std::optional<PicaFixedGSConfig> gs_config;
++    };
++    std::unordered_map<u64, VertexShader> vertex_shaders;
++    std::unordered_map<u64, FSConfig> fragment_shaders;
++    for (const auto& raw : raws) {
++        const u64 id = raw.GetUniqueIdentifier();
++        if (id != GetUniqueIdentifier(raw.GetRawShaderConfig(), raw.GetProgramCode())) {
++            LOG_ERROR(Render_OpenGL, "Invalid hash in entry={:016x} - removing shader cache", id);
++            impl->vs_raws.clear();
++            impl->fs_raws.clear();
++            impl->program_cache.clear();
++            impl->disk_cache.InvalidateAll();
++            return;
++        }
++        if (raw.GetProgramType() == ProgramType::VS) {
++            auto [config, setup] = BuildVSConfigFromRaw(raw, driver, accurate_mul);
++            VertexShader vertex{};
++            vertex.shader =
++                impl->programmable_vertex_shaders
++                    .Translate(config, impl->CalcExtraConfig(config, accurate_mul), setup)
++                    .first;
++            if (!vertex.shader) {
++                continue;
++            }
++            if (!config.state.lighting_disable) {
++                vertex.gs_config.emplace(config.state.gs_state);
++            }
++            const u64 gs_hash = vertex.gs_config ? vertex.gs_config->Hash() : 0;
++            impl->vs_raws.emplace(Common::HashCombine(vertex.shader->hash, gs_hash), id);
++            vertex_shaders.emplace(id, vertex);
++        } else {
++            const FSConfig config{raw.GetRawShaderConfig(), true, impl->accurate_color_truncation};
++            impl->fs_raws.emplace(config.Hash(), id);
++            fragment_shaders.emplace(id, config);
++        }
++    }
++
++    const auto& programs = impl->disk_cache.Programs();
++    std::size_t built = 0;
++    for (const ShaderDiskCacheProgram& program : programs) {
++        if (stop_loading) {
++            return;
++        }
++        const auto vertex = vertex_shaders.find(program.vertex);
++        const auto fragment = fragment_shaders.find(program.fragment);
++        if ((program.vertex != 0 && vertex == vertex_shaders.end()) ||
++            fragment == fragment_shaders.end()) {
++            continue;
++        }
++        Impl::ShaderTuple shaders{.fs_hash = fragment->second.Hash()};
++        ProgrammableVertexShaders::Shader* shader = nullptr;
++        const PicaFixedGSConfig* gs_config = nullptr;
++        if (program.vertex != 0) {
++            shader = vertex->second.shader;
++            shaders.vs_hash = shader->hash;
++            if (vertex->second.gs_config) {
++                gs_config = &*vertex->second.gs_config;
++                shaders.gs_hash = gs_config->Hash();
++            }
++        }
++        const u64 unique_identifier = shaders.GetConfigHash();
++        const auto [entry, missing] = impl->program_cache.try_emplace(unique_identifier);
++        if (missing) {
++            entry->second = Impl::CachedProgram{
++                impl->LinkProgram(shader, gs_config, fragment->second, {})};
++            impl->disk_cache.SaveDumpToFile(unique_identifier, entry->second.program.handle,
++                                            accurate_mul);
++        }
++        if (callback) {
++            callback(VideoCore::LoadCallbackStage::Build, ++built, programs.size(), "Shader");
++        }
++    }
++}
++
+ void ShaderProgramManager::LoadDiskCache(const std::atomic_bool& stop_loading,
+                                          const VideoCore::DiskResourceLoadCallback& callback,
+                                          bool accurate_mul) {
+@@ -605,7 +754,7 @@ void ShaderProgramManager::LoadDiskCache(const std::atomic_bool& stop_loading,
+             const auto decomp{decompiled_map.find(unique_identifier)};
+ 
+             // Only load the program if its sanitize_mul setting matches
+-            if (decomp->second.sanitize_mul != accurate_mul) {
++            if (decomp == decompiled_map.end() || decomp->second.sanitize_mul != accurate_mul) {
+                 continue;
+             }
+ 
+@@ -640,9 +789,8 @@ void ShaderProgramManager::LoadDiskCache(const std::atomic_bool& stop_loading,
+         precompiled_cache_altered = true;
+         load_all_raws = true;
+     }
+-    // TODO(SachinV): Skip loading raws until we implement a proper way to link non-seperable
+-    // shaders.
+     if (!impl->separable) {
++        BuildPrograms(raws, stop_loading, callback, accurate_mul);
+         return;
+     }
+ 
+diff --git a/src/video_core/renderer_opengl/gl_shader_manager.h b/src/video_core/renderer_opengl/gl_shader_manager.h
+index 396c047..c4ab0c5 100644
+--- a/src/video_core/renderer_opengl/gl_shader_manager.h
++++ b/src/video_core/renderer_opengl/gl_shader_manager.h
+@@ -24,6 +24,7 @@ namespace OpenGL {
+ 
+ class Driver;
+ class OpenGLState;
++class ShaderDiskCacheRaw;
+ 
+ enum UniformBindings {
+     VSPicaData = 0,
+@@ -52,7 +53,8 @@ public:
+ 
+     void UseFragmentShader(const Pica::RegsInternal& config, const Pica::Shader::UserConfig& user);
+ 
+-    void ApplyTo(OpenGLState& state, bool accurate_mul);
++    void ApplyTo(OpenGLState& state, const Pica::RegsInternal& regs, const Pica::ShaderSetup& setup,
++                 const Pica::Shader::UserConfig& user, bool accurate_mul);
+ 
+     /// Returns true if the program that was applied last reads its vertex uniforms from a slot
+     bool HasUniformSlots() const;
+@@ -60,6 +62,11 @@ public:
+     u64 GetProgramID() const;
+ 
+ private:
++    /// Links the programs of the transferable cache that the precompiled one lacks.
++    void BuildPrograms(const std::vector<ShaderDiskCacheRaw>& raws,
++                       const std::atomic_bool& stop_loading,
++                       const VideoCore::DiskResourceLoadCallback& callback, bool accurate_mul);
++
+     Frontend::EmuWindow& emu_window;
+     const Driver& driver;
+     bool strict_context_required;
+diff --git a/src/video_core/shader/generator/shader_gen.h b/src/video_core/shader/generator/shader_gen.h
+index 05c4481..1710467 100644
+--- a/src/video_core/shader/generator/shader_gen.h
++++ b/src/video_core/shader/generator/shader_gen.h
+@@ -173,6 +173,9 @@ struct ExtraVSConfig {
+  */
+ struct PicaFixedGSConfig : Common::HashableStruct<PicaGSConfigState> {
+     explicit PicaFixedGSConfig(const Pica::RegsInternal& regs);
++    explicit PicaFixedGSConfig(const PicaGSConfigState& gs_state) {
++        state = gs_state;
++    }
+ };
+ 
+ struct ExtraFixedGSConfig {
