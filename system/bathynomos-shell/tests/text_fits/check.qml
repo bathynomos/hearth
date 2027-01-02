@@ -223,8 +223,8 @@ Window {
         }
         const found = item instanceof Rectangle ? [
             {
-                color: item.color,
-                alpha: item.color.a * opacity,
+                colorUnder: ink => colorUnder(item, area, ink, opacity),
+                hides: !item.gradient && item.color.a * opacity === 1,
                 at: common(area, clip)
             }
         ] : item instanceof Backdrop && item.source.toString() !== "" ? [
@@ -236,6 +236,23 @@ Window {
         if (item.clip)
             clip = common(area, clip);
         return found.concat(...under(item).map(child => painted(child, opacity, clip)));
+    }
+
+    // What a rectangle is at the middle of `ink`, along its gradient if it has one.
+    function colorUnder(item, area, ink, opacity) {
+        let color = item.color;
+        if (item.gradient) {
+            const along = item.gradient.orientation === Gradient.Horizontal ? (ink.left + ink.right) / 2 - area.left : (ink.top + ink.bottom) / 2 - area.top;
+            const place = along / (item.gradient.orientation === Gradient.Horizontal ? area.right - area.left : area.bottom - area.top);
+            const stops = Array.from(item.gradient.stops);
+            const next = Math.max(1, stops.findIndex(stop => stop.position >= place));
+            const [from, to] = [stops[next - 1], stops[next]];
+            const share = Math.max(0, Math.min(1, (place - from.position) / (to.position - from.position)));
+            const [a, b] = [Qt.color(from.color), Qt.color(to.color)];
+            const mix = part => a[part] + (b[part] - a[part]) * share;
+            color = Qt.rgba(mix("r"), mix("g"), mix("b"), mix("a"));
+        }
+        return Qt.rgba(color.r, color.g, color.b, color.a * opacity);
     }
 
     function luminance(color) {
@@ -255,12 +272,12 @@ Window {
             const below = layers.slice(0, i).filter(under => !under.ink && holds(under.at, layer.at));
             // `tests/themes.rs` measures that one on each picture.
             const picture = below.map(under => under.picture === true).lastIndexOf(true);
-            if (picture >= 0 && !below.slice(picture).some(under => under.alpha === 1) && layer.ink.color !== Tokens.textPrimary)
+            if (picture >= 0 && !below.slice(picture).some(under => under.hides) && layer.ink.color !== Tokens.textPrimary)
                 fault(`“${layer.ink.text ?? layer.ink.name}” is not in textPrimary over the picture of a theme`);
             const contrasts = grounds.map(ground => {
                 for (const under of below)
                     if (!under.picture)
-                        ground = Qt.tint(ground, Qt.rgba(under.color.r, under.color.g, under.color.b, under.alpha));
+                        ground = Qt.tint(ground, under.colorUnder(layer.at));
                 const [low, high] = [luminance(ground), luminance(layer.ink.color)].sort((a, b) => a - b);
                 return (high + 0.05) / (low + 0.05);
             });
