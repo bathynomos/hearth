@@ -1,0 +1,66 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: mojyack <mojyack@gmail.com>
+Date: Fri, 4 Sep 2026 14:57:29 +0900
+Subject: [PATCH 08/14] arm64: cache: flush before disabling the cache, not
+ after
+
+dcache_disable() clears SCTLR C and M and only then does the set/way
+flush_dcache_all(). That ordering is only safe if the compiler has already
+spilled the link register while the cache was still on: the frame is then a
+dirty line, the sweep writes it back, and the epilogue reads the right value
+out of memory.
+
+clang shrink-wraps the prologue past set_sctlr(), so the frame push happens
+with the cache already off and goes straight to memory, while the stale dirty
+line for that address is still sitting in the cache. The following dc cisw
+sweep writes the stale line back on top of it, the epilogue reloads the
+clobbered pair and returns into whatever the stack slot used to hold.
+
+On the Nintendo Switch this killed the handover to Linux, from
+cleanup_before_linux(), immediately after "Starting kernel ...":
+
+  "Synchronous Abort" handler, esr 0x02000000
+  elr: 00000000ffce2d50 lr : 00000000ffce2d50
+
+EC 0 with IL set is an attempt to execute 0x00000000, elr equal to lr is a
+ret rather than a branch, and the address is U-Boot's own bootm_headers in
+BSS - a leftover pointer from the bootm call chain, resurrected out of the
+cache and used as a return address.
+
+Do what the CMO_BY_VA_ONLY branch already did, and for the same reason its
+comment gave: flush while the cache is still enabled, so the stack stays
+coherent across the switch. Nothing stores to memory between the flush and
+the SCTLR write, so no dirty line can survive it, and the two paths become
+identical.
+
+Signed-off-by: mojyack <mojyack.shadow@gmail.com>
+---
+ arch/arm/cpu/armv8/cache_v8.c | 12 ++----------
+ 1 file changed, 2 insertions(+), 10 deletions(-)
+
+diff --git a/arch/arm/cpu/armv8/cache_v8.c b/arch/arm/cpu/armv8/cache_v8.c
+index ad232435..0714447b 100644
+--- a/arch/arm/cpu/armv8/cache_v8.c
++++ b/arch/arm/cpu/armv8/cache_v8.c
+@@ -964,19 +964,11 @@ void dcache_disable(void)
+ 	if (!(sctlr & CR_C))
+ 		return;
+ 
+-	if (IS_ENABLED(CONFIG_CMO_BY_VA_ONLY)) {
+-		/*
+-		 * When invalidating by VA, do it *before* turning the MMU
+-		 * off, so that at least our stack is coherent.
+-		 */
+-		flush_dcache_all();
+-	}
++	/* Flush *before* turning the MMU off, so our stack stays coherent */
++	flush_dcache_all();
+ 
+ 	set_sctlr(sctlr & ~(CR_C|CR_M));
+ 
+-	if (!IS_ENABLED(CONFIG_CMO_BY_VA_ONLY))
+-		flush_dcache_all();
+-
+ 	__asm_invalidate_tlb_all();
+ }
+ 

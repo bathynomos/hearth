@@ -6,7 +6,7 @@
 //! real one of a built-in panel, which the `Panels` singleton gives. `Icon` draws a vendored
 //! Phosphor icon and `ButtonGlyph` a vendored Kenney button glyph, whose path
 //! data the `Icons` and `Glyphs` singletons serve. `Wordmark` draws the logo and
-//! `LogoBall` its O, those of [`logo`]. The components that several
+//! `LogoBall` its O, those of [`logo`]. `QrCode` draws a code that a phone scans. The components that several
 //! programs use are here too (ADR 0042), with the on-screen keyboard, whose
 //! state is [`text_entry`]. `avatars` lists the pictures of the players'
 //! profiles, which the image installs as files. [`sounds`] holds the vendored
@@ -24,6 +24,8 @@ pub mod logo;
 pub mod navigation;
 #[cfg(feature = "qt")]
 mod panels_bridge;
+#[cfg(feature = "qt")]
+pub mod qr_codes;
 pub mod sounds;
 mod svg;
 pub mod text_entry;

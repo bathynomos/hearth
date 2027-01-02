@@ -6,7 +6,7 @@ use std::fs;
 
 use anyhow::{Context, Result, bail};
 use bathynomos_release::arch::Arch;
-use bathynomos_release::files::{self, ReleaseFiles, medium_name};
+use bathynomos_release::files::{self, FAMILIES, ReleaseFiles, UpdateFiles, image_id, medium_name};
 use clap::Subcommand;
 
 use crate::{image, installer, recreate_dir, repo_root, update};
@@ -27,16 +27,20 @@ enum Step {
     Pack {
         /// Version of the update.
         version: String,
+        /// Family of machines whose image the update is for, as in `cargo xtask update`. It has
+        /// no medium: each of its machines starts from a card of its own.
+        #[arg(long, value_name = "NAME", value_parser = FAMILIES)]
+        family: Option<String>,
     },
 }
 
 pub fn run(args: &Args) -> Result<()> {
     match &args.step {
-        Step::Pack { version } => pack(version),
+        Step::Pack { version, family } => pack(version, family.as_deref()),
     }
 }
 
-fn pack(version: &str) -> Result<()> {
+fn pack(version: &str, family: Option<&str>) -> Result<()> {
     let root = repo_root();
     let release = root.join("out/release");
     recreate_dir(&release)?;
@@ -48,14 +52,21 @@ fn pack(version: &str) -> Result<()> {
                 .with_context(|| format!("failed to copy {name}"))?;
         }
     }
-    let medium = release.join("medium.raw");
-    let built = image::output_dir(&root, None, update::BUILD);
-    installer::make(&built.join("bathynomos.raw"), &medium)?;
-    files::compress(&medium, &release.join(medium_name(version, Arch::HOST)))?;
-    fs::remove_file(&medium).with_context(|| format!("failed to remove {}", medium.display()))?;
+    if family.is_none() {
+        let medium = release.join("medium.raw");
+        let built = image::output_dir(&root, None, update::BUILD);
+        installer::make(&built.join("bathynomos.raw"), &medium)?;
+        files::compress(&medium, &release.join(medium_name(version, Arch::HOST)))?;
+        fs::remove_file(&medium)
+            .with_context(|| format!("failed to remove {}", medium.display()))?;
+    }
 
     let names = files::file_names(&release)?;
-    ReleaseFiles::find(&names, version, Arch::HOST)?;
+    if family.is_some() {
+        UpdateFiles::find(&names, &image_id(family), version, Arch::HOST)?;
+    } else {
+        ReleaseFiles::find(&names, version, Arch::HOST)?;
+    }
     for name in &names {
         let size = fs::metadata(release.join(name))?.len();
         if size > MAX_FILE_SIZE {

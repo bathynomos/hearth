@@ -1,0 +1,48 @@
+From: The BathynomOS Authors
+Subject: [PATCH] soc/tegra: start again by itself after a panic
+
+A version of BathynomOS on trial that panics has to restart without anyone:
+its boot loader counts the attempts, then starts the previous version. Two
+things prevent it.
+
+The mark that tells hekate about a panic makes it show a message and wait for a
+button. The kernel's last messages stay in ramoops without it.
+
+The restart to hekate is prepared by a reboot notifier, which a panic does not
+call, so that a Tegra210 restarts to its own boot loader. Prepare it from the
+start; the notifier still changes it for a restart that asks for something else.
+---
+diff --git a/drivers/soc/tegra/pmc.c b/drivers/soc/tegra/pmc.c
+index 1627f8c2..f249f6b9 100644
+--- a/drivers/soc/tegra/pmc.c
++++ b/drivers/soc/tegra/pmc.c
+@@ -4540,7 +4540,6 @@ static const struct tegra_pmc_soc tegra210_pmc_soc = {
+ 	.has_blink_output = true,
+ 	.has_usb_sleepwalk = true,
+ 	.has_single_mmio_aperture = true,
+-	.has_panic_notifier = true,
+ 	.has_bootrom_command = true,
+ };
+ 
+@@ -4603,7 +4602,6 @@ static const struct tegra_pmc_soc tegra210b01_pmc_soc = {
+ 	.has_blink_output = true,
+ 	.has_usb_sleepwalk = true,
+ 	.has_single_mmio_aperture = true,
+-	.has_panic_notifier = true,
+ 	.has_bootrom_command = true,
+ };
+ 
+diff --git a/drivers/soc/tegra/r2p-tegra.c b/drivers/soc/tegra/r2p-tegra.c
+index 63c2654a..8a127e0a 100644
+--- a/drivers/soc/tegra/r2p-tegra.c
++++ b/drivers/soc/tegra/r2p-tegra.c
+@@ -456,6 +456,9 @@ static int tegra_r2p_driver_probe(struct platform_device *pdev)
+ 		return err;
+ 	}
+ 
++	/* A panic restarts without the reboot notifiers: be ready for it. */
++	tegra_r2p_setup(state, NULL);
++
+ 	return 0;
+ }
+ 

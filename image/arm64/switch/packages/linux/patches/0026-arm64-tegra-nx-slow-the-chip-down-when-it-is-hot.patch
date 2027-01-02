@@ -1,0 +1,88 @@
+From: The BathynomOS Authors
+Subject: [PATCH] arm64: tegra: nx: slow the chip down when it is hot
+
+Above its warm temperatures the chip only had the fan until the shutdown.
+Lower the clock of the GPU from 85 C on Tegra210B01, where the processor
+already slows, and the clocks of both from 89 C on Tegra210.
+
+On Tegra210 the zones "cpu" and "gpu" name the same sensor, the diode of the
+chip, and the kernel gives a sensor to one zone only: "gpu" never exists. So
+the passive trip of "cpu" slows both.
+---
+ arch/arm64/boot/dts/nvidia/tegra210-nx.dtsi    |  8 ++++++++
+ arch/arm64/boot/dts/nvidia/tegra210b01-nx.dtsi | 12 ++++++++++++
+ 2 files changed, 20 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/nvidia/tegra210-nx.dtsi b/arch/arm64/boot/dts/nvidia/tegra210-nx.dtsi
+index 11b20fd95..da556f25d 100644
+--- a/arch/arm64/boot/dts/nvidia/tegra210-nx.dtsi
++++ b/arch/arm64/boot/dts/nvidia/tegra210-nx.dtsi
+@@ -54,6 +54,7 @@ cpus {
+ 
+ 		cpu@0 {
+ 			enable-method = "psci";
++			#cooling-cells = <2>;
+ 			vdd-cpu-supply = <&cpu_max_reg>;
+ 		};
+ 
+@@ -85,6 +86,7 @@ gpu@57000000 {
+ 		status = "okay";
+ 		vdd-supply = <&gpu_max_reg>;
+ 		nvidia,gpu-max-freq-khz = <768000>;
++		#cooling-cells = <2>;
+ 	};
+ 
+ 	pcie@1003000 {
+@@ -1063,6 +1065,12 @@ map6 {
+ 					cooling-device = <&fan 4 4>;
+ 					trip = <&cpu_floor_trip0>;
+ 				};
++
++				map7 {
++					cooling-device = <&{/cpus/cpu@0} THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
++							 <&{/gpu@57000000} THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
++					trip = <&cpu_throttle>;
++				};
+ 			};
+ 		};
+ 
+diff --git a/arch/arm64/boot/dts/nvidia/tegra210b01-nx.dtsi b/arch/arm64/boot/dts/nvidia/tegra210b01-nx.dtsi
+index 529b256b0..197cf4c6f 100644
+--- a/arch/arm64/boot/dts/nvidia/tegra210b01-nx.dtsi
++++ b/arch/arm64/boot/dts/nvidia/tegra210b01-nx.dtsi
+@@ -454,6 +454,7 @@ gpu@57000000 {
+ 		status = "okay";
+ 		vdd-supply = <&gpu_max_reg>;
+ 		nvidia,gpu-max-freq-khz = <768000>;
++		#cooling-cells = <2>;
+ 	};
+ 
+ 	gpio-keys {
+@@ -1545,6 +1546,12 @@ gpu-thermal {
+ 			polling-delay = <500>;
+ 
+ 			trips {
++				gpu_trip_throttle: throttle {
++					temperature = <85000>;
++					hysteresis = <3000>;
++					type = "passive";
++				};
++
+ 				gpu_fan_trip0: fan-trip0 {
+ 					temperature = <42000>;
+ 					hysteresis = <3000>;
+@@ -1601,6 +1608,11 @@ map-fan4 {
+ 					cooling-device = <&fan 5 5>;
+ 					trip = <&gpu_fan_trip4>;
+ 				};
++
++				map-throttle {
++					cooling-device = <&{/gpu@57000000} THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
++					trip = <&gpu_trip_throttle>;
++				};
+ 			};
+ 		};
+ 
+-- 
+2.43.0
+

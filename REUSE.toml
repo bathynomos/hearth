@@ -260,6 +260,35 @@ precedence = "override"
 SPDX-FileCopyrightText = ["The authors named in each patch", "2026 The BathynomOS Authors"]
 SPDX-License-Identifier = "GPL-2.0-or-later"
 
+# Changes to Linux, from the authors that each one names, by way of Armada
+# (https://github.com/ETCHDEV/armada, 8c71a6a) but for 0022 to 0027.
+[[annotations]]
+path = "image/arm64/switch/packages/linux/patches/*"
+precedence = "override"
+SPDX-FileCopyrightText = ["The authors named in each patch", "2026 The BathynomOS Authors"]
+SPDX-License-Identifier = "GPL-2.0-only"
+
+# Changes to Mesa, from the same place.
+[[annotations]]
+path = "image/arm64/switch/packages/mesa/patches/*"
+precedence = "override"
+SPDX-FileCopyrightText = ["The authors named in each patch"]
+SPDX-License-Identifier = "MIT"
+
+# Changes to U-Boot, from https://github.com/mojyack/u-boot (48d7b5b) but for 0011 to 0014.
+[[annotations]]
+path = "image/arm64/switch/loaders/patches/*"
+precedence = "override"
+SPDX-FileCopyrightText = ["The authors named in each patch", "2026 The BathynomOS Authors"]
+SPDX-License-Identifier = "GPL-2.0-or-later"
+
+# The sound of the Switch, from the same place as the changes to Linux.
+[[annotations]]
+path = "image/mkosi.profiles/switch/mkosi.extra/usr/share/alsa/ucm2/Tegra/**"
+precedence = "override"
+SPDX-FileCopyrightText = "The Armada contributors"
+SPDX-License-Identifier = "GPL-2.0-or-later"
+
 [[annotations]]
 path = "image/arm64/chromebook/patches/0005-*"
 precedence = "override"

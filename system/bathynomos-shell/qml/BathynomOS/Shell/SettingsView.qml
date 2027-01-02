@@ -476,6 +476,8 @@ Item {
             return qsTr("Look for updates");
         case Shell.AboutRow:
             return qsTr("About");
+        case Shell.ProblemReportRow:
+            return Strings.problemReport;
         case Shell.DeveloperModeRow:
             return qsTr("Developer mode");
         case Shell.EnginesRow:
@@ -563,6 +565,8 @@ Item {
             return qsTr("Update online or from a USB drive.");
         case Shell.LookForUpdatesRow:
             return qsTr("Looks online, in your catalogues too, and tells you when there is an update. Nothing is downloaded until you choose to.");
+        case Shell.ProblemReportRow:
+            return qsTr("Gives your phone a file that helps to find what goes wrong.");
         case Shell.DeveloperModeRow:
             return qsTr("Runs games with engines that you bring.");
         case Shell.EnginesRow:
@@ -794,7 +798,7 @@ Item {
         if (row === Shell.StorageGamesRow)
             return shell.storageGames.length > 0;
         return [Shell.PairHeadphonesRow, Shell.HeadphonesRow, Shell.KeptSavesRow, Shell.ControllerRow, Shell.PlayerOrderRow, Shell.PairControllerRow, Shell.DeviceRow, Shell.MyDevicesRow,
-            Shell.ThemeRow, Shell.LanguageRow, Shell.PhysicalKeyboardRow, Shell.ZoneRow, Shell.DateAndTimeRow, Shell.SystemUpdateRow, Shell.AboutRow, Shell.EnginesRow, Shell.FactoryResetRow].includes(row);
+            Shell.ThemeRow, Shell.LanguageRow, Shell.PhysicalKeyboardRow, Shell.ZoneRow, Shell.DateAndTimeRow, Shell.SystemUpdateRow, Shell.AboutRow, Shell.ProblemReportRow, Shell.EnginesRow, Shell.FactoryResetRow].includes(row);
     }
 
     Component {

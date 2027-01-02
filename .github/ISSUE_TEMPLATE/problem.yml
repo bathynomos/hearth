@@ -62,7 +62,7 @@ body:
     id: result
     attributes:
       label: What happened, and what did you expect?
-      description: Copy the words on the screen, or add a photo of it.
+      description: Copy the words on the screen, or add a photo of it. Do not add the file of Settings > System > Problem report, as everything here is public. Say that you have it, and we tell you whom to send it to.
     validations:
       required: true
   - type: dropdown

@@ -303,9 +303,6 @@ jobs:
           sudo install -D --mode=0755 --target-directory=/usr/bin target/debug/bathynomos-sync
           units=image/mkosi.extra/usr/lib/systemd/user
           sudo install -D --mode=0644 --target-directory=/usr/lib/systemd/user "$units"/bathynomos-sync.*
-          # Here the loader of programs is a link to /lib, which the image does not need.
-          printf '[Service]\nBindReadOnlyPaths=/lib\n' \
-            | sudo install -D --mode=0644 /dev/stdin /etc/systemd/user/bathynomos-sync.service.d/loader.conf
           echo library | sudo install -D --mode=0644 /dev/stdin /var/lib/bathynomos/library
           export XDG_RUNTIME_DIR="/run/user/$(id -u)"
           export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"

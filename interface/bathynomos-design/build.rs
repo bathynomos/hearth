@@ -1,5 +1,5 @@
 //! With the `qt` feature, builds the `BathynomOS.Design` QML module, with the
-//! bridges of `Icons`, `Glyphs`, `Panels`, `Controller` and `TextEntryView`, and exports
+//! bridges of `Icons`, `Glyphs`, `QrCodes`, `Panels`, `Controller` and `TextEntryView`, and exports
 //! it to the crates that depend on this one.
 //!
 //! Qt is found through qmake: `QMAKE`, or `qmake6` or `qmake` on `PATH`.
@@ -28,6 +28,7 @@ fn build_module() -> Result<(), Box<dyn Error>> {
         .qml_file("qml/Metrics.qml")
         .qml_file("qml/PathShape.qml")
         .qml_file("qml/Icon.qml")
+        .qml_file("qml/QrCode.qml")
         .qml_file("qml/ButtonGlyph.qml")
         .qml_file("qml/LogoBall.qml")
         .qml_file("qml/Wordmark.qml")

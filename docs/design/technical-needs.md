@@ -162,7 +162,7 @@ NetworkManager with wpa_supplicant, on the system bus, driven by the shell over 
 - **Never waited for.** No boot target wants NetworkManager or systemd-resolved, which is masked in the initrd. The shell asks the bus to start the first (`StartServiceByName`), again every minute while that fails, and nothing on screen waits for it; NetworkManager starts the second when a network gives name servers. The image adds the activation file of NetworkManager, which the package lacks, and the alias `dbus-org.freedesktop.resolve1.service`. Wanted at boot, both would come before `network.target`, for which logins wait, and one that hangs would hold the first screen. systemd-networkd, which the console does not use, is masked in the initrd too: the state it leaves in `/run`, offline, would keep systemd-timesyncd from ever asking for the time.
 - **No connectivity check.** `[connectivity] enabled=false`: the distribution's package turns on a periodic request to its own server.
 - **No public server, no name given.** The distribution's systemd-resolved falls back on public name servers when a network gives none (`FallbackDNS=` clears them), and NetworkManager would take the console's name from the network (`hostname-mode=none`).
-- **No listening service.** systemd-resolved's LLMNR and multicast DNS are off, under the rule of [ADR 0020](../adr/0020-offline-first-and-player-engines.md) that nothing of the console listens.
+- **No listening service.** systemd-resolved's LLMNR and multicast DNS are off, under the rule of [ADR 0020](../adr/0020-offline-first-and-player-engines.md) that nothing of the console listens, but for what a player opens: `bathynomos-sync` while a device is paired or being added ([ADR 0070](../adr/0070-one-home-of-paired-devices.md)), and `bathynomos-logs` while [Problem report](content.md#problem-report) shows a code ([ADR 0112](../adr/0112-the-logs-by-a-phone.md)).
 - **polkit.** For the session user, without a prompt: `org.freedesktop.NetworkManager.enable-disable-wifi`, `network-control`, `wifi.scan` and `settings.modify.system`.
 - **Saved networks** are system connections, in files that only root reads, on the state partition; a factory reset deletes them with it. They are not encrypted, and the polkit rule lets the processes of the player's session read them, passwords included, through NetworkManager; a game's sandbox does not reach the system bus. The log holds no network name.
 - **No secret agent.** The shell registers none, so that a password NetworkManager wants outside a join fails silently. A join passes the password with the connection.
@@ -198,11 +198,19 @@ The kernel command line holds `bathynomos.installer` when the installer profile 
 
 ### polkit rules
 
-For the session user, without a prompt: logind power and inhibitors (already granted to the active local session; verified only in the documentation); timedated `set-time` and `set-timezone`; NetworkManager's `settings.modify.system` ([Network](#network)); localed `set-locale`; `org.freedesktop.systemd1.manage-units` limited to `bathynomos-update-prepare.service` and `systemd-factory-reset-request.service`, and to restarting and stopping `systemd-timesyncd.service`; `bathynomos-install@.service`, which refuses to start outside the installer ([ADR 0028](../adr/0028-updates-and-installation-by-systemd.md)); udisks2's own policy already lets the active local session mount removable drives. State: `usr/share/polkit-1/rules.d/50-bathynomos.rules` holds all of them.
+For the session user, without a prompt: logind power and inhibitors (already granted to the active local session; verified only in the documentation); timedated `set-time` and `set-timezone`; NetworkManager's `settings.modify.system` ([Network](#network)); localed `set-locale`; `org.freedesktop.systemd1.manage-units` limited to `bathynomos-update-prepare.service` and `systemd-factory-reset-request.service`, to restarting and stopping `systemd-timesyncd.service`, and to stopping `bathynomos-logs.service`; `bathynomos-install@.service`, which refuses to start outside the installer ([ADR 0028](../adr/0028-updates-and-installation-by-systemd.md)); udisks2's own policy already lets the active local session mount removable drives. State: `usr/share/polkit-1/rules.d/50-bathynomos.rules` holds all of them.
 
 ### Log size
 
-journald keeps the shell's and the game host's logs under a size limit, so that logs never take the space of games and saves; no screen shows them ([content.md](content.md#storage), [review-checklist.md](review-checklist.md)). State: in the image: persistent logs, at most 256 MB.
+journald keeps the shell's and the game host's logs under a size limit, so that logs never take the space of games and saves; no screen shows them ([content.md](content.md#storage), [review-checklist.md](review-checklist.md)). State: in the image: persistent logs, which outlive a restart, at most 256 MB.
+
+### Logs for a phone
+
+[Problem report](content.md#problem-report) offers the logs of the last five starts at an address of the local network, which its code holds. `bathynomos-logs` prepares the file, takes out of it what tells of a person or of one console, and serves it for ten minutes at most. The shell starts it by connecting to its socket, `/run/bathynomos-logs`, and ends it by leaving. State: decided by [ADR 0112](../adr/0112-the-logs-by-a-phone.md); in the image. The level 3 scenario `problem-report` takes the file with the code that the screen shows; unverified with a phone.
+
+### Clocks and temperatures
+
+While a game runs, the shell logs every ten seconds the clocks of the processor and of the graphics, with their limits, and the temperatures, from the generic files of the kernel ([ADR 0112](../adr/0112-the-logs-by-a-phone.md)). No screen shows them. State: in the image; unverified on real machines.
 
 ## Library and packages
 

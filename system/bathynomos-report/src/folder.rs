@@ -14,6 +14,9 @@ const REPORT: &str = "report.toml";
 const JOURNAL: &str = "journal.export";
 const CORE_DUMPS: &str = "crashes";
 
+/// The start that the kernel is in.
+const BOOT_ID: &str = "/proc/sys/kernel/random/boot_id";
+
 pub struct Folder {
     path: PathBuf,
     /// The last entry of the journal that was written.
@@ -22,14 +25,17 @@ pub struct Folder {
 
 impl Folder {
     /// Makes the folder of a new report in `drive`: a number, which follows the last one
-    /// whatever the clock says, then `label`.
-    pub fn create(drive: &Path, label: &str) -> anyhow::Result<Self> {
+    /// whatever the clock says, then `label`. The oldest reports go until `reserve` bytes are
+    /// free, or none is left.
+    pub fn create(drive: &Path, label: &str, reserve: u64) -> anyhow::Result<Self> {
         let context = || format!("cannot use {}", drive.display());
-        let mut last = 0;
-        for entry in fs::read_dir(drive).with_context(context)? {
-            let name = entry.with_context(context)?.file_name();
-            let number = name.to_str().and_then(|name| name.split('-').next());
-            last = last.max(number.and_then(|number| number.parse().ok()).unwrap_or(0));
+        let numbered = numbered(drive)?;
+        let last = numbered.last().map_or(0, |(number, _)| *number);
+        for (_, oldest) in numbered.iter().filter(|(_, folder)| is_report(folder)) {
+            if room(drive)? >= reserve {
+                break;
+            }
+            remove(oldest)?;
         }
         let path = drive.join(format!("{:03}-{label}", last + 1));
         fs::create_dir(&path).with_context(|| format!("cannot create {}", path.display()))?;
@@ -91,17 +97,18 @@ impl Folder {
         Ok(())
     }
 
-    /// Copies the core dumps of `from` that this account may read, the session's, and that
-    /// are not there yet. One that would leave less than `reserve` bytes on the drive for the
-    /// rest of the report is left out.
-    pub fn copy_core_dumps(&self, from: &Path, reserve: u64) -> anyhow::Result<()> {
+    /// Copies the core dumps of `from` that this account may read, the session's, that are of
+    /// the start `boot` and that are not there yet. One that would leave less than `reserve`
+    /// bytes on the drive for the rest of the report is left out.
+    pub fn copy_core_dumps(&self, from: &Path, boot: &str, reserve: u64) -> anyhow::Result<()> {
         let to = self.path.join(CORE_DUMPS);
         let mut failures = Vec::new();
         for entry in fs::read_dir(from).into_iter().flatten().flatten() {
             // systemd-coredump gives a dump its name once it is whole.
             let name = fat_name(&entry.file_name().to_string_lossy());
             let readable = File::open(entry.path()).is_ok();
-            if name.starts_with('.') || !readable || to.join(&name).exists() {
+            let of_this_start = name.contains(boot);
+            if name.starts_with('.') || !of_this_start || !readable || to.join(&name).exists() {
                 continue;
             }
             if let Err(error) = copy(&entry.path(), &to, &name, reserve) {
@@ -111,6 +118,50 @@ impl Folder {
         ensure!(failures.is_empty(), failures.join("; "));
         Ok(())
     }
+}
+
+/// Removes every report of `drive`, and nothing else.
+pub fn remove_reports(drive: &Path) -> anyhow::Result<()> {
+    numbered(drive)?
+        .iter()
+        .filter(|(_, folder)| is_report(folder))
+        .try_for_each(|(_, report)| remove(report))
+}
+
+/// What `drive` holds whose name starts with a number, in the order of these.
+fn numbered(drive: &Path) -> anyhow::Result<Vec<(u32, PathBuf)>> {
+    let context = || format!("cannot use {}", drive.display());
+    let mut numbered = Vec::new();
+    for entry in fs::read_dir(drive).with_context(context)? {
+        let entry = entry.with_context(context)?;
+        let name = entry.file_name();
+        let number = name.to_str().and_then(|name| name.split('-').next());
+        if let Some(number) = number.and_then(|number| number.parse().ok()) {
+            numbered.push((number, entry.path()));
+        }
+    }
+    numbered.sort_unstable();
+    Ok(numbered)
+}
+
+fn is_report(folder: &Path) -> bool {
+    folder.join(REPORT).is_file()
+}
+
+fn remove(report: &Path) -> anyhow::Result<()> {
+    fs::remove_dir_all(report).with_context(|| format!("cannot remove {}", report.display()))
+}
+
+/// The start that the system is in, as systemd-coredump writes it in the name of a dump.
+pub fn this_boot() -> anyhow::Result<String> {
+    let boot = fs::read_to_string(BOOT_ID).with_context(|| format!("cannot read {BOOT_ID}"))?;
+    Ok(boot.trim().replace('-', ""))
+}
+
+/// The bytes that are free where `path` is.
+fn room(path: &Path) -> anyhow::Result<u64> {
+    let drive = rustix::fs::statvfs(path).context("cannot ask for the room left")?;
+    Ok(drive.f_bavail * drive.f_frsize)
 }
 
 /// The cursor of the last of `entries`, each of which starts with its own.
@@ -129,9 +180,8 @@ fn fat_name(name: &str) -> String {
 
 fn copy(dump: &Path, to: &Path, name: &str, reserve: u64) -> anyhow::Result<()> {
     fs::create_dir_all(to).with_context(|| format!("cannot create {}", to.display()))?;
-    let drive = rustix::fs::statvfs(to).context("cannot ask for the room left")?;
     ensure!(
-        fs::metadata(dump)?.len() + reserve <= drive.f_bavail * drive.f_frsize,
+        fs::metadata(dump)?.len() + reserve <= room(to)?,
         "no room for {name}"
     );
     replace(&to.join(name), |new| fs::copy(dump, new).map(drop))
@@ -165,18 +215,52 @@ mod tests {
     fn a_report_follows_the_last_one() -> anyhow::Result<()> {
         let drive = tempfile::tempdir()?;
         fs::create_dir(drive.path().join("System Volume Information"))?;
-        let first = Folder::create(drive.path(), "jupiter")?;
+        let first = Folder::create(drive.path(), "jupiter", 0)?;
         assert_eq!(first.path(), drive.path().join("001-jupiter"));
         fs::rename(first.path(), drive.path().join("011-jupiter"))?;
-        let next = Folder::create(drive.path(), "unknown")?;
+        let next = Folder::create(drive.path(), "unknown", 0)?;
         assert_eq!(next.path(), drive.path().join("012-unknown"));
+        Ok(())
+    }
+
+    #[test]
+    fn the_oldest_reports_make_room_for_a_new_one() -> anyhow::Result<()> {
+        let drive = tempfile::tempdir()?;
+        fs::create_dir(drive.path().join("2026-holidays"))?;
+        for _ in 0..2 {
+            Folder::create(drive.path(), "machine", 0)?.write_report(&toml::toml! { value = 1 })?;
+        }
+        let next = Folder::create(drive.path(), "machine", u64::MAX)?;
+        assert_eq!(next.path(), drive.path().join("2029-machine"));
+        let mut names: Vec<_> = fs::read_dir(drive.path())?
+            .map(|entry| entry.map(|entry| entry.file_name()))
+            .collect::<Result<_, _>>()?;
+        names.sort();
+        assert_eq!(names, ["2026-holidays", "2029-machine"]);
+        Ok(())
+    }
+
+    #[test]
+    fn the_reports_are_removed_and_nothing_else() -> anyhow::Result<()> {
+        let drive = tempfile::tempdir()?;
+        fs::create_dir(drive.path().join("2026-holidays"))?;
+        fs::create_dir(drive.path().join("bootloader"))?;
+        for _ in 0..2 {
+            Folder::create(drive.path(), "machine", 0)?.write_report(&toml::toml! { value = 1 })?;
+        }
+        remove_reports(drive.path())?;
+        let mut names: Vec<_> = fs::read_dir(drive.path())?
+            .map(|entry| entry.map(|entry| entry.file_name()))
+            .collect::<Result<_, _>>()?;
+        names.sort();
+        assert_eq!(names, ["2026-holidays", "bootloader"]);
         Ok(())
     }
 
     #[test]
     fn a_report_is_replaced_whole() -> anyhow::Result<()> {
         let drive = tempfile::tempdir()?;
-        let folder = Folder::create(drive.path(), "machine")?;
+        let folder = Folder::create(drive.path(), "machine", 0)?;
         for value in [1, 2] {
             folder.write_report(&toml::toml! { value = value })?;
         }
@@ -190,7 +274,7 @@ mod tests {
     #[test]
     fn the_journal_goes_on_after_its_last_entry() -> anyhow::Result<()> {
         let drive = tempfile::tempdir()?;
-        let mut folder = Folder::create(drive.path(), "machine")?;
+        let mut folder = Folder::create(drive.path(), "machine", 0)?;
         folder.append_entries(b"__CURSOR=a\nMESSAGE=1\n\n__CURSOR=b\nMESSAGE=2\n\n")?;
         assert_eq!(folder.cursor.as_deref(), Some("b"));
         folder.append_entries(b"")?;
@@ -205,17 +289,21 @@ mod tests {
     fn whole_core_dumps_are_copied_once() -> anyhow::Result<()> {
         let drive = tempfile::tempdir()?;
         let dumps = tempfile::tempdir()?;
-        let folder = Folder::create(drive.path(), "machine")?;
-        folder.copy_core_dumps(&dumps.path().join("missing"), 0)?;
-        let dump = dumps.path().join("core.Game\\x2eexe.zst");
+        let folder = Folder::create(drive.path(), "machine", 0)?;
+        folder.copy_core_dumps(&dumps.path().join("missing"), "b1", 0)?;
+        let dump = dumps.path().join("core.Game\\x2eexe.1000.b1.7.zst");
         fs::write(&dump, "first")?;
-        fs::write(dumps.path().join(".#core.shell.zst"), "unfinished")?;
-        folder.copy_core_dumps(dumps.path(), 0)?;
+        fs::write(
+            dumps.path().join(".#core.shell.1000.b1.7.zst"),
+            "unfinished",
+        )?;
+        fs::write(dumps.path().join("core.shell.1000.b0.7.zst"), "last start")?;
+        folder.copy_core_dumps(dumps.path(), "b1", 0)?;
         fs::write(&dump, "second")?;
-        folder.copy_core_dumps(dumps.path(), 0)?;
+        folder.copy_core_dumps(dumps.path(), "b1", 0)?;
         let copies = folder.path().join(CORE_DUMPS);
         assert_eq!(fs::read_dir(&copies)?.count(), 1);
-        let copy = fs::read_to_string(copies.join("core.Game_x2eexe.zst"))?;
+        let copy = fs::read_to_string(copies.join("core.Game_x2eexe.1000.b1.7.zst"))?;
         assert_eq!(copy, "first");
         Ok(())
     }
@@ -224,10 +312,14 @@ mod tests {
     fn a_core_dump_leaves_room_for_the_rest() -> anyhow::Result<()> {
         let drive = tempfile::tempdir()?;
         let dumps = tempfile::tempdir()?;
-        let folder = Folder::create(drive.path(), "machine")?;
-        fs::write(dumps.path().join("core.shell.zst"), "dump")?;
-        let error = folder.copy_core_dumps(dumps.path(), u64::MAX / 2).err();
-        assert!(error.is_some_and(|error| error.to_string() == "no room for core.shell.zst"));
+        let folder = Folder::create(drive.path(), "machine", 0)?;
+        fs::write(dumps.path().join("core.shell.1000.b1.7.zst"), "dump")?;
+        let error = folder
+            .copy_core_dumps(dumps.path(), "b1", u64::MAX / 2)
+            .err();
+        assert!(
+            error.is_some_and(|error| error.to_string() == "no room for core.shell.1000.b1.7.zst")
+        );
         assert_eq!(fs::read_dir(folder.path().join(CORE_DUMPS))?.count(), 0);
         Ok(())
     }

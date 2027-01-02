@@ -128,6 +128,7 @@ QtObject {
     readonly property real chevronOffset: 12 * unit
     readonly property real panelValueMaxWidth: 230 * unit
     readonly property real emptyStateIcon: 96 * unit
+    readonly property real qrCode: 640 * unit
     readonly property real buttonHeight: (narrow ? 68 : 80) * unit
     readonly property real buttonMinWidth: 280 * unit
     readonly property real buttonStackWidth: 440 * unit

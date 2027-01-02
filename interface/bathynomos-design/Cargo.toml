@@ -11,12 +11,13 @@ links = "bathynomos-design"
 [features]
 default = ["qt"]
 # The QML module, and what converts to the types of Qt.
-qt = ["dep:cxx", "dep:cxx-qt", "dep:cxx-qt-lib", "dep:cxx-qt-build", "dep:bathynomos-qt-build"]
+qt = ["dep:cxx", "dep:cxx-qt", "dep:cxx-qt-lib", "dep:cxx-qt-build", "dep:bathynomos-qt-build", "dep:qrcode"]
 
 [dependencies]
 cxx = { version = "1", optional = true }
 cxx-qt = { version = "0.10", optional = true }
 cxx-qt-lib = { version = "0.10", optional = true }
+qrcode = { version = "0.15", default-features = false, features = ["std"], optional = true }
 serde.workspace = true
 unicode-normalization = "0.1"
 

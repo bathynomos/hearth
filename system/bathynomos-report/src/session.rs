@@ -10,11 +10,14 @@ use bathynomos_system::system_units;
 use serde::Serialize;
 use zbus::connection::Builder;
 
+/// Active once the first screen is shown.
+const SHELL: &str = "bathynomos-shell.service";
+
 /// What the programs of the session have reached.
 #[derive(Default, Serialize)]
 pub struct Session {
     /// Seconds from the start of the kernel until each unit of BathynomOS was seen active, by its
-    /// name. The shell is active once the first screen is shown.
+    /// name.
     active_after: BTreeMap<String, u64>,
     /// What `bathynomos-machine` learnt from the drivers, as it wrote it.
     drivers: Option<toml::Table>,
@@ -35,6 +38,11 @@ impl Session {
             written("XDG_RUNTIME_DIR", "bathynomos/machine.toml").or(self.drivers.take());
         self.tests =
             written("HOME", ".local/state/bathynomos/self-test.toml").or(self.tests.take());
+    }
+
+    /// Whether the shell has shown its first screen.
+    pub fn has_first_screen(&self) -> bool {
+        self.active_after.contains_key(SHELL)
     }
 }
 

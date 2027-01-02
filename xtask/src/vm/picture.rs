@@ -7,7 +7,7 @@ use std::fs::{self, File};
 use std::io::{BufReader, Write};
 use std::path::Path;
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use bathynomos_test_ps1::two_discs;
 use png::{BitDepth, ColorType};
 
@@ -289,6 +289,20 @@ impl Picture {
             orientation: output.panel_orientation.unwrap_or(PanelOrientation::Normal),
             pixels: pixels.to_vec(),
         })
+    }
+
+    /// The text of the code that it shows, as a phone reads it.
+    pub fn code(&self) -> Result<String> {
+        let mut prepared =
+            rqrr::PreparedImage::prepare_from_greyscale(self.width, self.height, |x, y| {
+                let [red, green, blue] = self.pixels[y * self.width + x].map(u16::from);
+                ((red + green + blue) / 3) as u8
+            });
+        let grids = prepared.detect_grids();
+        let [code] = grids.as_slice() else {
+            bail!("it shows {} codes", grids.len());
+        };
+        Ok(code.decode().context("its code cannot be read")?.1)
     }
 
     /// Writes the picture as a PNG file, as QEMU dumped it.

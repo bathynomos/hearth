@@ -192,6 +192,9 @@ impl SharedNetwork {
     }
 }
 
+/// The network of a machine alone, for QEMU.
+pub const CABLE: &str = "cable";
+
 /// Everything that varies between VM runs.
 pub struct Config<'a> {
     pub arch: Arch,
@@ -384,7 +387,7 @@ pub fn args(config: &Config<'_>) -> Vec<String> {
     if config.cable {
         let video = video::written(video::SERVER);
         let mut network = format!(
-            "user,id=cable,restrict=on,guestfwd=tcp:{SERVER}-cmd:echo {GREETING},\
+            "user,id={CABLE},restrict=on,guestfwd=tcp:{SERVER}-cmd:echo {GREETING},\
              guestfwd=tcp:{VIDEO_SERVER}-cmd:echo {video}"
         );
         if let Some(command) = config.server {
@@ -392,7 +395,7 @@ pub fn args(config: &Config<'_>) -> Vec<String> {
             network += &format!(",guestfwd=tcp:{address}:443-cmd:{}", escape(command));
         }
         push("-netdev", network);
-        push("-device", "virtio-net-pci,netdev=cable,romfile=".to_owned());
+        push("-device", format!("virtio-net-pci,netdev={CABLE},romfile="));
     }
     if let Some(network) = config.shared {
         for netdev in network.netdevs() {

@@ -2853,6 +2853,58 @@
     </message>
 </context>
 <context>
+    <name>ProblemReportStage</name>
+    <message>
+        <source>Back</source>
+        <translation>Назад</translation>
+    </message>
+    <message>
+        <source>This file tells what the console did lately. Download it, then send it to whoever helps you.</source>
+        <translation>В этом файле записано, что консоль делала в последнее время. Загрузите его и отправьте тому, кто вам помогает.</translation>
+    </message>
+    <message>
+        <source>Download the file</source>
+        <extracomment>A button of the page that the phone opens.</extracomment>
+        <translation>Загрузить файл</translation>
+    </message>
+    <message>
+        <source>The code has expired</source>
+        <translation>Срок действия кода истёк</translation>
+    </message>
+    <message>
+        <source>The file couldn&apos;t be prepared</source>
+        <translation>Не удалось подготовить файл</translation>
+    </message>
+    <message>
+        <source>Connect the console first: in Settings, choose Network. A code then shows here.</source>
+        <translation>Сначала подключите консоль: в настройках выберите «Сеть». После этого здесь появится код.</translation>
+    </message>
+    <message>
+        <source>The file can no longer be downloaded with it.</source>
+        <translation>Загрузить файл с его помощью больше нельзя.</translation>
+    </message>
+    <message>
+        <source>Something went wrong on this console. Try again.</source>
+        <translation>На этой консоли что-то пошло не так. Повторите попытку.</translation>
+    </message>
+    <message>
+        <source>Scan the code with a phone that is on the same network as the console. It downloads a file about what the console did lately, and you choose who gets it.</source>
+        <translation>Отсканируйте код телефоном, который подключён к той же сети, что и консоль. Он загрузит файл о том, что консоль делала в последнее время, а кому его отправить, решаете вы.</translation>
+    </message>
+    <message>
+        <source>Show a new code</source>
+        <translation>Показать новый код</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Повторить</translation>
+    </message>
+    <message>
+        <source>Preparing the file…</source>
+        <translation>Подготовка файла…</translation>
+    </message>
+</context>
+<context>
     <name>ProfilePage</name>
     <message>
         <source>Name</source>
@@ -3801,6 +3853,10 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Looks online, in your catalogues too, and tells you when there is an update. Nothing is downloaded until you choose to.</source>
         <translation>Проверяет обновления в интернете и каталогах и сообщает о них. Без вашего согласия ничего не загружается.</translation>
+    </message>
+    <message>
+        <source>Gives your phone a file that helps to find what goes wrong.</source>
+        <translation>Передаёт на телефон файл, который помогает найти причину неполадки.</translation>
     </message>
     <message>
         <source>Erases games, profiles, saves and settings.</source>
@@ -5400,6 +5456,11 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>Who&apos;s playing?</source>
         <translation>Кто играет?</translation>
+    </message>
+    <message>
+        <source>Problem report</source>
+        <extracomment>A page that gives the player a file, which tells others what went wrong on the console.</extracomment>
+        <translation>Отчёт о проблеме</translation>
     </message>
     <message>
         <source>%L1 of %L2</source>

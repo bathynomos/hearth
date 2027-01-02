@@ -148,7 +148,9 @@ impl Section {
                 SettingsRow::Wifi => conditions.wifi || conditions.wifi_lacks_files,
                 SettingsRow::MyDevices => conditions.home_devices,
                 SettingsRow::OtherNetwork => conditions.networks.is_some(),
-                SettingsRow::LookForUpdates => conditions.wired || conditions.wifi,
+                SettingsRow::LookForUpdates | SettingsRow::Logs => {
+                    conditions.wired || conditions.wifi
+                }
                 SettingsRow::KeptSaves => conditions.kept_saves,
                 SettingsRow::CarriedSaves => conditions.carried_saves,
                 SettingsRow::NewGamesPlace => conditions.places,
@@ -254,6 +256,8 @@ pub enum SettingsRow {
     /// Shows with the hardware for a network.
     LookForUpdates,
     About,
+    /// Offers the logs to a phone; shows with the hardware for a network.
+    Logs,
     DeveloperMode,
     /// Those that the player brings; shows in developer mode.
     Engines,
@@ -311,6 +315,8 @@ pub enum Page {
     /// The date and the time, edited there.
     DateAndTime,
     About,
+    /// The stage that offers the logs.
+    Logs,
     /// The stage of the factory reset, on its safe choice.
     FactoryReset,
 }
@@ -318,7 +324,7 @@ pub enum Page {
 impl SettingsRow {
     /// But for the networks, the controllers, the devices, the headphones, the drives and the
     /// disks.
-    const ALL: [Self; 45] = [
+    const ALL: [Self; 46] = [
         Self::Theme,
         Self::InterfaceSize,
         Self::ReducedMotion,
@@ -361,6 +367,7 @@ impl SettingsRow {
         Self::SystemUpdate,
         Self::LookForUpdates,
         Self::About,
+        Self::Logs,
         Self::DeveloperMode,
         Self::Engines,
         Self::FactoryReset,
@@ -415,6 +422,7 @@ impl SettingsRow {
             | Self::SystemUpdate
             | Self::LookForUpdates
             | Self::About
+            | Self::Logs
             | Self::DeveloperMode
             | Self::Engines
             | Self::FactoryReset => Section::System,
@@ -469,6 +477,7 @@ impl SettingsRow {
             Self::DateAndTime => RowKind::Page(Page::DateAndTime),
             Self::SystemUpdate => RowKind::SystemUpdate,
             Self::About => RowKind::Page(Page::About),
+            Self::Logs => RowKind::Page(Page::Logs),
             Self::FactoryReset => RowKind::Page(Page::FactoryReset),
         }
     }
@@ -551,6 +560,7 @@ impl Preferences {
             | SettingsRow::ChargeLimit
             | SettingsRow::SystemUpdate
             | SettingsRow::About
+            | SettingsRow::Logs
             | SettingsRow::DeveloperMode
             | SettingsRow::Engines
             | SettingsRow::FactoryReset => {}
@@ -637,6 +647,8 @@ pub enum Place {
     Licences(usize),
     /// On the text of its licences.
     LicenceText(usize),
+    /// On the stage, in place of the whole screen, which offers the logs to a phone.
+    Logs,
     /// On the stage, in place of the whole screen, which explains the reset.
     FactoryReset(ResetButton),
 }
@@ -652,6 +664,7 @@ impl Place {
                 | Self::Pairing
                 | Self::MyDevices(DevicesPlace::Adding(_))
                 | Self::UpdateStage { .. }
+                | Self::Logs
                 | Self::FactoryReset(_)
         )
     }
@@ -763,6 +776,7 @@ impl SettingsScreen {
             Page::PhysicalKeyboard => Place::PhysicalKeyboard(keyboard),
             Page::DateAndTime => Place::DateAndTime(CLOCK_ROWS[0]),
             Page::About => Place::About(AboutRow::ALL[0]),
+            Page::Logs => Place::Logs,
             Page::FactoryReset => Place::FactoryReset(ResetButton::Back),
         };
     }
@@ -811,7 +825,8 @@ impl SettingsScreen {
             | Place::About(_)
             | Place::LegalNotices
             | Place::Licences(_)
-            | Place::LicenceText(_) => None,
+            | Place::LicenceText(_)
+            | Place::Logs => None,
         };
         moved.inspect(|&place| self.place = place).is_some()
     }

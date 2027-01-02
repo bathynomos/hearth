@@ -2823,6 +2823,58 @@
     </message>
 </context>
 <context>
+    <name>ProblemReportStage</name>
+    <message>
+        <source>Back</source>
+        <translation>Geri</translation>
+    </message>
+    <message>
+        <source>This file tells what the console did lately. Download it, then send it to whoever helps you.</source>
+        <translation>Bu dosya, konsolun son zamanlarda ne yaptığını anlatır. İndirin, ardından size yardım eden kişiye gönderin.</translation>
+    </message>
+    <message>
+        <source>Download the file</source>
+        <extracomment>A button of the page that the phone opens.</extracomment>
+        <translation>Dosyayı indir</translation>
+    </message>
+    <message>
+        <source>The code has expired</source>
+        <translation>Kodun süresi doldu</translation>
+    </message>
+    <message>
+        <source>The file couldn&apos;t be prepared</source>
+        <translation>Dosya hazırlanamadı</translation>
+    </message>
+    <message>
+        <source>Connect the console first: in Settings, choose Network. A code then shows here.</source>
+        <translation>Önce konsolu bağlayın: Ayarlar’da Ağ’ı seçin. Ardından burada bir kod görünür.</translation>
+    </message>
+    <message>
+        <source>The file can no longer be downloaded with it.</source>
+        <translation>Dosya artık bu kodla indirilemez.</translation>
+    </message>
+    <message>
+        <source>Something went wrong on this console. Try again.</source>
+        <translation>Bu konsolda bir sorun oluştu. Tekrar deneyin.</translation>
+    </message>
+    <message>
+        <source>Scan the code with a phone that is on the same network as the console. It downloads a file about what the console did lately, and you choose who gets it.</source>
+        <translation>Kodu, konsolla aynı ağa bağlı bir telefonla tarayın. Telefon, konsolun son zamanlarda ne yaptığını anlatan bir dosya indirir; dosyayı kime vereceğinizi siz seçersiniz.</translation>
+    </message>
+    <message>
+        <source>Show a new code</source>
+        <translation>Yeni kod göster</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Yeniden dene</translation>
+    </message>
+    <message>
+        <source>Preparing the file…</source>
+        <translation>Dosya hazırlanıyor…</translation>
+    </message>
+</context>
+<context>
     <name>ProfilePage</name>
     <message>
         <source>Name</source>
@@ -3765,6 +3817,10 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Looks online, in your catalogues too, and tells you when there is an update. Nothing is downloaded until you choose to.</source>
         <translation>Kataloglarınız dahil çevrimiçi arar ve güncelleme çıkınca haber verir. Siz seçmeden hiçbir şey indirilmez.</translation>
+    </message>
+    <message>
+        <source>Gives your phone a file that helps to find what goes wrong.</source>
+        <translation>Telefonunuza, neyin ters gittiğini bulmaya yardımcı olan bir dosya verir.</translation>
     </message>
     <message>
         <source>Erases games, profiles, saves and settings.</source>
@@ -5330,6 +5386,11 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>Who&apos;s playing?</source>
         <translation>Kim oynuyor?</translation>
+    </message>
+    <message>
+        <source>Problem report</source>
+        <extracomment>A page that gives the player a file, which tells others what went wrong on the console.</extracomment>
+        <translation>Sorun raporu</translation>
     </message>
     <message>
         <source>%L1 of %L2</source>

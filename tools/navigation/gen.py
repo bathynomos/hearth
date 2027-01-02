@@ -747,6 +747,9 @@ SETTINGS = [
                     accept("row:Physical keyboard", "Choose", "Physical keyboard page", when="keyboard-listed"),
                     *(accept("row:System update", "Choose", f"Update ({state})", when=when)
                       for state, when in UPDATE_STEPS.items()),
+                    accept("row:Problem report", "Choose", "Problem report (preparing)", when="connected"),
+                    accept("row:Problem report", "Choose", "Problem report (no network)",
+                           when="network-hardware, not connected"),
                     accept("row:Games on the console", "Choose", "Storage games", when="not own-storage-empty"),
                     accept("row:Saves without a game", "Choose", "Storage saves", when="orphan-saves"),
                     accept("row:games-drive", "Choose", "Games drive", when="games-drive-known"),
@@ -1376,6 +1379,33 @@ UPDATE_FLOW = [
 ]
 
 
+def report_state(name, fresh, *actions, **kw):
+    return Node(f"Problem report ({name})", "step", "T4", "content.md#problem-report", fresh, "opener",
+                back="flow-opener", flow="Problem report", actions=list(actions), **kw)
+
+
+def report_again(button):
+    return [accept(f"button:{button}", button, "Problem report (preparing)", when="connected"),
+            accept(f"button:{button}", button, "Problem report (no network)", when="not connected")]
+
+
+REPORT_FLOW = [
+    report_state("no network", "none",
+                 event("network-found", "Problem report (preparing)", effect="the code comes without a press")),
+    report_state("preparing", "none",
+                 event("report-ready", "Problem report (code)"),
+                 event("network-unusable", "Problem report (no network)",
+                       effect="it gives no address that a phone could reach"),
+                 event("report-stopped", "Problem report (failed)"),
+                 event("network-lost", "Problem report (failed)", effect="or the console is on another network")),
+    report_state("code", "none",
+                 event("report-stopped", "Problem report (expired)", effect="ten minutes, or the sleep of the console"),
+                 event("network-lost", "Problem report (expired)", effect="or the console is on another network")),
+    report_state("expired", "primary-action", *report_again("Show a new code")),
+    report_state("failed", "primary-action", *report_again("Try again")),
+]
+
+
 def overlay(id, template, spec, event_name, withdrawing_event, effect, phase=None):
     """An overlay: opened by a system event, withdrawn by another, never on the stack and taking no input."""
     return Node(id, "overlay", template, spec, "none", "none", back=None, home=None, menu=None, phase=phase,
@@ -1428,7 +1458,8 @@ SYSTEM_LAYERS = [
             "the output is disabled or disconnected, or becomes the primary: the companion is withdrawn"),
 ]
 
-NODES = [*BOOT, *HOME, *PROFILES, *SETTINGS, *IMPORT, *FIRST_BOOT_FLOW, *INSTALLER_FLOW, *UPDATE_FLOW, *SYSTEM_LAYERS]
+NODES = [*BOOT, *HOME, *PROFILES, *SETTINGS, *IMPORT, *FIRST_BOOT_FLOW, *INSTALLER_FLOW, *UPDATE_FLOW,
+         *REPORT_FLOW, *SYSTEM_LAYERS]
 
 HEADER = [
     "# Navigation graph of BathynomOS: every screen, step and layer. Model: navigation.md.",

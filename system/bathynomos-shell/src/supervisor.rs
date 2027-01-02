@@ -49,6 +49,7 @@
 
 use std::collections::VecDeque;
 use std::mem;
+use std::path::Path;
 use std::pin::pin;
 use std::sync::Arc;
 use std::thread;
@@ -75,6 +76,7 @@ use crate::importer::{Report, clear_caches};
 use crate::installers::{self, Opener};
 use crate::library::Library;
 use crate::logind::{self, Inhibit};
+use crate::monitor::{Monitor, SYS};
 use crate::paths::Paths;
 use crate::profiles;
 use crate::settings::Settings;
@@ -376,6 +378,7 @@ pub struct Supervisor<R> {
     /// Whether what is open is one of them.
     closing_current: bool,
     session: Option<Session>,
+    monitor: Monitor,
     /// logind's delay inhibitor for sleep and shutdown, held while the console
     /// is awake.
     inhibitor: Option<zbus::OwnedFd>,
@@ -403,6 +406,7 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
             closing: FuturesUnordered::new(),
             closing_current: false,
             session: None,
+            monitor: Monitor::new(Path::new(SYS)),
             inhibitor: None,
             report,
         }
@@ -539,7 +543,13 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
                 let event = pin!(next_of(&mut events));
                 let closed = pin!(next_of(&mut self.closing));
                 let happened = future::select(event, closed);
-                match future::select(pin!(received), happened).await {
+                let runs = self.session.as_ref().is_some_and(|it| !it.is_paused());
+                let received = pin!(received);
+                let next = future::select(received, happened);
+                // A command does not wait for the end of a measure.
+                let measures = pin!(self.monitor.follow(runs));
+                let Either::Left((next, _)) = future::select(next, measures).await;
+                match next {
                     Either::Left((command, _)) => Next::Command(command),
                     Either::Right((Either::Left((event, _)), _)) => Next::Event(event),
                     Either::Right((Either::Right((closed, _)), _)) => Next::Closed(closed),
@@ -713,6 +723,7 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
                     Ok(game) => {
                         let instance = game.unit().to_string();
                         self.session = Some(Session::new(profile, game.id(), true));
+                        self.monitor.forget();
                         self.owed = Owed::Nothing;
                         self.current = Some(Open::Game(game));
                         Input::GameStarted { instance }

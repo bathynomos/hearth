@@ -2838,6 +2838,58 @@
     </message>
 </context>
 <context>
+    <name>ProblemReportStage</name>
+    <message>
+        <source>Back</source>
+        <translation>Terug</translation>
+    </message>
+    <message>
+        <source>This file tells what the console did lately. Download it, then send it to whoever helps you.</source>
+        <translation>Dit bestand vertelt wat de console onlangs heeft gedaan. Download het en stuur het naar degene die je helpt.</translation>
+    </message>
+    <message>
+        <source>Download the file</source>
+        <extracomment>A button of the page that the phone opens.</extracomment>
+        <translation>Bestand downloaden</translation>
+    </message>
+    <message>
+        <source>The code has expired</source>
+        <translation>De code is verlopen</translation>
+    </message>
+    <message>
+        <source>The file couldn&apos;t be prepared</source>
+        <translation>Het bestand kon niet worden voorbereid</translation>
+    </message>
+    <message>
+        <source>Connect the console first: in Settings, choose Network. A code then shows here.</source>
+        <translation>Verbind eerst de console: kies Netwerk in Instellingen. Daarna verschijnt hier een code.</translation>
+    </message>
+    <message>
+        <source>The file can no longer be downloaded with it.</source>
+        <translation>Het bestand kan er niet meer mee worden gedownload.</translation>
+    </message>
+    <message>
+        <source>Something went wrong on this console. Try again.</source>
+        <translation>Er ging iets mis op deze console. Probeer het opnieuw.</translation>
+    </message>
+    <message>
+        <source>Scan the code with a phone that is on the same network as the console. It downloads a file about what the console did lately, and you choose who gets it.</source>
+        <translation>Scan de code met een telefoon die met hetzelfde netwerk is verbonden als de console. Die downloadt een bestand over wat de console onlangs heeft gedaan, en jij kiest wie het krijgt.</translation>
+    </message>
+    <message>
+        <source>Show a new code</source>
+        <translation>Nieuwe code tonen</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Opnieuw</translation>
+    </message>
+    <message>
+        <source>Preparing the file…</source>
+        <translation>Bestand voorbereiden…</translation>
+    </message>
+</context>
+<context>
     <name>ProfilePage</name>
     <message>
         <source>Name</source>
@@ -3783,6 +3835,10 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Looks online, in your catalogues too, and tells you when there is an update. Nothing is downloaded until you choose to.</source>
         <translation>Zoekt online, ook in je catalogi, en meldt als er een update is. Er wordt niets gedownload tot je dat zelf kiest.</translation>
+    </message>
+    <message>
+        <source>Gives your phone a file that helps to find what goes wrong.</source>
+        <translation>Geeft je telefoon een bestand dat helpt om te vinden wat er misgaat.</translation>
     </message>
     <message>
         <source>Erases games, profiles, saves and settings.</source>
@@ -5365,6 +5421,11 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>Who&apos;s playing?</source>
         <translation>Wie speelt?</translation>
+    </message>
+    <message>
+        <source>Problem report</source>
+        <extracomment>A page that gives the player a file, which tells others what went wrong on the console.</extracomment>
+        <translation>Probleemrapport</translation>
     </message>
     <message>
         <source>%L1 of %L2</source>

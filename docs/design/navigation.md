@@ -503,6 +503,7 @@ Conditions, the values of `when`: one condition or several joined by ", " (all h
 | `airplane-mode-offered` | The console has a battery and a radio, it is installed and its first boot is done ([Airplane mode](content.md#airplane-mode)) |
 | `wifi-adapter` | The console has a Wi-Fi adapter |
 | `network-port` | The console has a port for a network cable |
+| `network-hardware` | The console has one of the two |
 | `wifi-on` | Wi-Fi is turned on |
 | `switch-blocked` | The focused toggle row cannot be switched: a switch of the device keeps it off ([The network list](content.md#the-network-list)), the files of the Wi-Fi are missing ([Network section](content.md#network-section)), or the controller in use needs Bluetooth ([Airplane mode](content.md#airplane-mode)) |
 | `network-usable` | The console can join the network of the focused row: it needs no user account and its protection is not too old |

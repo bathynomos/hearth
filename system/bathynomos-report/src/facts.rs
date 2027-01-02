@@ -22,6 +22,13 @@ const CLASSES: [&str; 8] = [
     "sound",
 ];
 
+/// The bus of a Bluetooth device, at the start of the id of an input.
+const BLUETOOTH: &str = "0005:";
+
+/// How the partitions of the system are named: by the version in them, or as empty.
+const SLOT_OF_A_VERSION: &str = "bathynomos_";
+const EMPTY_SLOT: &str = "_empty";
+
 #[derive(Serialize)]
 pub struct Facts {
     pub system: System,
@@ -36,9 +43,11 @@ pub struct Facts {
 
 #[derive(Serialize)]
 pub struct System {
-    version: Option<String>,
+    pub version: Option<String>,
     kernel: Option<String>,
     architecture: &'static str,
+    /// What the two places of the system hold: a version, or nothing.
+    slots: Vec<String>,
 }
 
 #[derive(Default, Serialize)]
@@ -105,6 +114,21 @@ impl Facts {
             devices: devices(&sys),
         }
     }
+
+    /// The same facts without what identifies one display or one person: the description of
+    /// a display has its serial number, and the owner of a Bluetooth device may have named it.
+    #[must_use]
+    pub fn without_identities(mut self) -> Self {
+        for display in &mut self.displays {
+            display.edid = None;
+        }
+        for input in &mut self.inputs {
+            if input.id.starts_with(BLUETOOTH) {
+                input.name = None;
+            }
+        }
+        self
+    }
 }
 
 impl System {
@@ -117,6 +141,7 @@ impl System {
                 .map(|version| version.trim_matches('"').to_owned()),
             kernel: text(&root.join("proc/sys/kernel/osrelease")),
             architecture: std::env::consts::ARCH,
+            slots: slots(&root.join("sys")),
         }
     }
 }
@@ -172,6 +197,22 @@ impl Machine {
             label => label.to_owned(),
         }
     }
+}
+
+/// The labels of the partitions that hold a system, without those that verify them.
+fn slots(sys: &Path) -> Vec<String> {
+    entries(&sys.join("class/block"))
+        .iter()
+        .filter_map(|partition| text(&partition.join("uevent")))
+        .filter_map(|uevent| {
+            let label = uevent
+                .lines()
+                .find_map(|line| line.strip_prefix("PARTNAME="))?;
+            let is_slot = label == EMPTY_SLOT
+                || label.starts_with(SLOT_OF_A_VERSION) && !label.ends_with("_verity");
+            is_slot.then(|| label.to_owned())
+        })
+        .collect()
 }
 
 fn displays(sys: &Path) -> Vec<Display> {
@@ -324,6 +365,64 @@ mod tests {
         let board = Machine::read(board.path());
         assert_eq!(board.label(), "raspberry-pi-4-model-b-rev-1-4");
         assert_eq!(board.compatible, ["raspberrypi,4-model-b", "brcm,bcm2711"]);
+        Ok(())
+    }
+
+    #[test]
+    fn the_places_of_the_system_are_told_and_no_other_partition() -> io::Result<()> {
+        let root = machine(&[
+            ("sys/class/block/sda/uevent", "DEVTYPE=disk\n"),
+            ("sys/class/block/sda1/uevent", "PARTNAME=esp\n"),
+            (
+                "sys/class/block/sda2/uevent",
+                "PARTNAME=bathynomos_0.4.1_verity\n",
+            ),
+            (
+                "sys/class/block/sda3/uevent",
+                "PARTN=3\nPARTNAME=bathynomos_0.4.1\n",
+            ),
+            ("sys/class/block/sda4/uevent", "PARTNAME=_empty\n"),
+            ("sys/class/block/sdb1/uevent", "PARTNAME=My photos\n"),
+        ])?;
+        assert_eq!(
+            slots(&root.path().join("sys")),
+            ["bathynomos_0.4.1", "_empty"]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_report_to_share_identifies_no_display_and_no_person() -> anyhow::Result<()> {
+        let mut files = vec![
+            ("sys/class/drm/card0-DP-1/status".to_owned(), "connected\n"),
+            ("sys/class/drm/card0-DP-1/edid".to_owned(), "\0A"),
+        ];
+        for (input, bus, name) in [
+            ("input1", "0003\n", "Wired\n"),
+            ("input2", "0005\n", "Zoe\n"),
+        ] {
+            for (file, content) in [
+                ("id/bustype", bus),
+                ("id/vendor", "045e\n"),
+                ("id/product", "028e\n"),
+                ("id/version", "0110\n"),
+                ("name", name),
+            ] {
+                files.push((format!("sys/class/input/{input}/{file}"), content));
+            }
+        }
+        let files: Vec<_> = files
+            .iter()
+            .map(|(path, text)| (path.as_str(), *text))
+            .collect();
+        let root = machine(&files)?;
+        let facts = Facts::read(root.path()).without_identities();
+        let report = toml::to_string(&facts)?;
+        assert!(report.contains("Wired") && report.contains("0005:045e:028e:0110"));
+        assert!(
+            !report.contains("Zoe") && !report.contains("0041"),
+            "{report}"
+        );
         Ok(())
     }
 

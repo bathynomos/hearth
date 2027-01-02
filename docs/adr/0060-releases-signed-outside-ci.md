@@ -22,7 +22,7 @@ The files it was given stay as they are, so a run that stops is started again.
 
 **The public update key is in the repository,** in `image/release-key/update.pgp`, and only a release holds it: every other image accepts the test key of its own build tree. Until that file exists the workflow only rehearses.
 
-**An alpha is a pre-release** (added 2026-12-30): a version to try before the first release, made and signed in the same way. GitHub leaves it out of the latest release, where consoles look, so they are not told of it, and those that have it go on to the first release. What another record settles for good from the first release on, such as the formats of saves (0046) and the sizes of the partitions (0027), is not settled by an alpha (amended 2027-01-01): the beta counts as that release.
+**An alpha is an ordinary release** whose title says so (added 2026-12-30, amended 2027-01-01): a version to try before the first release, made and signed in the same way. Consoles are told of it, so a machine is installed once and goes from one alpha to the next over the network. The first two were pre-releases, which GitHub leaves out of the latest release, where consoles look: each alpha then took a USB drive. What another record settles for good from the first release on, such as the formats of saves (0046) and the sizes of the partitions (0027), is not settled by an alpha (amended 2027-01-01): the beta counts as that release.
 
 **One release for both processors.** Every file names its own, as systemd writes it (`x86-64`, `arm64`):
 
@@ -32,6 +32,7 @@ The files it was given stay as they are, so a run that stops is started again.
 | `bathynomos_<version>.usr-<processor>-verity.<uuid>.raw.zst` | the hash tree of the system |
 | `bathynomos_<version>.usr-<processor>.<uuid>.raw.zst` | the system |
 | `bathynomos-installer_<version>.<processor>.raw.zst` | the installation medium |
+| `bathynomos-<family>_<version>.arm64.efi`, and its `usr-arm64` files | the same three files of an update, for each family of machines ([0069](0069-a-family-with-a-kernel-of-its-own.md), since 2027-01-01) |
 | `SHA256SUMS`, `SHA256SUMS.gpg` | the list of the others, and its signature |
 
 A console takes those that match its processor (`%a` in the transfers). systemd-sysupdate decompresses the partitions as it writes them. A player can copy them all to one USB drive.

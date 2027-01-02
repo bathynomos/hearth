@@ -32,6 +32,7 @@ use bathynomos_shell::importer::{Found, Place, Report};
 use bathynomos_shell::installation::Found as Installation;
 use bathynomos_shell::language::Language;
 use bathynomos_shell::library::{Library, Systems};
+use bathynomos_shell::logs::{self, News, OfferId};
 use bathynomos_shell::player_engines::{self, ListingId};
 use bathynomos_shell::settings::{Settings, UiScale};
 use bathynomos_shell::state::{
@@ -540,6 +541,9 @@ pub struct Console {
     now: u64,
     /// What is asked of the other devices of the home, which do not answer.
     _asked_of_home: async_channel::Receiver<home_devices::Command>,
+    /// What is asked of the program that offers the logs.
+    offers: async_channel::Receiver<logs::Command>,
+    offer: OfferId,
     /// How many folders were read.
     listings: u32,
 }
@@ -734,6 +738,7 @@ impl Console {
         prepare(&mut shell);
         // Nothing carries the effects out.
         let (home_devices, asked_of_home) = async_channel::unbounded();
+        let (logs, offers) = async_channel::unbounded();
         let services = Services {
             supervisor: async_channel::unbounded().0,
             power: async_channel::unbounded().0,
@@ -755,6 +760,7 @@ impl Console {
             installer: async_channel::unbounded().0,
             bluetooth: async_channel::unbounded().0,
             network: async_channel::unbounded().0,
+            logs,
         };
         let installed = Installed {
             avatars: AVATARS.into(),
@@ -769,6 +775,8 @@ impl Console {
             now: 10_000,
             _asked_of_home: asked_of_home,
             listings: 0,
+            offers,
+            offer: OfferId::default(),
         };
         // The controllers are no longer waited for.
         console.input(Input::Tick);
@@ -792,6 +800,17 @@ impl Console {
         self.now += 1000;
         let now = self.now;
         self.controller.pin_mut().handle(now, input);
+    }
+
+    /// Tells of the last offer of the logs.
+    pub fn report_logs(&mut self, news: News) {
+        while let Ok(command) = self.offers.try_recv() {
+            if let logs::Command::Offer(offer, _) = command {
+                self.offer = offer;
+            }
+        }
+        let offer = self.offer;
+        self.input(Input::Logs(logs::Report { offer, news }));
     }
 
     pub fn press(&mut self, action: Action) {

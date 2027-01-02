@@ -1,0 +1,60 @@
+# Linux for the Nintendo Switch, which takes the place of Arch Linux ARM's in its image
+# (ADR 0069): Linux-NX, the tree that switchroot maintains, with the fixes of Armada
+# (https://github.com/ETCHDEV/armada, 8c71a6a) and ours.
+
+pkgname=linux-aarch64
+pkgver=7.4.0rc1.nx
+pkgrel=4
+epoch=1
+pkgdesc="Linux-NX, for the Nintendo Switch"
+arch=(aarch64)
+url="https://gitlab.com/l4t-community/kernel/linux-nx"
+license=(GPL-2.0-only)
+depends=(coreutils kmod)
+makedepends=(bc bison flex openssl perl python)
+provides=("linux=$pkgver")
+# The kernel's own build strips the modules, in the way that they allow.
+options=(!strip !debug !lto)
+# Branch nx/v7.4.
+_commit=07e0c419b9f53fd74c82cf918dab939e45484f73
+source=("$url/-/archive/$_commit/linux-nx-$_commit.tar.gz")
+sha256sums=(52c8bbf88fcab054a310a1079818d8feabaacadda54391be7684bed76354f034)
+
+prepare() {
+  cd "linux-nx-$_commit"
+  local patch
+  for patch in "$startdir"/patches/*.patch; do
+    patch --forward --strip=1 --input="$patch"
+  done
+  make nintendo_switch_defconfig
+  scripts/kconfig/merge_config.sh -m .config "$startdir/bathynomos.config"
+  make olddefconfig
+  # A choice whose conditions are not met is dropped without an error.
+  if grep '^CONFIG_' "$startdir/bathynomos.config" |
+    grep --invert-match --line-regexp --fixed-strings --file .config; then
+    echo 'Linux dropped these choices' >&2
+    return 1
+  fi
+}
+
+build() {
+  cd "linux-nx-$_commit"
+  export KBUILD_BUILD_USER=bathynomos KBUILD_BUILD_HOST=bathynomos
+  KBUILD_BUILD_TIMESTAMP=$(date --utc --date "@$SOURCE_DATE_EPOCH")
+  export KBUILD_BUILD_TIMESTAMP
+  make Image modules dtbs
+}
+
+package() {
+  cd "linux-nx-$_commit"
+  local modules
+  modules="$pkgdir/usr/lib/modules/$(<include/config/kernel.release)"
+  make INSTALL_MOD_PATH="$pkgdir/usr" INSTALL_MOD_STRIP=1 DEPMOD=true modules_install
+  rm --force "$modules/build"
+  # Where Arch Linux ARM puts its own, and where mkosi looks for the device trees.
+  install -D --mode=0644 arch/arm64/boot/Image "$pkgdir/boot/Image"
+  install -D --mode=0644 --target-directory="$modules/dtb/nvidia" \
+    arch/arm64/boot/dts/nvidia/tegra210{-odin,b01-odin,b01-vali,b01-fric}.dtb
+  install -d "$pkgdir/usr/share/licenses/$pkgname"
+  cp --recursive COPYING LICENSES "$pkgdir/usr/share/licenses/$pkgname"
+}

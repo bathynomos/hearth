@@ -244,7 +244,7 @@ Device names are shown as the device reports them; they name the player's hardwa
 Milestone: Network and wireless. BathynomOS works without a network, so its absence or loss is not an event ([ADR 0020](../adr/0020-offline-first-and-player-engines.md)): no notice, dialog, badge, crossed-out icon or sound says that the console has no network, that it lost one, that it joined one by itself or that the clock was set by one, on any screen and during play.
 
 - **Status area.** `airplane` in [airplane mode](content.md#airplane-mode). `wifi-high` while the console is connected by Wi-Fi, always the same icon whatever the signal, and nothing otherwise. A wired connection shows no icon.
-- **What the player does** answers where they do it, in Settings > Network ([content.md](content.md#network)): a toggle shows its value, a join has its dialog, a disconnection or a network forgotten shows in the row. The only notices are those of A on a greyed row.
+- **What the player does** answers where they do it, in Settings > Network ([content.md](content.md#network)): a toggle shows its value, a join has its dialog, a disconnection or a network forgotten shows in the row. The only notices are those of A on a greyed row. [Problem report](content.md#problem-report), which cannot do without a network, says so in its place.
 
 ## Displays
 

@@ -1,0 +1,542 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: mojyack <mojyack@gmail.com>
+Date: Fri, 4 Sep 2026 11:23:31 +0900
+Subject: [PATCH 10/14] board: nintendo: add the Nintendo Switch (HAC-001)
+
+The Switch is a Tegra210 handheld. U-Boot runs as BL33 under hekate's L4T
+loader, which brings up DRAM, leaves the display scanning out and installs a
+BL31 at EL3, then enters U-Boot at EL2 with everything else in whatever state
+the Nintendo bootloader left it. So the board has to program its own pinmux -
+including the two console UART TX pins, which come back as GPIOs and would
+otherwise override the mux - and its own SDMMC1 pad rail and LDO2 before the SD
+card can be read.
+
+Ported from the downstream CTCaer fork, minus the parts that do not belong
+upstream or do not apply here: the fuse-derived serial and SKU environment, the
+T210B01 (Mariko) variants, and the panel video console. Reset and power-off go
+through PSCI, which is what the BL31 underneath provides.
+
+The carve-out size is derived from the memory controller rather than assumed,
+because here somebody else programmed the carve-outs and the MC reports them:
+the lowest is a GSC at 0xffd00000, so U-Boot relocates below it instead of
+below a flat 512 MiB guess.
+
+The Bluetooth and WiFi addresses are the fork's, derived from the lot code
+fuse, but written into the kernel device tree instead of into environment
+variables nothing reads. Without them a console answers to whatever its
+firmware powered up with - a BCM4356A3 default and a vendor NVRAM dump - which
+is the same on every unit, so Joy-Cons cannot tell two consoles apart. The
+real per-unit addresses are in CAL0 on the eMMC behind the BIS keys, which is
+a key derivation stack that does not belong in a board file; the fuse
+derivation is what the other operating systems on the console compute, so an
+address survives a change of OS. Note the Bluetooth binding takes the address
+least significant byte first.
+
+The kernel device tree describes hekate's framebuffer as a disabled
+simple-framebuffer under /chosen. It is enabled only when display controller A
+is clocked, out of reset, running, and scanning window A out of the address the
+node names; otherwise nothing is scanning out of that memory and the kernel
+must not claim it. A display left elsewhere, or no display at all (a boot that
+did not go through hekate's display init), leaves the node disabled.
+
+Assisted-by: Claude:claude-opus-5
+---
+ arch/arm/dts/Makefile                         |   1 +
+ arch/arm/dts/tegra210-nintendo-switch.dts     |  71 +++++++
+ arch/arm/mach-tegra/tegra210/Kconfig          |   9 +
+ board/nintendo/switch/Kconfig                 |  13 ++
+ board/nintendo/switch/MAINTAINERS             |   5 +
+ board/nintendo/switch/Makefile                |   6 +
+ board/nintendo/switch/nintendo-switch.c       | 175 ++++++++++++++++++
+ board/nintendo/switch/nintendo-switch.env     |   2 +
+ .../switch/pinmux-config-nintendo-switch.h    |  72 +++++++
+ configs/nintendo-switch_defconfig             |  48 +++++
+ 10 files changed, 402 insertions(+)
+ create mode 100644 arch/arm/dts/tegra210-nintendo-switch.dts
+ create mode 100644 board/nintendo/switch/Kconfig
+ create mode 100644 board/nintendo/switch/MAINTAINERS
+ create mode 100644 board/nintendo/switch/Makefile
+ create mode 100644 board/nintendo/switch/nintendo-switch.c
+ create mode 100644 board/nintendo/switch/nintendo-switch.env
+ create mode 100644 board/nintendo/switch/pinmux-config-nintendo-switch.h
+ create mode 100644 configs/nintendo-switch_defconfig
+
+diff --git a/arch/arm/dts/Makefile b/arch/arm/dts/Makefile
+index 22f10c8e..b697c5a7 100644
+--- a/arch/arm/dts/Makefile
++++ b/arch/arm/dts/Makefile
+@@ -112,6 +112,7 @@ dtb-$(CONFIG_ARCH_TEGRA) += \
+ 	tegra124-xiaomi-mocha.dtb \
+ 	tegra186-p2771-0000-000.dtb \
+ 	tegra186-p2771-0000-500.dtb \
++	tegra210-nintendo-switch.dtb \
+ 	tegra210-p2371-0000.dtb \
+ 	tegra210-p2371-2180.dtb \
+ 	tegra210-p2571.dtb \
+diff --git a/arch/arm/dts/tegra210-nintendo-switch.dts b/arch/arm/dts/tegra210-nintendo-switch.dts
+new file mode 100644
+index 00000000..768a2f55
+--- /dev/null
++++ b/arch/arm/dts/tegra210-nintendo-switch.dts
+@@ -0,0 +1,71 @@
++// SPDX-License-Identifier: GPL-2.0+
++/*
++ * (C) Copyright 2022-2023, CTCaer.
++ */
++/dts-v1/;
++
++#include "tegra210.dtsi"
++
++/ {
++	model = "Nintendo Switch";
++	compatible = "nintendo,switch", "nvidia,tegra210";
++
++	chosen {
++		stdout-path = &uartb;
++	};
++
++	aliases {
++		i2c0 = "/i2c@7000d000";
++		mmc0 = "/mmc@700b0600";
++		mmc1 = "/mmc@700b0000";
++	};
++
++	memory {
++		reg = <0x0 0x80000000 0x0 0x80000000>;
++	};
++
++	/*
++	 * hekate's L4T loader installs the switch-atf BL31 at EL3 before it
++	 * enters U-Boot at EL2, so PSCI is what reboots and powers off this
++	 * board; the PMC is not reachable from non-secure.
++	 */
++	psci {
++		compatible = "arm,psci-1.0";
++		method = "smc";
++	};
++
++	serial@70006040 {
++		status = "okay";
++	};
++
++	i2c@7000d000 {
++		status = "okay";
++		clock-frequency = <400000>;
++	};
++
++	mmc@700b0000 {
++		status = "okay";
++		cd-gpios = <&gpio TEGRA_GPIO(Z, 1) GPIO_ACTIVE_LOW>;
++		power-gpios = <&gpio TEGRA_GPIO(E, 4) GPIO_ACTIVE_HIGH>;
++		bus-width = <4>;
++	};
++
++	mmc@700b0600 {
++		status = "okay";
++		bus-width = <8>;
++		non-removable;
++	};
++
++	clocks {
++		compatible = "simple-bus";
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		clk32k_in: clock@0 {
++			compatible = "fixed-clock";
++			reg = <0>;
++			#clock-cells = <0>;
++			clock-frequency = <32768>;
++		};
++	};
++};
+diff --git a/arch/arm/mach-tegra/tegra210/Kconfig b/arch/arm/mach-tegra/tegra210/Kconfig
+index f868574d..75246478 100644
+--- a/arch/arm/mach-tegra/tegra210/Kconfig
++++ b/arch/arm/mach-tegra/tegra210/Kconfig
+@@ -33,6 +33,14 @@ config TARGET_P3450_0000
+ 	help
+ 	  P3450-0000 is a P3448 CPU board married to a P3449 I/O board.
+ 
++config TARGET_NINTENDO_SWITCH
++	bool "Nintendo Switch"
++	select BOARD_LATE_INIT
++	help
++	  The Nintendo Switch (HAC-001) is a Tegra210 handheld console. U-Boot
++	  runs as BL33 under hekate's L4T loader, which has already brought up
++	  DRAM and installed a BL31 at EL3.
++
+ endchoice
+ 
+ config SYS_SOC
+@@ -59,6 +67,7 @@ config TEGRA210_CARVEOUT_EXACT_SIZE
+ 	  memory layout that already excludes them - which is what the Tegra
+ 	  cboot handoff path does.
+ 
++source "board/nintendo/switch/Kconfig"
+ source "board/nvidia/p2371-0000/Kconfig"
+ source "board/nvidia/p2371-2180/Kconfig"
+ source "board/nvidia/p2571/Kconfig"
+diff --git a/board/nintendo/switch/Kconfig b/board/nintendo/switch/Kconfig
+new file mode 100644
+index 00000000..e1816c16
+--- /dev/null
++++ b/board/nintendo/switch/Kconfig
+@@ -0,0 +1,13 @@
++if TARGET_NINTENDO_SWITCH
++
++config SYS_BOARD
++	default "switch"
++
++config SYS_VENDOR
++	default "nintendo"
++
++config TEGRA_BOARD_STRING
++	string "Default Tegra board name"
++	default "Nintendo Switch"
++
++endif
+diff --git a/board/nintendo/switch/MAINTAINERS b/board/nintendo/switch/MAINTAINERS
+new file mode 100644
+index 00000000..a2b80670
+--- /dev/null
++++ b/board/nintendo/switch/MAINTAINERS
+@@ -0,0 +1,5 @@
++NINTENDO SWITCH BOARD
++M:	mojyack <mojyack@gmail.com>
++S:	Maintained
++F:	board/nintendo/switch/
++F:	configs/nintendo-switch_defconfig
+diff --git a/board/nintendo/switch/Makefile b/board/nintendo/switch/Makefile
+new file mode 100644
+index 00000000..e8b4c8fc
+--- /dev/null
++++ b/board/nintendo/switch/Makefile
+@@ -0,0 +1,6 @@
++# SPDX-License-Identifier: GPL-2.0+
++#
++# (C) Copyright 2022-2023, CTCaer.
++#
++
++obj-y	+= nintendo-switch.o
+diff --git a/board/nintendo/switch/nintendo-switch.c b/board/nintendo/switch/nintendo-switch.c
+new file mode 100644
+index 00000000..8fd31f61
+--- /dev/null
++++ b/board/nintendo/switch/nintendo-switch.c
+@@ -0,0 +1,175 @@
++// SPDX-License-Identifier: GPL-2.0+
++/*
++ * (C) Copyright 2022-2023, CTCaer.
++ */
++
++#include <fdt_support.h>
++#include <fdtdec.h>
++#include <i2c.h>
++#include <linux/bitops.h>
++#include <linux/delay.h>
++#include <asm/io.h>
++#include <asm/arch/gpio.h>
++#include <asm/arch/pinmux.h>
++#include <asm/arch/clock.h>
++#include <asm/arch-tegra/clk_rst.h>
++#include <asm/arch-tegra/dc.h>
++#include <asm/arch-tegra/fuse.h>
++#include <asm/arch-tegra/pmc.h>
++#include <asm/arch-tegra/tegra.h>
++#include "../../nvidia/p2571/max77620_init.h"
++#include "pinmux-config-nintendo-switch.h"
++
++#define FUSE_OPT_LOT_CODE_0	0x208
++#define DC_A_BASE		0x54200000
++
++/*
++ * hekate hands over with every pad in whatever state the Nintendo bootloader
++ * left it, so U-Boot has to program the board pinmux itself. The two console
++ * UART TX pins come back as GPIOs, which would override the mux, hence the
++ * SFIO entries in the GPIO table.
++ */
++void pinmux_init(void)
++{
++	gpio_config_table(nintendo_switch_gpio_inits,
++			  ARRAY_SIZE(nintendo_switch_gpio_inits));
++
++	pinmux_config_pingrp_table(nintendo_switch_pingrps,
++				   ARRAY_SIZE(nintendo_switch_pingrps));
++}
++
++void pin_mux_mmc(void)
++{
++	struct pmc_ctlr *const pmc = (struct pmc_ctlr *)NV_PA_PMC_BASE;
++	struct udevice *dev;
++	u32 reg_val;
++	uchar val;
++	int ret;
++
++	/* Power cycle the SDMMC1 pad rail before changing its voltage */
++	reg_val = readl(&pmc->pmc_no_iopower);
++	reg_val |= BIT(12);
++	writel(reg_val, &pmc->pmc_no_iopower);
++	readl(&pmc->pmc_no_iopower);
++	udelay(1000);
++	reg_val &= ~BIT(12);
++	writel(reg_val, &pmc->pmc_no_iopower);
++	readl(&pmc->pmc_no_iopower);
++
++	/* Tell the IO pads the rail is about to be 3.3V */
++	reg_val = readl(&pmc->pmc_pwr_det_val);
++	reg_val |= BIT(12);
++	writel(reg_val, &pmc->pmc_pwr_det_val);
++	readl(&pmc->pmc_pwr_det_val);
++
++	ret = i2c_get_chip_for_busnum(0, MAX77620_I2C_ADDR_7BIT, 1, &dev);
++	if (ret) {
++		printf("%s: Cannot find MAX77620 I2C chip\n", __func__);
++		return;
++	}
++
++	/* Turn on LDO2 to 3.3V for SD card power */
++	val = 0xf2;
++	ret = dm_i2c_write(dev, MAX77620_CNFG1_L2_REG, &val, 1);
++	if (ret)
++		printf("Failed to enable 3.3V LDO for SD Card IO: %d\n", ret);
++
++	/* Disable LDO4 discharge, it feeds VDD_RTC */
++	ret = dm_i2c_read(dev, MAX77620_CNFG2_L4_REG, &val, 1);
++	if (ret) {
++		printf("Failed to read LDO4 register: %d\n", ret);
++	} else {
++		val &= ~BIT(1); /* ADE */
++		ret = dm_i2c_write(dev, MAX77620_CNFG2_L4_REG, &val, 1);
++		if (ret)
++			printf("Failed to disable ADE in LDO4: %d\n", ret);
++	}
++}
++
++/* The derivation the vendor bootloader uses, from the lot code fuse */
++static void switch_mac(u8 mac[6], u8 last)
++{
++	u32 lot0;
++
++	tegra_fuse_init();
++	lot0 = readl(NV_PA_FUSE_BASE + FUSE_OPT_LOT_CODE_0);
++
++	mac[0] = 0x98;
++	mac[1] = 0xb6;
++	mac[2] = 0xe9;
++	mac[3] = lot0 >> 16;
++	mac[4] = lot0 >> 8;
++	mac[5] = lot0 + last;
++}
++
++static void set_addr(void *blob, const char *compat, const char *prop,
++		     const u8 *addr)
++{
++	int node, ret;
++
++	node = fdt_node_offset_by_compatible(blob, -1, compat);
++	if (node < 0)
++		return;
++
++	ret = fdt_setprop(blob, node, prop, addr, 6);
++	if (ret)
++		printf("Failed to set %s: %s\n", prop, fdt_strerror(ret));
++}
++
++/* Is DC-A still scanning window A out of @addr? */
++static bool switch_dc_scanning(u32 addr)
++{
++	struct clk_rst_ctlr *car = (struct clk_rst_ctlr *)NV_PA_CLK_RST_BASE;
++	struct dc_ctlr *dc = (struct dc_ctlr *)DC_A_BASE;
++	u32 bit = BIT(PERIPH_ID_DISP1 % 32), header;
++	bool on;
++
++	/* a gated or held DC does not answer */
++	if (!(readl(&car->crc_clk_out_enb[0]) & bit) ||
++	    (readl(&car->crc_rst_dev[0]) & bit))
++		return false;
++
++	if (!(readl(&dc->cmd.disp_cmd) & CTRL_MODE_MASK))
++		return false;
++
++	header = readl(&dc->cmd.disp_win_header);
++	writel(WINDOW_A_SELECT, &dc->cmd.disp_win_header);
++	on = (readl(&dc->win.win_opt) & WIN_ENABLE) &&
++	     readl(&dc->winbuf.start_addr) == addr;
++	writel(header, &dc->cmd.disp_win_header);
++
++	return on;
++}
++
++/* Enable the kernel's simple-framebuffer if hekate left the panel on */
++static void switch_fixup_simplefb(void *blob)
++{
++	int node;
++
++	fdt_for_each_subnode(node, blob, fdt_path_offset(blob, "/chosen")) {
++		if (fdt_node_check_compatible(blob, node, "simple-framebuffer"))
++			continue;
++
++		if (switch_dc_scanning(fdtdec_get_addr(blob, node, "reg")))
++			fdt_status_okay(blob, node);
++	}
++}
++
++int ft_board_setup(void *blob, struct bd_info *bd)
++{
++	u8 mac[6], bdaddr[6];
++	int i;
++
++	/* the Bluetooth binding wants the address byte-reversed */
++	switch_mac(mac, 1);
++	for (i = 0; i < 6; i++)
++		bdaddr[i] = mac[5 - i];
++	set_addr(blob, "brcm,bcm43438-bt", "local-bd-address", bdaddr);
++
++	switch_mac(mac, 2);
++	set_addr(blob, "pci14e4,43ec", "local-mac-address", mac);
++
++	switch_fixup_simplefb(blob);
++
++	return 0;
++}
+diff --git a/board/nintendo/switch/nintendo-switch.env b/board/nintendo/switch/nintendo-switch.env
+new file mode 100644
+index 00000000..2b3258fa
+--- /dev/null
++++ b/board/nintendo/switch/nintendo-switch.env
+@@ -0,0 +1,2 @@
++/* The SD card is mmc1; the internal eMMC carries no boot files. */
++boot_targets=mmc1 mmc0
+diff --git a/board/nintendo/switch/pinmux-config-nintendo-switch.h b/board/nintendo/switch/pinmux-config-nintendo-switch.h
+new file mode 100644
+index 00000000..693d57bb
+--- /dev/null
++++ b/board/nintendo/switch/pinmux-config-nintendo-switch.h
+@@ -0,0 +1,72 @@
++/* SPDX-License-Identifier: GPL-2.0+ */
++/*
++ * Copyright (c) 2022, CTCaer.
++ */
++
++#ifndef _PINMUX_CONFIG_NINTENDO_SWITCH_H_
++#define _PINMUX_CONFIG_NINTENDO_SWITCH_H_
++
++#define GPIO_INIT(_port, _gpio, _init)			\
++	{						\
++		.gpio	= TEGRA_GPIO(_port, _gpio),	\
++		.init	= TEGRA_GPIO_INIT_##_init,	\
++	}
++
++static const struct tegra_gpio_config nintendo_switch_gpio_inits[] = {
++	/*        port, pin, init_val */
++	GPIO_INIT(G, 0, SFIO),		/* UARTB TX, right Joy-Con rail */
++	GPIO_INIT(D, 1, SFIO),		/* UARTC TX, Bluetooth */
++	GPIO_INIT(E, 4, OUT0),		/* SD card power */
++};
++
++#define PINCFG(_pingrp, _mux, _pull, _tri, _io, _od, _e_io_hv)	\
++	{							\
++		.pingrp		= PMUX_PINGRP_##_pingrp,	\
++		.func		= PMUX_FUNC_##_mux,		\
++		.pull		= PMUX_PULL_##_pull,		\
++		.tristate	= PMUX_TRI_##_tri,		\
++		.io		= PMUX_PIN_##_io,		\
++		.od		= PMUX_PIN_OD_##_od,		\
++		.e_io_hv	= PMUX_PIN_E_IO_HV_##_e_io_hv,	\
++		.lock		= PMUX_PIN_LOCK_DEFAULT,	\
++	}
++
++static const struct pmux_pingrp_config nintendo_switch_pingrps[] = {
++	/*     pingrp,               mux,        pull,   tri,    e_input, od,      e_io_hv */
++
++	/* UARTA, left Joy-Con rail */
++	PINCFG(UART1_TX_PU0,         UARTA,      NORMAL, NORMAL, OUTPUT,  DISABLE, DEFAULT),
++	PINCFG(UART1_RX_PU1,         UARTA,      UP,     NORMAL, INPUT,   DISABLE, DEFAULT),
++	PINCFG(UART1_RTS_PU2,        UARTA,      NORMAL, NORMAL, OUTPUT,  DISABLE, DEFAULT),
++	PINCFG(UART1_CTS_PU3,        UARTA,      UP,     NORMAL, INPUT,   DISABLE, DEFAULT),
++
++	/* UARTB, right Joy-Con rail - the debug console */
++	PINCFG(UART2_TX_PG0,         UARTB,      NORMAL, NORMAL, OUTPUT,  DISABLE, DEFAULT),
++	PINCFG(UART2_RX_PG1,         UARTB,      UP,     NORMAL, INPUT,   DISABLE, DEFAULT),
++	PINCFG(UART2_RTS_PG2,        UARTB,      NORMAL, NORMAL, OUTPUT,  DISABLE, DEFAULT),
++	PINCFG(UART2_CTS_PG3,        UARTB,      UP,     NORMAL, INPUT,   DISABLE, DEFAULT),
++
++	/* UARTC, Bluetooth */
++	PINCFG(UART3_TX_PD1,         UARTC,      NORMAL, NORMAL, OUTPUT,  DISABLE, DEFAULT),
++	PINCFG(UART3_RX_PD2,         UARTC,      UP,     NORMAL, INPUT,   DISABLE, DEFAULT),
++	PINCFG(UART3_RTS_PD3,        UARTC,      NORMAL, NORMAL, OUTPUT,  DISABLE, DEFAULT),
++	PINCFG(UART3_CTS_PD4,        UARTC,      UP,     NORMAL, INPUT,   DISABLE, DEFAULT),
++
++	/* I2C1 (GEN1) and I2C5 (PMIC) */
++	PINCFG(GEN1_I2C_SDA_PJ0,     I2C1,       NORMAL, NORMAL, INPUT,   DISABLE, NORMAL),
++	PINCFG(GEN1_I2C_SCL_PJ1,     I2C1,       NORMAL, NORMAL, INPUT,   DISABLE, NORMAL),
++	PINCFG(PWR_I2C_SCL_PY3,      I2CPMU,     NORMAL, NORMAL, INPUT,   DISABLE, NORMAL),
++	PINCFG(PWR_I2C_SDA_PY4,      I2CPMU,     NORMAL, NORMAL, INPUT,   DISABLE, NORMAL),
++
++	/* SDMMC1, the SD card slot */
++	PINCFG(SDMMC1_CLK_PM0,       SDMMC1,     DOWN,   NORMAL, INPUT,   DISABLE, DEFAULT),
++	PINCFG(SDMMC1_CMD_PM1,       SDMMC1,     UP,     NORMAL, INPUT,   DISABLE, DEFAULT),
++	PINCFG(SDMMC1_DAT3_PM2,      SDMMC1,     UP,     NORMAL, INPUT,   DISABLE, DEFAULT),
++	PINCFG(SDMMC1_DAT2_PM3,      SDMMC1,     UP,     NORMAL, INPUT,   DISABLE, DEFAULT),
++	PINCFG(SDMMC1_DAT1_PM4,      SDMMC1,     UP,     NORMAL, INPUT,   DISABLE, DEFAULT),
++	PINCFG(SDMMC1_DAT0_PM5,      SDMMC1,     UP,     NORMAL, INPUT,   DISABLE, DEFAULT),
++	PINCFG(PZ1,                  RSVD2,      UP,     NORMAL, INPUT,   DISABLE, DEFAULT),	/* card detect */
++	PINCFG(DMIC3_CLK_PE4,        RSVD2,      DOWN,   NORMAL, OUTPUT,  DISABLE, DEFAULT),	/* card power */
++};
++
++#endif /* _PINMUX_CONFIG_NINTENDO_SWITCH_H_ */
+diff --git a/configs/nintendo-switch_defconfig b/configs/nintendo-switch_defconfig
+new file mode 100644
+index 00000000..9274e970
+--- /dev/null
++++ b/configs/nintendo-switch_defconfig
+@@ -0,0 +1,48 @@
++CONFIG_ARM=y
++CONFIG_SYS_HAS_NONCACHED_MEMORY=y
++CONFIG_SYS_NONCACHED_MEMORY=0
++CONFIG_COUNTER_FREQUENCY=19200000
++CONFIG_SYS_L2CACHE_OFF=y
++CONFIG_ARCH_TEGRA=y
++CONFIG_TEXT_BASE=0xaa000000
++CONFIG_SYS_MALLOC_LEN=0x2500000
++CONFIG_ENV_SOURCE_FILE="nintendo-switch"
++CONFIG_NR_DRAM_BANKS=2
++CONFIG_ENV_SIZE=0x2000
++CONFIG_DEFAULT_DEVICE_TREE="tegra210-nintendo-switch"
++CONFIG_SYS_BOOTM_LEN=0x2000000
++CONFIG_SYS_LOAD_ADDR=0x80080000
++CONFIG_TEGRA210=y
++CONFIG_TEGRA210_CARVEOUT_EXACT_SIZE=y
++CONFIG_TARGET_NINTENDO_SWITCH=y
++CONFIG_TEGRA_ENABLE_UARTB=y
++CONFIG_POSITION_INDEPENDENT=y
++CONFIG_OF_BOARD_SETUP=y
++CONFIG_OF_SYSTEM_SETUP=y
++CONFIG_SYS_PBSIZE=2089
++CONFIG_SYS_PROMPT="Nintendo Switch # "
++CONFIG_BOOTDELAY=1
++# CONFIG_BOOTM_PLAN9 is not set
++# CONFIG_BOOTM_RTEMS is not set
++# CONFIG_BOOTM_VXWORKS is not set
++# CONFIG_CMD_ELF is not set
++# CONFIG_CMD_GO is not set
++# CONFIG_CMD_IMI is not set
++# CONFIG_CRC32_VERIFY is not set
++CONFIG_CMD_GPIO=y
++CONFIG_CMD_I2C=y
++CONFIG_CMD_MMC=y
++CONFIG_CMD_POWEROFF=y
++CONFIG_CMD_SYSBOOT=y
++# CONFIG_CMD_NET is not set
++CONFIG_CMD_EXT4_WRITE=y
++CONFIG_OF_LIVE=y
++CONFIG_ENV_OVERWRITE=y
++# CONFIG_ENV_IS_IN_MMC is not set
++CONFIG_ENV_IS_NOWHERE=y
++CONFIG_SYS_I2C_TEGRA=y
++CONFIG_ARM_PSCI_FW=y
++CONFIG_SYSRESET=y
++CONFIG_SYSRESET_PSCI=y
++# CONFIG_SYSRESET_TEGRA is not set
++CONFIG_SYS_NS16550=y

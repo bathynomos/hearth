@@ -34,6 +34,7 @@ bathynomos-test-sysupdate = { path = "../tests/bathynomos-test-sysupdate" }
 bathynomos-test-udisks = { path = "../tests/bathynomos-test-udisks" }
 memchr = "2.8"
 png = "0.18"
+rqrr = { version = "0.12", default-features = false, features = ["std"] }
 serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.11"
@@ -42,7 +43,7 @@ tempfile.workspace = true
 toml.workspace = true
 vsock.workspace = true
 zbus = "6.9"
-zip = { version = "9", default-features = false }
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [lints]
 workspace = true

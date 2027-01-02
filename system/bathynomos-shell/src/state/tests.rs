@@ -47,6 +47,7 @@ use crate::library::tests::{
     library_with_buttons, played, windows_game,
 };
 use crate::library::{Library, Systems};
+use crate::logs::{self, News, OfferId};
 use crate::moves::Move;
 use crate::player_engines::tests::{with_engine, with_engine_of, with_engine_recipe};
 use crate::player_engines::{self, ListingId};
@@ -23252,5 +23253,164 @@ fn the_recipe_of_an_engine_that_its_catalogue_lost_asks_nothing() -> ImportResul
     let opened = catalogues::Report::OpenedEngine(*scan, Ok(Box::new(listed_engine()?)));
     console.catalogues(opened);
     assert_eq!(console.shell.settings_dialog(), None);
+    Ok(())
+}
+
+const LOGS_ADDRESS: &str = "http://192.168.1.20:4000/word/";
+
+impl Console {
+    /// At the row that offers the logs, on a console with a port for a cable.
+    fn at_logs_row(connected: bool) -> Result<Self, bathynomos_games::InvalidGameId> {
+        let mut console = Self::new(3)?;
+        console.shell.preferences.look_for_updates = false;
+        console.cable(connected);
+        console.open_settings();
+        console.open_section(Section::System);
+        console.focus_setting(SettingsRow::Logs);
+        Ok(console)
+    }
+
+    fn logs(&mut self, offer: OfferId, news: News) -> Vec<Effect> {
+        self.input(Input::Logs(logs::Report { offer, news }))
+    }
+
+    /// The offer that `effects` ask for, and nothing else.
+    fn offered(effects: &[Effect]) -> Result<OfferId, String> {
+        match effects {
+            [Effect::OfferLogs(offer)] => Ok(*offer),
+            others => Err(format!("no offer alone: {others:?}")),
+        }
+    }
+
+    /// Opens the stage, up to its code.
+    fn show_logs_code(&mut self) -> Result<OfferId, String> {
+        self.settle();
+        let offer = Self::offered(&self.press(Action::Accept))?;
+        self.logs(offer, News::Ready(LOGS_ADDRESS.to_owned()));
+        self.wait(SPINNER_MINIMUM_MS);
+        assert_eq!(
+            self.shell.logs_step(),
+            Some(&LogsStep::Code(LOGS_ADDRESS.to_owned()))
+        );
+        Ok(offer)
+    }
+}
+
+#[test]
+fn the_logs_are_offered_while_their_stage_is_open() -> Result<(), Box<dyn std::error::Error>> {
+    let mut console = Console::at_logs_row(true)?;
+    let offer = Console::offered(&console.press(Action::Accept))?;
+    assert_eq!(console.shell.logs_step(), Some(&LogsStep::Preparing));
+    console.logs(offer, News::Ready(LOGS_ADDRESS.to_owned()));
+    assert_eq!(
+        console.shell.logs_step(),
+        Some(&LogsStep::Preparing),
+        "its spinner shows long enough"
+    );
+    console.wait(SPINNER_MINIMUM_MS);
+    let code = LogsStep::Code(LOGS_ADDRESS.to_owned());
+    assert_eq!(console.shell.logs_step(), Some(&code));
+    console.press(Action::Accept);
+    assert_eq!(console.shell.logs_step(), Some(&code));
+
+    assert_eq!(console.press(Action::Back), [Effect::WithdrawLogs]);
+    assert_eq!(console.place().1, Place::Rows);
+    assert_eq!(console.shell.settings_row(), Some(SettingsRow::Logs));
+    assert_eq!(console.shell.logs_step(), None);
+
+    let other = console.show_logs_code()?;
+    assert_ne!(offer, other);
+    assert!(
+        console.press(Action::Guide).contains(&Effect::WithdrawLogs),
+        "home leaves the stage too"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_console_without_a_network_offers_the_logs_once_it_has_one()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut console = Console::at_logs_row(false)?;
+    assert_eq!(console.press(Action::Accept), []);
+    assert_eq!(console.shell.logs_step(), Some(&LogsStep::NoNetwork));
+    Console::offered(&console.cable(true))?;
+    assert_eq!(console.shell.logs_step(), Some(&LogsStep::Preparing));
+
+    // One that gives no address for a phone.
+    let mut console = Console::at_logs_row(true)?;
+    let offer = Console::offered(&console.press(Action::Accept))?;
+    console.logs(offer, News::NoNetwork);
+    assert_eq!(console.wait(SPINNER_MINIMUM_MS), []);
+    assert_eq!(console.shell.logs_step(), Some(&LogsStep::NoNetwork));
+    assert_eq!(console.cable(false), []);
+    Console::offered(&console.cable(true))?;
+
+    let console = Console::new(3)?;
+    assert!(
+        !Section::System
+            .rows(console.shell.conditions())
+            .contains(&SettingsRow::Logs),
+        "without the hardware for a network, nothing can take them"
+    );
+    Ok(())
+}
+
+#[test]
+fn the_logs_are_cleaned_of_the_titles_that_are_not_numbers()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut games: Vec<_> = (1..=2).map(game).collect::<Result<_, _>>()?;
+    "2048".clone_into(&mut games[0].title);
+    "1942: Second Front".clone_into(&mut games[1].title);
+    let mut console = Console::new(0)?;
+    console.shell.library = Library::new(games, HashMap::new());
+    let names = console.shell.given_names();
+    assert!(names.contains(&"1942: Second Front".to_owned()));
+    assert!(!names.contains(&"2048".to_owned()));
+    Ok(())
+}
+
+#[test]
+fn a_code_that_is_over_comes_back_only_by_a_press() -> Result<(), Box<dyn std::error::Error>> {
+    let mut console = Console::at_logs_row(true)?;
+    let offer = console.show_logs_code()?;
+    assert_eq!(console.logs(offer, News::Ended), []);
+    assert_eq!(console.shell.logs_step(), Some(&LogsStep::Ended));
+
+    let offer = console.show_logs_code()?;
+    assert_eq!(console.cable(false), [Effect::WithdrawLogs]);
+    assert_eq!(console.shell.logs_step(), Some(&LogsStep::Ended));
+    assert_eq!(console.cable(true), []);
+    console.logs(offer, News::Ready(LOGS_ADDRESS.to_owned()));
+    assert_eq!(console.shell.logs_step(), Some(&LogsStep::Ended));
+
+    console.show_logs_code()?;
+    let effects = console.input(Input::GoingToSleep);
+    assert!(effects.contains(&Effect::WithdrawLogs), "{effects:?}");
+    let effects = console.input(Input::Woke);
+    assert!(
+        !effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::OfferLogs(_))),
+        "{effects:?}"
+    );
+    assert_eq!(console.shell.logs_step(), Some(&LogsStep::Ended));
+    Ok(())
+}
+
+#[test]
+fn logs_that_cannot_be_prepared_can_be_asked_again() -> Result<(), Box<dyn std::error::Error>> {
+    let mut console = Console::at_logs_row(true)?;
+    let first = Console::offered(&console.press(Action::Accept))?;
+    console.logs(first, News::Ended);
+    console.wait(SPINNER_MINIMUM_MS);
+    assert_eq!(console.shell.logs_step(), Some(&LogsStep::Failed));
+    Console::offered(&console.press(Action::Accept))?;
+    console.logs(first, News::Ended);
+    console.wait(SPINNER_MINIMUM_MS);
+    assert_eq!(
+        console.shell.logs_step(),
+        Some(&LogsStep::Preparing),
+        "the end of the offer before"
+    );
     Ok(())
 }

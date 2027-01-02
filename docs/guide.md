@@ -36,7 +36,7 @@ BathynomOS is also built for some computers with a 64-bit ARM processor, such as
 
 **This erases the USB drive.** Copy what you want to keep from it first.
 
-1. On the page of the [latest version](https://github.com/bathynomos/bathynomos/releases/latest), download the file whose name starts with `bathynomos-installer` and ends with `x86-64.raw.zst`. It is about 2 GB. Leave it as it is, without unpacking it.
+1. On the page of the [latest version](https://github.com/bathynomos/bathynomos/releases/latest), download the file whose name starts with `bathynomos-installer` and ends with `x86-64.raw.zst`. It is about 2 GB. Leave it as it is, without unpacking it. Until the first release, the latest version is an alpha, which its title says: a version to try, with faults left.
 2. Install [Raspberry Pi Imager](https://www.raspberrypi.com/software/), a free program for Windows, macOS and Linux. It is made for another computer, but writes the file of any system to a drive.
 3. Plug in the USB drive and open Imager.
 4. As the device, choose **No filtering**. As the operating system, choose **Use custom**, at the end of the list, then the file you downloaded.
@@ -175,6 +175,7 @@ Look first in the [open issues](https://github.com/bathynomos/bathynomos/issues)
 
 What helps most:
 
+- the file of **Settings > System > Problem report**. With the computer on your network, a code shows: scan it with a phone on the same network, and download the file. It tells what the system did in its last five starts. The names of your networks, profiles and files are taken out as far as the system can find them, but one may be left: send it to someone you trust, and do not add it to a public page;
 - the version, the processor and the memory, in Settings > System > About;
 - the model of the computer and of the controller;
 - what you did, step by step, and what you saw;

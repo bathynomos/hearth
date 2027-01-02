@@ -120,6 +120,12 @@ const UPDATE_FOUND: Event = shell("an update is on the USB drive");
 const UPDATE_ONLINE: Event = shell("an update is online");
 const UPDATE_READY: Event = shell("the update is ready");
 const INSTALLED: Event = shell("installed");
+const LOGS_OFFERED: Event = shell("the logs are offered");
+const LOGS_TAKEN: Event = Event {
+    identifier: "bathynomos-logs",
+    message: "a phone took the logs",
+    fields: &[],
+};
 const ENVIRONMENT_PREPARED: Event = Engine::Windows.event("preparing the environment");
 /// A display of 720 lines is offered, the least there is, since no driver tells the power of its
 /// GPU.
@@ -160,6 +166,10 @@ const UPDATE_BEING_WRITTEN: Event = Event {
 pub const INPUT_PLUMBER: &str = "inputplumber.service";
 
 const SHELL: &str = "bathynomos-shell.service";
+
+/// The unit that faces the phone, and what of `/var` and of `/home` it may see.
+const LOGS: &str = "bathynomos-logs.service";
+const SEEN_BY_LOGS: [(&str, &[&str]); 2] = [("var", &["log"]), ("home", &[])];
 
 /// The options of systemctl that select the player's service manager.
 const PLAYER: [&str; 2] = ["--user", "--machine=bathynomos@.host"];
@@ -460,6 +470,8 @@ const CONNECTORS: &str = "/sys/class/drm";
 pub const RESULTS_DIR: &str = "/run/bathynomosvm";
 /// File that it creates there once a finger has touched what `touch <target>` asked for.
 const TOUCHED: &str = "touched";
+/// The same, once it has the file of the code that `scan the code` asked for.
+const SCANNED: &str = "scanned";
 
 type Key = (u8, u8);
 
@@ -1966,6 +1978,60 @@ impl Driver {
     /// How long the console took, since this was last asked, to do what presses asked for.
     pub fn take_answer_time(&mut self) -> Duration {
         mem::take(&mut self.answer_time)
+    }
+
+    /// From home, opens Problem report in Settings, and waits for its code.
+    pub fn show_the_code_of_the_logs(&mut self) -> Result<()> {
+        self.open_settings()?;
+        // Over Developer mode and Factory reset, the last rows.
+        self.press_all(&[Press::Down; LIST_END])?;
+        self.press_all(&[Press::Up, Press::Up, Press::A])?;
+        self.wait(&[LOGS_OFFERED])?;
+        self.capture("problem-report")
+    }
+
+    /// Checks that the program that faces the phone sees nothing of what the console keeps but
+    /// its journal.
+    pub fn check_what_the_logs_see(&self) -> Result<()> {
+        let output = Command::new("systemctl")
+            .args(["show", "--value", "--property=MainPID", LOGS])
+            .output()
+            .context("running systemctl")?;
+        let process = String::from_utf8(output.stdout)?;
+        let root = Path::new("/proc").join(process.trim()).join("root");
+        for (directory, expected) in SEEN_BY_LOGS {
+            let path = root.join(directory);
+            let mut seen = Vec::new();
+            match fs::read_dir(&path) {
+                Err(err) if err.kind() == io::ErrorKind::NotFound => {}
+                entries => {
+                    for entry in entries.with_context(|| format!("reading {}", path.display()))? {
+                        seen.push(entry?.file_name().to_string_lossy().into_owned());
+                    }
+                }
+            }
+            ensure!(seen == expected, "{LOGS} sees {seen:?} in /{directory}");
+        }
+        Ok(())
+    }
+
+    /// Has the harness take the logs with the code, as a phone does.
+    pub fn have_the_code_scanned(&mut self) -> Result<()> {
+        self.ask("scan the code", SCANNED)?;
+        self.wait(&[LOGS_TAKEN])
+    }
+
+    /// Leaves the code, and waits until the program that faces the phone has ended.
+    pub fn leave_the_code_of_the_logs(&mut self) -> Result<()> {
+        self.controller.press(Press::B)?;
+        let deadline = Instant::now() + self.machine.wait_time(STEP_TIMEOUT);
+        while systemctl(&[], &["is-active", "--quiet", LOGS]).is_ok() {
+            if Instant::now() >= deadline {
+                bail!("{LOGS} still runs");
+            }
+            thread::sleep(POLL_INTERVAL);
+        }
+        Ok(())
     }
 
     /// Kills the shell as a crash would, and waits for its replacement.

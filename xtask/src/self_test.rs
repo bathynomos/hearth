@@ -49,6 +49,12 @@ pub fn make(image: &Path, drive: &Path) -> Result<()> {
     disk::append_fat_partition(drive, REPORTS_PARTITION, REPORTS_LABEL, REPORTS_SIZE)
 }
 
+/// Makes the card `card` that tests a machine, from the disk image `image` of a family, which
+/// has the partition of the reports already.
+pub fn make_card(image: &Path, card: &Path) -> Result<()> {
+    disk::copy_to_start(image, card, PROFILE)
+}
+
 /// Copies the reports of the drive, the file `drive`, into the directory `to`.
 pub fn copy_reports(drive: &Path, to: &Path) -> Result<()> {
     fs::create_dir_all(to).with_context(|| format!("failed to create {}", to.display()))?;

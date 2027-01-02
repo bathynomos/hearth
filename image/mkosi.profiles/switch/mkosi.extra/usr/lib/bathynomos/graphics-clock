@@ -1,0 +1,13 @@
+#!/bin/sh
+# Holds the graphics chip to the highest clock that Nintendo's system gives in the hands,
+# 460.8 MHz, and lets it reach that of the dock, 768 MHz, with a screen on the USB-C port.
+# The kernel never goes above 768 MHz.
+set -eu
+
+highest=460800000
+for connector in /sys/class/drm/card*-DP-* /sys/class/drm/card*-HDMI-*; do
+    if [ -e "$connector/status" ] && [ "$(cat "$connector/status")" = connected ]; then
+        highest=768000000
+    fi
+done
+echo "$highest" > /sys/class/devfreq/57000000.gpu/max_freq

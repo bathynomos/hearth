@@ -1,0 +1,26 @@
+# The two Joy-Con on the rails are one controller, which stays when one is taken off.
+version: 1
+kind: CompositeDevice
+name: Nintendo Switch
+matches: []
+options:
+  persist: true
+source_devices:
+  - group: gamepad
+    capability_map_id: switch_rail_left
+    evdev:
+      name: Nintendo Switch Left Joy-Con Serial
+      vendor_id: "057e"
+      product_id: "2006"
+      handler: event*
+  - group: gamepad
+    capability_map_id: swap_west_north
+    evdev:
+      name: Nintendo Switch Right Joy-Con Serial
+      vendor_id: "057e"
+      product_id: "2007"
+      handler: event*
+target_devices:
+  - xb360
+  - mouse
+  - keyboard

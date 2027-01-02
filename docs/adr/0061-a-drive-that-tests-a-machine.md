@@ -18,8 +18,9 @@ Level 4 of the tests is "a self-test USB drive", for the day a real machine exis
 |---|---|
 | `report.toml` | The machine (firmware or device tree), the displays with their EDID, the input devices with what they can send, every device with its driver, those without one first; when each program of the session was up, what `bathynomos-machine` learnt from the drivers ([0048](0048-what-a-machine-can-run.md)), and the verdicts of the tests; the memory and the processor time that each part of BathynomOS took, over the whole start and during a game ([0098](0098-memory-for-the-game-first.md)) |
 | `journal.export` | The whole journal, kernel included, in the [Journal Export Format](https://systemd.io/JOURNAL_EXPORT_FORMATS/) |
-| `crashes/` | The core dumps of the session, but one that would not leave room for the journal |
+| `crashes/` | The core dumps of the session in that start, but one that would not leave room for the journal |
 
+- A new folder takes the place of the oldest ones once less than 64 MB are left.
 - Folders are numbered, because a machine without a battery for its clock does not know the date.
 - It is what a [twin](../../tests/twins/README.md) and an entry of the [hardware log](../hardware-log.md) are made from.
 - Nothing is sent anywhere. The report holds identifiers of the player's devices, such as the serial number in the EDID of a display and hardware addresses in the journal: whoever publishes one removes them first.
@@ -49,10 +50,10 @@ Level 4 of the tests is "a self-test USB drive", for the day a real machine exis
 - **A report sent over the network**: the network is among what is tested, and the console sends nothing.
 
 ## Consequences
-- Every installed system holds `bathynomos-report` and the profile. Both are idle there: only the drive's command line names the unit.
+- Every installed system holds `bathynomos-report` and the profile. Both are idle there: only the drive's command line names the unit. The card of a family starts the same program with a unit of its own, until the first screen ([0069](0069-a-family-with-a-kernel-of-its-own.md)).
 - The drive must come before the disk in the firmware's order, and on a Chromebook or a board its boot loader must find it ([0050](0050-an-image-for-64-bit-arm.md)).
 - The level 3 scenario `self-test` starts the drive beside a disk that holds BathynomOS. It reads the report back, compares the disk with what it was, byte for byte, and looks for the token of the boot loader in the firmware. Nobody answers there, so the tests have to come to their end with every one blocked, but those that the guest has nothing for, and the shell to start all the same. It starts a session and powers off as usual: that a report outlives a session that never starts, or the plug, is unverified.
-- A program that writes logs to a drive exists. Exporting those of an installed console from developer mode can use it, once a player can choose the drive.
+- A program that writes logs to a drive exists. Those of an installed console are taken with a phone ([0112](0112-the-logs-by-a-phone.md)).
 
 ## Built
 The drive, its report, the scenario, and the tests of the picture, of the left and right speakers, of vibration, of the controller's buttons, triggers and sticks, of the radios, of sleep and of a touch screen, which `cargo xtask shell-screens` goes through with a finger of the compositor's own and stand-ins for InputPlumber, NetworkManager, BlueZ and logind, whose sleep ends at once. The report does not name the output that the sounds went to. Not yet: the other speakers of a surround system, and each motor by itself. The drive speaks the language chosen in the firmware's setup ([0030](0030-interface-translations.md)), or else English. Settings still offers a factory reset and updates, which cannot succeed there.

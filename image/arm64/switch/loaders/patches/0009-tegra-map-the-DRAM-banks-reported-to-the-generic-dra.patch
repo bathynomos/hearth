@@ -1,0 +1,109 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: mojyack <mojyack@gmail.com>
+Date: Fri, 4 Sep 2026 12:23:54 +0900
+Subject: [PATCH 09/14] tegra: map the DRAM banks reported to the generic
+ dram_init_banksize()
+
+tegra_mem_map is a static table covering 0x80000000-0x100000000 only.
+cboot.c rewrites it from cboot's DTB, but a board that takes the generic
+dram_init_banksize() fallback only fills gd->dram[] and never touches the
+map, so U-Boot advertises RAM above 4GiB that is not mapped. EFI allocates
+top-down, takes the highest page and faults:
+
+  "Synchronous Abort" handler, esr 0x96000044, far 0x17ffff000
+
+(data abort, write, translation fault level 0, at the last page of the
+above-4GiB bank.)
+
+Fill the map from gd->ram_size, 2MiB-aligned, like the cboot path does. The
+full reported size is mapped rather than the carve-out-trimmed one, so the
+below-4GiB entry stays byte-identical to the static table and the change is
+purely additive for every existing board.
+
+Signed-off-by: mojyack <mojyack.shadow@gmail.com>
+---
+ arch/arm/mach-tegra/board2.c | 50 ++++++++++++++++++++++++++++++++++++
+ 1 file changed, 50 insertions(+)
+
+diff --git a/arch/arm/mach-tegra/board2.c b/arch/arm/mach-tegra/board2.c
+index 9ebac6ee..cd5d7f6f 100644
+--- a/arch/arm/mach-tegra/board2.c
++++ b/arch/arm/mach-tegra/board2.c
+@@ -40,6 +40,9 @@
+ #include <asm/arch/pinmux.h>
+ #endif
+ #include <asm/arch/tegra.h>
++#ifdef CONFIG_ARM64
++#include <asm/armv8/mmu.h>
++#endif
+ #if IS_ENABLED(CONFIG_TEGRA210_CARVEOUT_EXACT_SIZE)
+ #include <asm/arch/mc.h>
+ #endif
+@@ -48,6 +51,10 @@
+ #endif
+ #include "emc.h"
+ 
++#ifdef CONFIG_ARM64
++extern struct mm_region tegra_mem_map[];
++#endif
++
+ DECLARE_GLOBAL_DATA_PTR;
+ 
+ #ifdef CONFIG_XPL_BUILD
+@@ -439,6 +446,47 @@ static phys_size_t usable_ram_size_above_4g(void)
+ 	return (gd->ram_size - SZ_2G) - carveout_size(false);
+ }
+ 
++#ifdef CONFIG_ARM64
++/* Add one DRAM bank to the MMU translation table description */
++static void tegra_mem_map_add_bank(int *bank, phys_addr_t start,
++				   phys_size_t size)
++{
++	phys_addr_t end = (start + size) & ~(phys_addr_t)(SZ_2M - 1);
++
++	start = (start + SZ_2M - 1) & ~(phys_addr_t)(SZ_2M - 1);
++	if (end <= start)
++		return;
++
++	/* Index is deliberately 1-based to skip the MMIO entry */
++	(*bank)++;
++	tegra_mem_map[*bank].virt = start;
++	tegra_mem_map[*bank].phys = start;
++	tegra_mem_map[*bank].size = end - start;
++	tegra_mem_map[*bank].attrs = PTE_BLOCK_MEMTYPE(MT_NORMAL) |
++				     PTE_BLOCK_INNER_SHARE;
++
++	/* Keep the sentinel entry immediately after the last bank */
++	tegra_mem_map[*bank + 1].virt = 0;
++	tegra_mem_map[*bank + 1].phys = 0;
++	tegra_mem_map[*bank + 1].size = 0;
++	tegra_mem_map[*bank + 1].attrs = 0;
++}
++
++/* Map all reported RAM, carve-outs included */
++static void tegra_mem_map_dram(void)
++{
++	int bank = 0;
++
++	tegra_mem_map_add_bank(&bank, CFG_SYS_SDRAM_BASE,
++			       min_t(phys_size_t, gd->ram_size, SZ_2G));
++
++	if (gd->ram_size > SZ_2G)
++		tegra_mem_map_add_bank(&bank, SZ_4G, gd->ram_size - SZ_2G);
++}
++#else
++static void tegra_mem_map_dram(void) { }
++#endif
++
+ /*
+  * Represent all available RAM in either one or two banks.
+  *
+@@ -492,6 +540,8 @@ int dram_init_banksize(void)
+ 		gd->dram[1].size = 0;
+ 	}
+ 
++	tegra_mem_map_dram();
++
+ 	return 0;
+ }
+ 

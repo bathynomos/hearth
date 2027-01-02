@@ -1,0 +1,57 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The BathynomOS Authors <authors@bathynomos.invalid>
+Date: Thu, 31 Dec 2026 07:12:46 +0000
+Subject: [PATCH 12/14] tegra: let a board without cboot reset itself and start
+ through EFI
+
+- The reset by the PMC was forced on every board, and came first.
+- $fdt_addr was set to 0 where cboot left no device tree, and EFI refused it.
+- The DMA of the SD controller has 32-bit addresses. EFI chose memory above
+  4 GiB for a large file, whose data then went elsewhere.
+---
+ arch/arm/mach-tegra/Kconfig | 2 +-
+ arch/arm/mach-tegra/cboot.c | 4 ++++
+ lib/Kconfig                 | 2 +-
+ 3 files changed, 6 insertions(+), 2 deletions(-)
+
+diff --git a/arch/arm/mach-tegra/Kconfig b/arch/arm/mach-tegra/Kconfig
+index 32cdfebf..cb31b6d4 100644
+--- a/arch/arm/mach-tegra/Kconfig
++++ b/arch/arm/mach-tegra/Kconfig
+@@ -61,7 +61,7 @@ config TEGRA_COMMON
+ 	select OF_CONTROL
+ 	select SPI
+ 	select SYSRESET
+-	select SYSRESET_TEGRA
++	imply SYSRESET_TEGRA
+ 	imply CMD_DM
+ 	imply CRC32_VERIFY
+ 
+diff --git a/arch/arm/mach-tegra/cboot.c b/arch/arm/mach-tegra/cboot.c
+index 838bfbac..3d7a75f3 100644
+--- a/arch/arm/mach-tegra/cboot.c
++++ b/arch/arm/mach-tegra/cboot.c
+@@ -451,6 +451,10 @@ static int set_fdt_addr(void)
+ {
+ 	int ret;
+ 
++	/* Not started by cboot: leave $fdt_addr to the board */
++	if (!cboot_boot_x0)
++		return -ENOENT;
++
+ 	ret = env_set_hex("fdt_addr", cboot_boot_x0);
+ 	if (ret) {
+ 		printf("Failed to set fdt_addr to point at DTB: %d\n", ret);
+diff --git a/lib/Kconfig b/lib/Kconfig
+index e8654898..fed415b2 100644
+--- a/lib/Kconfig
++++ b/lib/Kconfig
+@@ -1393,7 +1393,7 @@ config SPL_LMB_ARCH_MEM_MAP
+ config LMB_LIMIT_DMA_BELOW_RAM_TOP
+ 	bool
+ 	depends on LMB
+-	default y if ARCH_BCM283X || ARCH_EXYNOS9 || ARCH_MVEBU || \
++	default y if ARCH_BCM283X || ARCH_EXYNOS9 || ARCH_MVEBU || TEGRA210 || \
+ 		     ARCH_ROCKCHIP || STARFIVE_JH7110
+ 	default y if SANDBOX
+ 	help

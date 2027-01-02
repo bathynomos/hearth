@@ -106,6 +106,9 @@ QtObject {
     readonly property color inkSepia: "#3b3022"
     readonly property color paperLight: "#faf8f3"
     readonly property color inkLight: "#1c1b19"
+    // The squares of a code that a phone scans, in both
+    readonly property color codeDark: "#000000"
+    readonly property color codeLight: "#ffffff"
 
     // Type
     readonly property string fontFamily: "Manrope"

@@ -57,6 +57,8 @@ cargo xtask card h700 rg35xx-h --self-test   # the same, as the drive that tests
 
 The first command compiles a whole kernel, and does it again only when the recipes or the packages change. The cards are in `out/card/`. None has started a machine yet: the [guide for a first try](docs/first-try-h700.md) says what to look for.
 
+The image of the Nintendo Switch is its card: `cargo xtask image --family switch` makes `out/image/switch/prod/bathynomos.raw`. Once it is written, the files of hekate go on its first partition, `BATHYNOMOS`, without replacing those that are there.
+
 ## Propose a change
 
 1. Make one change per pull request, on a branch of its own. Name its issue on a line of its text: `Closes #N`, `Part of #N`, or `No issue`.
