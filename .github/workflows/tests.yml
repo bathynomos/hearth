@@ -97,7 +97,7 @@ jobs:
             ^\.github/actions/(changes|keep|packages|workspace)/
             ^\.github/workflows/tests\.yml$
             ^Cargo\.(lock|toml)$
-            ^[a-z]+/bathynomos-(compositor|decoder|engine|engine-io|gamestream|remote|test-engine|test-pipewire|test-sunshine)/
+            ^[a-z]+/bathynomos-(compositor|decoder|encoder|engine|engine-io|gamestream|remote|test-engine|test-pipewire|test-sunshine)/
             ^libraries/
             ^rust-toolchain\.toml$
             ^xtask/src/(cores|licenses)/
@@ -180,9 +180,9 @@ jobs:
           name: libraries
           path: target/libraries-build/built
           key: ${{ steps.kept-libraries.outputs.cache-primary-key }}
-      - name: Decode sound
+      - name: Decode sound, and what the encoder makes
         if: ${{ !cancelled() && steps.libraries.outcome == 'success' }}
-        run: BATHYNOMOS_LIBRARIES_DIR=$PWD/target/libraries/usr/lib/bathynomos cargo test -p bathynomos-decoder --test sound --locked
+        run: BATHYNOMOS_LIBRARIES_DIR=$PWD/target/libraries/usr/lib/bathynomos cargo test -p bathynomos-decoder -p bathynomos-encoder --test sound --test stream --locked
       # Its packages are in its image, for both architectures.
       - name: Install Sunshine
         if: ${{ !cancelled() && steps.libraries.outcome == 'success' }}

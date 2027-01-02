@@ -1,0 +1,24 @@
+[package]
+name = "bathynomos-encoder"
+description = "Encodes the pictures of a game, for another screen of its player."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+openh264-sys2 = "0.9"
+thiserror.workspace = true
+
+[dev-dependencies]
+anyhow.workspace = true
+bathynomos-decoder = { path = "../bathynomos-decoder" }
+
+[[test]]
+name = "stream"
+# Needs the built library (BATHYNOMOS_LIBRARIES_DIR): run with `--test stream`.
+test = false
+
+[lints]
+workspace = true
