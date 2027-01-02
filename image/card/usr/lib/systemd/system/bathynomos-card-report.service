@@ -1,0 +1,23 @@
+[Unit]
+Description=Write a report on this start to the card until the first screen
+# A console that shows nothing leaves it there, for a computer to read (ADR 0069). The
+# self-test has its own, bathynomos-report.service, which lasts until the end.
+ConditionKernelCommandLine=!bathynomos.self-test
+RequiresMountsFor=/run/reports
+# The reports of before a factory reset go.
+After=systemd-factory-reset-complete.service
+Before=bathynomos-session.service user@1000.service
+
+[Service]
+Type=exec
+User=bathynomos
+SupplementaryGroups=systemd-journal
+# The session's, which this unit asks without being part of it.
+Environment=XDG_RUNTIME_DIR=/run/user/1000
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus
+ExecStart=/usr/bin/bathynomos-report --card /run/reports
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/run/reports
+RestrictAddressFamilies=AF_UNIX

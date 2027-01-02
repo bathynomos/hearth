@@ -40,6 +40,7 @@ use bathynomos_shell::importer::{Found, Place, Report};
 use bathynomos_shell::installation::{self, Disk};
 use bathynomos_shell::language::Language;
 use bathynomos_shell::library::Systems;
+use bathynomos_shell::logs::News;
 use bathynomos_shell::moves::{Move, NotMoved};
 use bathynomos_shell::player_engines;
 use bathynomos_shell::profiles::Report as ProfileReport;
@@ -155,6 +156,8 @@ const ADDRESS: &str = "catalogues.games-and-apps.example.org/collections/adventu
 const SERVER: &str = "distribution.games-and-apps.example.net";
 /// A console or a server of the player, with a name as long as they can be.
 const DEVICE: &str = "The console of the upstairs room";
+/// Where a phone finds the logs.
+const LOGS_ADDRESS: &str = "http://192.168.100.200:40000/AAECAwQFBgcICQoLDA0ODw/";
 /// The version that an update brings.
 const VERSION: &str = "2027.12.28.1234";
 
@@ -253,6 +256,7 @@ fn fits_at(scale: UiScale) -> Result<()> {
     headphones(&mut check, scale)?;
     airplane_mode(&mut check, scale)?;
     system_update(&mut check, scale)?;
+    problem_report(&mut check, scale)?;
     engines(&mut check, scale)?;
     engine_files(&mut check, scale)?;
     library(&mut check, scale)?;
@@ -1232,7 +1236,7 @@ fn system_update(check: &mut Check, scale: UiScale) -> Result<()> {
     // Online, from the look to the end of a download.
     let looks = |answer: Option<updates::Online>| -> Result<Console> {
         let mut console = open()?;
-        console.input(cable());
+        console.input(cable(network::WiredLink::Connected));
         if let Some(answer) = answer {
             console.input(Input::Update(updates::Report::Online(answer)));
         }
@@ -1262,13 +1266,46 @@ fn system_update(check: &mut Check, scale: UiScale) -> Result<()> {
     Ok(())
 }
 
-/// A network cable, plugged in.
-fn cable() -> Input {
+/// Settings > System > Problem report, from a console without a network to the end of a code.
+fn problem_report(check: &mut Check, scale: UiScale) -> Result<()> {
+    let open = || -> Result<Console> {
+        let mut console = Console::new(1, scale)?;
+        console.input(cable(network::WiredLink::Unplugged));
+        // Past Network, which a port for a cable brings.
+        console.open_section(6);
+        console.presses(&[Action::Down; 3]);
+        Ok(console)
+    };
+    let mut console = open()?;
+    check.home(&mut console, "SettingsView", "settings, problem report");
+    console.press(Action::Accept);
+    check.home(&mut console, "UiText", "problem report, no network");
+    console.input(cable(network::WiredLink::Connected));
+    check.home(&mut console, "UiText", "problem report, the file prepared");
+    console.report_logs(News::Ready(LOGS_ADDRESS.to_owned()));
+    check.home(&mut console, "QrCode", "problem report, the code");
+    console.report_logs(News::Ended);
+    check.home(
+        &mut console,
+        "ProblemReportStage",
+        "problem report, expired",
+    );
+
+    let mut console = open()?;
+    console.press(Action::Accept);
+    console.input(cable(network::WiredLink::Connected));
+    console.report_logs(News::Ended);
+    check.home(&mut console, "ProblemReportStage", "problem report, failed");
+    Ok(())
+}
+
+/// A port for a network cable.
+fn cable(link: network::WiredLink) -> Input {
     Input::Network(network::Event::State(Some(network::State {
         wifi: None,
         wired: Some(network::Wired {
             enabled: true,
-            link: network::WiredLink::Connected,
+            link,
         }),
     })))
 }
@@ -4009,7 +4046,7 @@ fn notices(check: &mut Check, scale: UiScale) -> Result<()> {
     }
 
     let mut console = Console::new(1, scale)?;
-    console.input(cable());
+    console.input(cable(network::WiredLink::Connected));
     let newer = updates::Online::Newer(VERSION.to_owned());
     console.input(Input::Update(updates::Report::Online(newer)));
     console.input(Input::Tick);

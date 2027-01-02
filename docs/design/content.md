@@ -674,6 +674,7 @@ Each page in this section returns to its row with B. A list page (language, phys
 | System update `caret-right` | Opens [the stage of the update](lifecycle.md#update), on the step it is at | "Update online or from a USB drive." | Installable and updatable, then Network and wireless | systemd-sysupdate |
 | Look for updates | Toggle, on a console with the hardware for a network | On. "Looks online, in your catalogues too, and tells you when there is an update. Nothing is downloaded until you choose to." | Network and wireless | shell ([lifecycle.md](lifecycle.md#update)) |
 | About `caret-right` | [About](#about) | — | One game | — |
+| Problem report `caret-right` | [Problem report](#problem-report) (hidden without the hardware for a network) | "Gives your phone a file that helps to find what goes wrong." | Network and wireless | `bathynomos-logs` |
 | Developer mode | Toggle, off by default, see [Developer mode](#developer-mode) | "Runs games with engines that you bring." | Developer mode and polish | shell |
 | Engines `caret-right` † | Opens [Engines](#engines) (shown while developer mode is on) | "Add, remove and choose the engines that you bring." | Developer mode and polish | shell |
 | Factory reset `caret-right` | Page, [lifecycle.md](lifecycle.md#factory-reset) | "Erases games, profiles, saves and settings." | Installable and updatable | `/var` reset |
@@ -739,7 +740,7 @@ Hints: B Back.
 
 ## Network
 
-Settings > Network and what it opens. Milestone: Network and wireless. The network is optional ([ADR 0020](../adr/0020-offline-first-and-player-engines.md)): only this section and what the player does in it speak of a network, and nothing tells the player that one is missing or lost ([feedback.md](feedback.md#network)). Networks belong to the console, not to a player. A factory reset forgets them.
+Settings > Network and what it opens. Milestone: Network and wireless. The network is optional ([ADR 0020](../adr/0020-offline-first-and-player-engines.md)): only this section, what the player does in it and what they open that needs one speak of a network, and nothing tells the player that one is missing or lost ([feedback.md](feedback.md#network)). Networks belong to the console, not to a player. A factory reset forgets them.
 
 ### Airplane mode
 
@@ -964,6 +965,27 @@ Paragraphs (descriptions, body text, text pages such as legal notices and a lice
 The licence list names components, emulator cores included, by their project names. This is a legal obligation and one of the deliberate exceptions to checklist item 26 ([experience.md](experience.md#principles)); it is reachable only from About.
 
 Back: from a text page to its row; from the list to the About row; from About to the System section.
+
+## Problem report
+
+Settings > System > Problem report. T4 Stage, icon only where the table says. Milestone: Network and wireless. It hands the logs of the console to a phone, without a computer, an account or a server ([ADR 0112](../adr/0112-the-logs-by-a-phone.md)). The console sends nothing by itself.
+
+| State | Left | Right |
+|---|---|---|
+| No network, or one that gives no address for a phone | Icon `network`, "Problem report", "Connect the console first: in Settings, choose Network. A code then shows here." | Nothing |
+| Preparing | "Problem report", "Scan the code with a phone that is on the same network as the console. It downloads a file about what the console did lately, and you choose who gets it." | Spinner, "Preparing the file…" |
+| Code | The same | The [QrCode](design-system.md#components) |
+| Expired | "The code has expired", "The file can no longer be downloaded with it." | "Show a new code" |
+| Failed | Icon `warning-circle`, "The file couldn't be prepared", "Something went wrong on this console. Try again." | "Try again" |
+
+- **The console prepares the file as the stage opens**, or as soon as it has a network, without a press.
+- **The code lasts while the stage shows, ten minutes at most.** Leaving the stage ends it, and so do the sleep of the console and a change of network. Nothing starts again by itself after that: the player may have left.
+- **The address is never written**: the code is the one way to it, since it is too long to type.
+- While a code shows, the screen dims and the console sleeps as on any other page ([lifecycle.md](lifecycle.md#idle)).
+
+**The page on the phone** has the look of a stage ([charter.md](charter.md)) and the language of the console: "Problem report", "This file tells what the console did lately. Download it, then send it to whoever helps you.", and the button "Download the file". It asks for nothing.
+
+Hints: B Back, and A with the label of the button where there is one. Back: to the row.
 
 ## Developer mode
 

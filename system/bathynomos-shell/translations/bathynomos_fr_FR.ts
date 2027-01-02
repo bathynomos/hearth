@@ -2838,6 +2838,58 @@
     </message>
 </context>
 <context>
+    <name>ProblemReportStage</name>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+    <message>
+        <source>This file tells what the console did lately. Download it, then send it to whoever helps you.</source>
+        <translation>Ce fichier dit ce que la console a fait récemment. Téléchargez-le, puis envoyez-le à la personne qui vous aide.</translation>
+    </message>
+    <message>
+        <source>Download the file</source>
+        <extracomment>A button of the page that the phone opens.</extracomment>
+        <translation>Télécharger le fichier</translation>
+    </message>
+    <message>
+        <source>The code has expired</source>
+        <translation>Le code a expiré</translation>
+    </message>
+    <message>
+        <source>The file couldn&apos;t be prepared</source>
+        <translation>Le fichier n’a pas pu être préparé</translation>
+    </message>
+    <message>
+        <source>Connect the console first: in Settings, choose Network. A code then shows here.</source>
+        <translation>Connectez d’abord la console : dans Paramètres, choisissez Réseau. Un code s’affiche ensuite ici.</translation>
+    </message>
+    <message>
+        <source>The file can no longer be downloaded with it.</source>
+        <translation>Il ne permet plus de télécharger le fichier.</translation>
+    </message>
+    <message>
+        <source>Something went wrong on this console. Try again.</source>
+        <translation>Un problème est survenu sur cette console. Réessayez.</translation>
+    </message>
+    <message>
+        <source>Scan the code with a phone that is on the same network as the console. It downloads a file about what the console did lately, and you choose who gets it.</source>
+        <translation>Scannez le code avec un téléphone connecté au même réseau que la console. Il télécharge un fichier sur ce que la console a fait récemment, et vous choisissez à qui le donner.</translation>
+    </message>
+    <message>
+        <source>Show a new code</source>
+        <translation>Afficher un nouveau code</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Réessayer</translation>
+    </message>
+    <message>
+        <source>Preparing the file…</source>
+        <translation>Préparation du fichier…</translation>
+    </message>
+</context>
+<context>
     <name>ProfilePage</name>
     <message>
         <source>Picture</source>
@@ -3657,6 +3709,10 @@ Leaves out a file that a program can do without.</extracomment>
         <source>The colours of the interface, and what is behind home. Each profile has its own.</source>
         <translation>Les couleurs de l’interface et ce qui se trouve derrière l’accueil. Chaque profil a le sien.</translation>
     </message>
+    <message>
+        <source>Gives your phone a file that helps to find what goes wrong.</source>
+        <translation>Donne à votre téléphone un fichier qui aide à trouver ce qui ne va pas.</translation>
+    </message>
     <message numerus="yes">
         <source>%Ln devices</source>
         <translation>
@@ -4404,6 +4460,11 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Who&apos;s playing?</source>
         <translation>Qui joue&#xa0;?</translation>
+    </message>
+    <message>
+        <source>Problem report</source>
+        <extracomment>A page that gives the player a file, which tells others what went wrong on the console.</extracomment>
+        <translation>Rapport de problème</translation>
     </message>
     <message>
         <source>%L1 of %L2</source>

@@ -15,6 +15,7 @@ use std::thread::{self, JoinHandle};
 use anyhow::{Context, anyhow};
 use bathynomos_games::{Engines, Games, ProfileId, SystemId};
 use bathynomos_library::{BathynomosApps, Catalogues, Profile};
+use bathynomos_shell::about;
 use bathynomos_shell::bridge::host::Host;
 use bathynomos_shell::catalogues;
 use bathynomos_shell::controller::{Installed, Services, ShellController};
@@ -29,6 +30,7 @@ use bathynomos_shell::installers::{Fetchers, Installers, Preparers, Unpackers};
 use bathynomos_shell::language;
 use bathynomos_shell::library::{Library, Systems};
 use bathynomos_shell::logind::Inhibit;
+use bathynomos_shell::logs;
 use bathynomos_shell::moves::Moves;
 use bathynomos_shell::paths::{
     AVATARS_DIR, BATHYNOMOS_APPS_DIR, CATALOG_DIR, CONTROLLERS_DIR, Paths, THEMES_DIR,
@@ -157,6 +159,9 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
         warn!("cannot tell a start from a restart: {error:#}");
         false
     });
+    if first_start {
+        about::log_console();
+    }
     let (avatars, themes) = (paths.avatars.clone(), paths.themes.clone());
     let pictures = paths.achievements.clone();
     let settings = Settings::load(&paths.settings);
@@ -180,6 +185,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     let (catalogues, catalogue_commands) = async_channel::unbounded();
     let (updates, update_commands) = async_channel::unbounded();
     let (installer, disks) = async_channel::unbounded();
+    let (logs, logs_commands) = async_channel::unbounded();
     let (home_devices, home_commands) = async_channel::unbounded();
     let (unlocks, achievement_commands) = async_channel::unbounded();
     let (changes, changed) = async_channel::unbounded();
@@ -369,6 +375,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                 let bluetooth_report = report.clone();
                 let network_report = report.clone();
                 let network_time_report = report.clone();
+                let logs_report = report.clone();
                 let storage_report = report.clone();
                 let (holds, held) = async_channel::unbounded();
                 let storage = storage::Storage {
@@ -442,11 +449,14 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                         bluetooth::serve(bluetooth_commands, move |event| {
                             bluetooth_report(Input::Bluetooth(event));
                         }),
-                        future::join(
+                        future::join3(
                             network::serve(network_commands, move |event| {
                                 network_report(Input::Network(event));
                             }),
                             wifi_files::watch(&cli.wifi, report.clone()),
+                            logs::serve(logs_commands, move |report| {
+                                logs_report(Input::Logs(report));
+                            }),
                         ),
                     ),
                 );
@@ -499,6 +509,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
         installer,
         bluetooth,
         network,
+        logs,
     };
     let installed = Installed {
         avatars,

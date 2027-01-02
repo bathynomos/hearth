@@ -1,0 +1,63 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: mojyack <mojyack@gmail.com>
+Date: Fri, 4 Sep 2026 12:23:54 +0900
+Subject: [PATCH 06/14] tegra: do not touch the stack in save_boot_params()
+
+start.S branches to save_boot_params as the very first thing after reset:,
+which is why U-Boot's weak version is hand-written assembly: there is no
+stack yet. mach-tegra overrides it with C that calls
+cboot_save_boot_params(), so the compiler emits a frame push. That works
+only because cboot happens to leave a usable SP behind.
+
+On the Nintendo Switch, hekate enters BL33 with spsr = SPSR_EL2T (EL2t, so
+SP_EL0) and ATF never gives the non-secure context a stack pointer, so the
+push faults about ten instructions in, before VBAR is set: no console, no
+sign of life.
+
+Make cboot_save_boot_params() a static inline in the header - it is a single
+assignment with exactly one caller - so save_boot_params() compiles down to
+adrp/str and a branch to save_boot_params_ret, with no sp access at all.
+
+Signed-off-by: mojyack <mojyack.shadow@gmail.com>
+---
+ arch/arm/include/asm/arch-tegra/cboot.h | 9 +++++++--
+ arch/arm/mach-tegra/cboot.c             | 6 ------
+ 2 files changed, 7 insertions(+), 8 deletions(-)
+
+diff --git a/arch/arm/include/asm/arch-tegra/cboot.h b/arch/arm/include/asm/arch-tegra/cboot.h
+index d0ba83ae..a9de2243 100644
+--- a/arch/arm/include/asm/arch-tegra/cboot.h
++++ b/arch/arm/include/asm/arch-tegra/cboot.h
+@@ -14,8 +14,13 @@
+ 
+ extern unsigned long cboot_boot_x0;
+ 
+-void cboot_save_boot_params(unsigned long x0, unsigned long x1,
+-			    unsigned long x2, unsigned long x3);
++/* Inline: save_boot_params() runs before there is a stack */
++static inline void cboot_save_boot_params(unsigned long x0, unsigned long x1,
++					  unsigned long x2, unsigned long x3)
++{
++	cboot_boot_x0 = x0;
++}
++
+ int cboot_dram_init(void);
+ int cboot_dram_init_banksize(void);
+ ulong cboot_get_usable_ram_top(ulong total_size);
+diff --git a/arch/arm/mach-tegra/cboot.c b/arch/arm/mach-tegra/cboot.c
+index ff15fa28..838bfbac 100644
+--- a/arch/arm/mach-tegra/cboot.c
++++ b/arch/arm/mach-tegra/cboot.c
+@@ -67,12 +67,6 @@ static u64 region_base __section(".data");
+  */
+ unsigned long cboot_boot_x0 __section(".data");
+ 
+-void cboot_save_boot_params(unsigned long x0, unsigned long x1,
+-			    unsigned long x2, unsigned long x3)
+-{
+-	cboot_boot_x0 = x0;
+-}
+-
+ int cboot_dram_init(void)
+ {
+ 	unsigned int na, ns;

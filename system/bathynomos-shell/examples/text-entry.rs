@@ -154,6 +154,7 @@ fn main() -> anyhow::Result<()> {
         installer,
         bluetooth,
         network,
+        logs: async_channel::unbounded().0,
     };
 
     bathynomos_shell::bridge::init();

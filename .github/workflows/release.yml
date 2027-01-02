@@ -19,7 +19,7 @@ on:
         type: boolean
         default: true
       alpha:
-        description: An alpha, which no console is told of
+        description: An alpha, as its title says
         type: boolean
         default: false
   # Once for a PR, not at each push: it takes more than an hour. The other two
@@ -318,7 +318,6 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      ALPHA: ${{ inputs.alpha }}
       LABEL: ${{ inputs.alpha && ' (alpha)' || '' }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -335,6 +334,6 @@ jobs:
             echo "::error::There is a release $VERSION already, or its draft"
             exit 1
           fi
-          gh release create "v$VERSION" --draft --target "$GITHUB_SHA" --prerelease="$ALPHA" \
+          gh release create "v$VERSION" --draft --target "$GITHUB_SHA" \
             --title "BathynomOS $VERSION$LABEL" \
             --notes "The sources of this version: [docs/sources.md](https://github.com/$GH_REPO/blob/v$VERSION/docs/sources.md)" release/*

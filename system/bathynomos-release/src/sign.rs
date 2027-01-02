@@ -11,7 +11,7 @@ use tempfile::TempDir;
 use crate::arch::Arch;
 use crate::command::{recreate_dir, run_command, spawn_error};
 use crate::disk::{self, BOOT_PARTITION};
-use crate::files::{self, IMAGE_ID, ReleaseFiles};
+use crate::files::{self, FAMILIES, IMAGE_ID, ReleaseFiles, UpdateFiles, image_id};
 
 /// The keyring of systemd-sysupdate in the system partition, which is mounted on `/usr`.
 const KEYRING: &str = "/lib/systemd/import-pubring.pgp";
@@ -48,8 +48,19 @@ pub fn sign(args: &Args) -> Result<()> {
         .into_iter()
         .map(|arch| ReleaseFiles::find(&names, &args.version, arch))
         .collect::<Result<Vec<_>>>()?;
-    let expected: usize = releases.iter().map(|files| files.names().len()).sum();
-    if names.len() != expected {
+    let families = FAMILIES
+        .into_iter()
+        .map(|family| {
+            UpdateFiles::find(&names, &image_id(Some(family)), &args.version, Arch::Arm64)
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let updates: Vec<_> = releases
+        .iter()
+        .map(|files| &files.update)
+        .chain(&families)
+        .collect();
+    let expected: usize = updates.iter().map(|files| files.names().len()).sum();
+    if names.len() != expected + releases.len() {
         bail!(
             "{} holds files of something else than {}: {}",
             args.dir.display(),
@@ -66,13 +77,19 @@ pub fn sign(args: &Args) -> Result<()> {
     }
     check_boot_key(args)?;
     recreate_dir(&args.signed)?;
-    for files in &releases {
-        println!("checking {} for {}", args.version, files.arch.name());
+    for files in &updates {
+        println!("checking {}", files.system);
         check_system(args, files)?;
     }
     for files in &releases {
-        println!("signing {} for {}", args.version, files.arch.name());
-        sign_boot_files(args, files)?;
+        println!("signing {}", files.medium);
+        sign_release(args, files)?;
+    }
+    for files in &families {
+        println!("signing {}", files.kernel);
+        sign_kernel(args, files)?;
+    }
+    for files in &updates {
         for name in [&files.hash_tree, &files.system] {
             fs::copy(args.dir.join(name), args.signed.join(name))
                 .with_context(|| format!("failed to copy {name}"))?;
@@ -118,7 +135,7 @@ fn check_boot_key(args: &Args) -> Result<()> {
 
 /// Signs what the firmware checks: the kernel image, in the update and on the medium, and the
 /// boot loader of the medium.
-fn sign_boot_files(args: &Args, files: &ReleaseFiles) -> Result<()> {
+fn sign_release(args: &Args, files: &ReleaseFiles) -> Result<()> {
     let work = work_dir(args)?;
     let work = work.path();
     let medium = work.join("medium.raw");
@@ -128,19 +145,17 @@ fn sign_boot_files(args: &Args, files: &ReleaseFiles) -> Result<()> {
     let kernel_on_medium = format!("EFI/Linux/{IMAGE_ID}_{}.efi", args.version);
     let copy = work.join("kernel.efi");
     boot.read(&kernel_on_medium, &copy)?;
-    if fs::read(&copy)? != fs::read(args.dir.join(&files.kernel))? {
+    let kernel = &files.update.kernel;
+    if fs::read(&copy)? != fs::read(args.dir.join(kernel))? {
         bail!(
-            "{} and {} do not hold the same kernel image",
-            files.medium,
-            files.kernel
+            "{} and {kernel} do not hold the same kernel image",
+            files.medium
         );
     }
-    let signed = work.join("signed.efi");
-    sign_for_firmware(args, &copy, &signed)?;
-    boot.write(&signed, &kernel_on_medium)?;
-    fs::copy(&signed, args.signed.join(&files.kernel))
-        .with_context(|| format!("failed to write {}", files.kernel))?;
+    sign_kernel(args, &files.update)?;
+    boot.write(&args.signed.join(kernel), &kernel_on_medium)?;
 
+    let signed = work.join("signed.efi");
     let suffix = files.arch.efi_suffix();
     for loader in [
         format!("EFI/BOOT/BOOT{}.EFI", suffix.to_uppercase()),
@@ -152,6 +167,15 @@ fn sign_boot_files(args: &Args, files: &ReleaseFiles) -> Result<()> {
         boot.write(&signed, &loader)?;
     }
     files::compress(&medium, &args.signed.join(&files.medium))
+}
+
+/// Signs the kernel image of an update.
+fn sign_kernel(args: &Args, files: &UpdateFiles) -> Result<()> {
+    let work = work_dir(args)?;
+    let copy = work.path().join("kernel.efi");
+    fs::copy(args.dir.join(&files.kernel), &copy)
+        .with_context(|| format!("failed to copy {}", files.kernel))?;
+    sign_for_firmware(args, &copy, &args.signed.join(&files.kernel))
 }
 
 /// Writes the EFI program `program` to `signed` with the signature of the boot key alone.
@@ -201,7 +225,7 @@ fn remove_signatures(program: &mut Vec<u8>) -> Result<()> {
 
 /// Checks that the kernel image starts the system and the hash tree beside it, and that this
 /// system holds the update key.
-fn check_system(args: &Args, files: &ReleaseFiles) -> Result<()> {
+fn check_system(args: &Args, files: &UpdateFiles) -> Result<()> {
     let work = work_dir(args)?;
     let system = work.path().join("system.raw");
     let hash_tree = work.path().join("hash-tree.raw");

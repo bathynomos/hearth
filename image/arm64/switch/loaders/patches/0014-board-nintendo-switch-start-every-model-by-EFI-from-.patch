@@ -1,0 +1,407 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The BathynomOS Authors <authors@bathynomos.invalid>
+Date: Thu, 31 Dec 2026 07:13:11 +0000
+Subject: [PATCH] board: nintendo: switch: start every model, by EFI, from the
+ card alone
+
+- The model comes from the fuses, and names the machine as the kernel's device
+  trees do: systemd-stub takes the tree of that name.
+- A Tegra210B01 gets the timings and the pads of its own SD bus. Values from
+  the U-Boot of switchroot, by CTCaer.
+- A reset goes through the BL31 on a Tegra210, which starts hekate again, and
+  through the PMIC on a Tegra210B01, as in the U-Boot of switchroot. Linux
+  keeps its own way: the EFI runtime service would come before it.
+- hekate's picture and the kernel's last messages are reserved.
+- The internal storage stays disabled, so nothing can write to it.
+- Messages go to the test points of the board, and nothing is read: the
+  Joy-Con are on the two other ports.
+---
+ arch/arm/dts/tegra210-nintendo-switch.dts     |  31 +++--
+ board/nintendo/switch/nintendo-switch.c       | 125 +++++++++++++++++-
+ board/nintendo/switch/nintendo-switch.env     |  13 +-
+ .../switch/pinmux-config-nintendo-switch.h    |  39 ++++--
+ configs/nintendo-switch_defconfig             |  11 +-
+ 5 files changed, 191 insertions(+), 28 deletions(-)
+
+diff --git a/arch/arm/dts/tegra210-nintendo-switch.dts b/arch/arm/dts/tegra210-nintendo-switch.dts
+index 768a2f55..860ec84a 100644
+--- a/arch/arm/dts/tegra210-nintendo-switch.dts
++++ b/arch/arm/dts/tegra210-nintendo-switch.dts
+@@ -7,16 +7,16 @@
+ #include "tegra210.dtsi"
+ 
+ / {
++	/* board_fix_fdt() names the model */
+ 	model = "Nintendo Switch";
+ 	compatible = "nintendo,switch", "nvidia,tegra210";
+ 
+ 	chosen {
+-		stdout-path = &uartb;
++		stdout-path = &uarta;
+ 	};
+ 
+ 	aliases {
+ 		i2c0 = "/i2c@7000d000";
+-		mmc0 = "/mmc@700b0600";
+ 		mmc1 = "/mmc@700b0000";
+ 	};
+ 
+@@ -24,6 +24,25 @@
+ 		reg = <0x0 0x80000000 0x0 0x80000000>;
+ 	};
+ 
++	/* As in the kernel's device trees */
++	reserved-memory {
++		#address-cells = <2>;
++		#size-cells = <2>;
++		ranges;
++
++		/* What hekate leaves on the screen */
++		framebuffer@f5a00000 {
++			reg = <0x0 0xf5a00000 0x0 0x400000>;
++			no-map;
++		};
++
++		/* The kernel's last messages, which outlive a restart */
++		ramoops@b0000000 {
++			reg = <0x0 0xb0000000 0x0 0x200000>;
++			no-map;
++		};
++	};
++
+ 	/*
+ 	 * hekate's L4T loader installs the switch-atf BL31 at EL3 before it
+ 	 * enters U-Boot at EL2, so PSCI is what reboots and powers off this
+@@ -34,7 +53,7 @@
+ 		method = "smc";
+ 	};
+ 
+-	serial@70006040 {
++	serial@70006000 {
+ 		status = "okay";
+ 	};
+ 
+@@ -50,12 +69,6 @@
+ 		bus-width = <4>;
+ 	};
+ 
+-	mmc@700b0600 {
+-		status = "okay";
+-		bus-width = <8>;
+-		non-removable;
+-	};
+-
+ 	clocks {
+ 		compatible = "simple-bus";
+ 		#address-cells = <1>;
+diff --git a/board/nintendo/switch/nintendo-switch.c b/board/nintendo/switch/nintendo-switch.c
+index 8fd31f61..3a16a99c 100644
+--- a/board/nintendo/switch/nintendo-switch.c
++++ b/board/nintendo/switch/nintendo-switch.c
+@@ -5,13 +5,17 @@
+ 
+ #include <fdt_support.h>
+ #include <fdtdec.h>
++#include <dm.h>
+ #include <i2c.h>
++#include <sysreset.h>
+ #include <linux/bitops.h>
+ #include <linux/delay.h>
+ #include <asm/io.h>
++#include <asm/system.h>
+ #include <asm/arch/gpio.h>
+ #include <asm/arch/pinmux.h>
+ #include <asm/arch/clock.h>
++#include <asm/arch-tegra/ap.h>
+ #include <asm/arch-tegra/clk_rst.h>
+ #include <asm/arch-tegra/dc.h>
+ #include <asm/arch-tegra/fuse.h>
+@@ -20,7 +24,11 @@
+ #include "../../nvidia/p2571/max77620_init.h"
+ #include "pinmux-config-nintendo-switch.h"
+ 
++#define FUSE_RESERVED_ODM4	0x1d8
+ #define FUSE_OPT_LOT_CODE_0	0x208
++#define SD_CARD_NODE		"/mmc@700b0000"
++#define ONOFF_CFG1_SFT_RST	BIT(7)
++#define ONOFF_CFG2_SFT_RST_WK	BIT(7)
+ #define DC_A_BASE		0x54200000
+ 
+ /*
+@@ -36,8 +44,123 @@ void pinmux_init(void)
+ 
+ 	pinmux_config_pingrp_table(nintendo_switch_pingrps,
+ 				   ARRAY_SIZE(nintendo_switch_pingrps));
++	if (tegra_is_t210b01())
++		pinmux_config_pingrp_table(nintendo_switch_sd_t210b01_pingrps,
++					   ARRAY_SIZE(nintendo_switch_sd_t210b01_pingrps));
++	else
++		pinmux_config_pingrp_table(nintendo_switch_sd_t210_pingrps,
++					   ARRAY_SIZE(nintendo_switch_sd_t210_pingrps));
+ }
+ 
++/*
++ * The names of the models are those of the kernel's device trees, by which
++ * systemd-stub chooses one. The hardware type is in the fuses, and only
++ * Tegra210B01 has several.
++ */
++static const struct switch_model {
++	const char *compatible;
++	const char *name;
++} switch_t210 = {
++	"nintendo,icosa", "Nintendo Switch (2017)"
++}, switch_t210b01 = {
++	"nvidia,modin", "Nintendo Switch (2019)"
++}, switch_t210b01_lite = {
++	"nvidia,vali", "Nintendo Switch Lite"
++}, switch_t210b01_oled = {
++	"nvidia,fric", "Nintendo Switch (OLED model)"
++};
++
++static const struct switch_model *switch_get_model(void)
++{
++	if (!tegra_is_t210b01())
++		return &switch_t210;
++
++	tegra_fuse_init();
++	switch ((readl(NV_PA_FUSE_BASE + FUSE_RESERVED_ODM4) >> 16) & 0xf) {
++	case 2:
++		return &switch_t210b01_lite;
++	case 4:
++		return &switch_t210b01_oled;
++	default:
++		return &switch_t210b01;
++	}
++}
++
++/* Name the model, and give the SD card the timings of its chip */
++int board_fix_fdt(void *blob)
++{
++	const struct switch_model *model = switch_get_model();
++	int ret;
++
++	ret = fdt_find_and_setprop(blob, "/", "compatible", model->compatible,
++				   strlen(model->compatible) + 1, 1);
++	if (ret)
++		return ret;
++	ret = fdt_find_and_setprop(blob, "/", "model", model->name,
++				   strlen(model->name) + 1, 1);
++	if (ret || !tegra_is_t210b01())
++		return ret;
++
++	ret = fdt_setprop_u32(blob, fdt_path_offset(blob, SD_CARD_NODE),
++			      "nvidia,default-tap", 11);
++	if (ret)
++		return ret;
++
++	return fdt_setprop_u32(blob, fdt_path_offset(blob, SD_CARD_NODE),
++			       "nvidia,default-trim", 14);
++}
++
++/* Only a reset by the PMIC lets what started hekate start it again */
++static int switch_pmic_reset(void)
++{
++	struct udevice *pmic;
++	int ret;
++
++	ret = i2c_get_chip_for_busnum(0, MAX77620_I2C_ADDR_7BIT, 1, &pmic);
++	if (ret)
++		return ret;
++	ret = dm_i2c_reg_clrset(pmic, MAX77620_REG_ONOFF_CFG2, 0,
++				ONOFF_CFG2_SFT_RST_WK);
++	if (ret)
++		return ret;
++
++	return dm_i2c_reg_write(pmic, MAX77620_REG_ONOFF_CFG1, ONOFF_CFG1_SFT_RST);
++}
++
++/* A Tegra210 goes back to hekate through the BL31, which keeps a copy of it */
++static int switch_sysreset_request(struct udevice *dev, enum sysreset_t type)
++{
++	if (type == SYSRESET_POWER_OFF)
++		psci_system_off();
++	if (type != SYSRESET_WARM && type != SYSRESET_COLD)
++		return -EPROTONOSUPPORT;
++
++	if (tegra_is_t210b01()) {
++		if (!switch_pmic_reset())
++			mdelay(100);
++		/* Off rather than stuck: the player can start it again */
++		psci_system_off();
++	} else {
++		psci_system_reset();
++	}
++
++	return -EINPROGRESS;
++}
++
++static struct sysreset_ops switch_sysreset = {
++	.request = switch_sysreset_request,
++};
++
++U_BOOT_DRIVER(sysreset_switch) = {
++	.name	= "sysreset_switch",
++	.id	= UCLASS_SYSRESET,
++	.ops	= &switch_sysreset,
++};
++
++U_BOOT_DRVINFO(sysreset_switch) = {
++	.name = "sysreset_switch"
++};
++
+ void pin_mux_mmc(void)
+ {
+ 	struct pmc_ctlr *const pmc = (struct pmc_ctlr *)NV_PA_PMC_BASE;
+@@ -167,7 +290,7 @@ int ft_board_setup(void *blob, struct bd_info *bd)
+ 	set_addr(blob, "brcm,bcm43438-bt", "local-bd-address", bdaddr);
+ 
+ 	switch_mac(mac, 2);
+-	set_addr(blob, "pci14e4,43ec", "local-mac-address", mac);
++	set_addr(blob, "brcm,bcm4356-fmac", "local-mac-address", mac);
+ 
+ 	switch_fixup_simplefb(blob);
+ 
+diff --git a/board/nintendo/switch/nintendo-switch.env b/board/nintendo/switch/nintendo-switch.env
+index 2b3258fa..bf7094bb 100644
+--- a/board/nintendo/switch/nintendo-switch.env
++++ b/board/nintendo/switch/nintendo-switch.env
+@@ -1,2 +1,11 @@
+-/* The SD card is mmc1; the internal eMMC carries no boot files. */
+-boot_targets=mmc1 mmc0
++/* The memory that hekate's framebuffer, the kernel's logs and U-Boot leave free */
++kernel_addr_r=0x92000000
++fdt_addr_r=0x8d000000
++/* The card alone. The internal storage stays disabled. */
++boot_targets=mmc1
++bootmeths=efi
++bootcmd=bootflow scan -b; reset
++/* The serial port is for messages: nobody can type */
++stdin=nulldev
++stdout=serial
++stderr=serial
+diff --git a/board/nintendo/switch/pinmux-config-nintendo-switch.h b/board/nintendo/switch/pinmux-config-nintendo-switch.h
+index 693d57bb..67e4954c 100644
+--- a/board/nintendo/switch/pinmux-config-nintendo-switch.h
++++ b/board/nintendo/switch/pinmux-config-nintendo-switch.h
+@@ -15,11 +15,11 @@
+ static const struct tegra_gpio_config nintendo_switch_gpio_inits[] = {
+ 	/*        port, pin, init_val */
+ 	GPIO_INIT(G, 0, SFIO),		/* UARTB TX, right Joy-Con rail */
+-	GPIO_INIT(D, 1, SFIO),		/* UARTC TX, Bluetooth */
++	GPIO_INIT(D, 1, SFIO),		/* UARTC TX, left Joy-Con rail */
+ 	GPIO_INIT(E, 4, OUT0),		/* SD card power */
+ };
+ 
+-#define PINCFG(_pingrp, _mux, _pull, _tri, _io, _od, _e_io_hv)	\
++#define PINCFG_SCHMT(_pingrp, _mux, _pull, _tri, _io, _od, _e_io_hv, _schmt) \
+ 	{							\
+ 		.pingrp		= PMUX_PINGRP_##_pingrp,	\
+ 		.func		= PMUX_FUNC_##_mux,		\
+@@ -29,24 +29,28 @@ static const struct tegra_gpio_config nintendo_switch_gpio_inits[] = {
+ 		.od		= PMUX_PIN_OD_##_od,		\
+ 		.e_io_hv	= PMUX_PIN_E_IO_HV_##_e_io_hv,	\
+ 		.lock		= PMUX_PIN_LOCK_DEFAULT,	\
++		.schmt		= PMUX_SCHMT_##_schmt,		\
+ 	}
+ 
++#define PINCFG(_pingrp, _mux, _pull, _tri, _io, _od, _e_io_hv)	\
++	PINCFG_SCHMT(_pingrp, _mux, _pull, _tri, _io, _od, _e_io_hv, NONE)
++
+ static const struct pmux_pingrp_config nintendo_switch_pingrps[] = {
+ 	/*     pingrp,               mux,        pull,   tri,    e_input, od,      e_io_hv */
+ 
+-	/* UARTA, left Joy-Con rail */
++	/* UARTA, test points on the board: the debug console */
+ 	PINCFG(UART1_TX_PU0,         UARTA,      NORMAL, NORMAL, OUTPUT,  DISABLE, DEFAULT),
+ 	PINCFG(UART1_RX_PU1,         UARTA,      UP,     NORMAL, INPUT,   DISABLE, DEFAULT),
+ 	PINCFG(UART1_RTS_PU2,        UARTA,      NORMAL, NORMAL, OUTPUT,  DISABLE, DEFAULT),
+ 	PINCFG(UART1_CTS_PU3,        UARTA,      UP,     NORMAL, INPUT,   DISABLE, DEFAULT),
+ 
+-	/* UARTB, right Joy-Con rail - the debug console */
++	/* UARTB, right Joy-Con rail */
+ 	PINCFG(UART2_TX_PG0,         UARTB,      NORMAL, NORMAL, OUTPUT,  DISABLE, DEFAULT),
+ 	PINCFG(UART2_RX_PG1,         UARTB,      UP,     NORMAL, INPUT,   DISABLE, DEFAULT),
+ 	PINCFG(UART2_RTS_PG2,        UARTB,      NORMAL, NORMAL, OUTPUT,  DISABLE, DEFAULT),
+ 	PINCFG(UART2_CTS_PG3,        UARTB,      UP,     NORMAL, INPUT,   DISABLE, DEFAULT),
+ 
+-	/* UARTC, Bluetooth */
++	/* UARTC, left Joy-Con rail */
+ 	PINCFG(UART3_TX_PD1,         UARTC,      NORMAL, NORMAL, OUTPUT,  DISABLE, DEFAULT),
+ 	PINCFG(UART3_RX_PD2,         UARTC,      UP,     NORMAL, INPUT,   DISABLE, DEFAULT),
+ 	PINCFG(UART3_RTS_PD3,        UARTC,      NORMAL, NORMAL, OUTPUT,  DISABLE, DEFAULT),
+@@ -58,15 +62,26 @@ static const struct pmux_pingrp_config nintendo_switch_pingrps[] = {
+ 	PINCFG(PWR_I2C_SCL_PY3,      I2CPMU,     NORMAL, NORMAL, INPUT,   DISABLE, NORMAL),
+ 	PINCFG(PWR_I2C_SDA_PY4,      I2CPMU,     NORMAL, NORMAL, INPUT,   DISABLE, NORMAL),
+ 
+-	/* SDMMC1, the SD card slot */
+-	PINCFG(SDMMC1_CLK_PM0,       SDMMC1,     DOWN,   NORMAL, INPUT,   DISABLE, DEFAULT),
+-	PINCFG(SDMMC1_CMD_PM1,       SDMMC1,     UP,     NORMAL, INPUT,   DISABLE, DEFAULT),
+-	PINCFG(SDMMC1_DAT3_PM2,      SDMMC1,     UP,     NORMAL, INPUT,   DISABLE, DEFAULT),
+-	PINCFG(SDMMC1_DAT2_PM3,      SDMMC1,     UP,     NORMAL, INPUT,   DISABLE, DEFAULT),
+-	PINCFG(SDMMC1_DAT1_PM4,      SDMMC1,     UP,     NORMAL, INPUT,   DISABLE, DEFAULT),
+-	PINCFG(SDMMC1_DAT0_PM5,      SDMMC1,     UP,     NORMAL, INPUT,   DISABLE, DEFAULT),
++	/* The SD card slot, but for its bus */
+ 	PINCFG(PZ1,                  RSVD2,      UP,     NORMAL, INPUT,   DISABLE, DEFAULT),	/* card detect */
+ 	PINCFG(DMIC3_CLK_PE4,        RSVD2,      DOWN,   NORMAL, OUTPUT,  DISABLE, DEFAULT),	/* card power */
+ };
+ 
++/* SDMMC1, the bus of the SD card: Tegra210B01 needs its Schmitt triggers */
++#define SDMMC1_PINS(_schmt)						\
++	PINCFG_SCHMT(SDMMC1_CLK_PM0, SDMMC1, DOWN, NORMAL, INPUT, DISABLE, DEFAULT, _schmt), \
++	PINCFG_SCHMT(SDMMC1_CMD_PM1, SDMMC1, UP, NORMAL, INPUT, DISABLE, DEFAULT, _schmt), \
++	PINCFG_SCHMT(SDMMC1_DAT3_PM2, SDMMC1, UP, NORMAL, INPUT, DISABLE, DEFAULT, _schmt), \
++	PINCFG_SCHMT(SDMMC1_DAT2_PM3, SDMMC1, UP, NORMAL, INPUT, DISABLE, DEFAULT, _schmt), \
++	PINCFG_SCHMT(SDMMC1_DAT1_PM4, SDMMC1, UP, NORMAL, INPUT, DISABLE, DEFAULT, _schmt), \
++	PINCFG_SCHMT(SDMMC1_DAT0_PM5, SDMMC1, UP, NORMAL, INPUT, DISABLE, DEFAULT, _schmt)
++
++static const struct pmux_pingrp_config nintendo_switch_sd_t210_pingrps[] = {
++	SDMMC1_PINS(DISABLE),
++};
++
++static const struct pmux_pingrp_config nintendo_switch_sd_t210b01_pingrps[] = {
++	SDMMC1_PINS(ENABLE),
++};
++
+ #endif /* _PINMUX_CONFIG_NINTENDO_SWITCH_H_ */
+diff --git a/configs/nintendo-switch_defconfig b/configs/nintendo-switch_defconfig
+index 9274e970..cc629d61 100644
+--- a/configs/nintendo-switch_defconfig
++++ b/configs/nintendo-switch_defconfig
+@@ -15,9 +15,10 @@ CONFIG_SYS_LOAD_ADDR=0x80080000
+ CONFIG_TEGRA210=y
+ CONFIG_TEGRA210_CARVEOUT_EXACT_SIZE=y
+ CONFIG_TARGET_NINTENDO_SWITCH=y
+-CONFIG_TEGRA_ENABLE_UARTB=y
++CONFIG_TEGRA_ENABLE_UARTA=y
+ CONFIG_POSITION_INDEPENDENT=y
+ CONFIG_OF_BOARD_SETUP=y
++CONFIG_OF_BOARD_FIXUP=y
+ CONFIG_OF_SYSTEM_SETUP=y
+ CONFIG_SYS_PBSIZE=2089
+ CONFIG_SYS_PROMPT="Nintendo Switch # "
+@@ -32,10 +33,8 @@ CONFIG_BOOTDELAY=1
+ CONFIG_CMD_GPIO=y
+ CONFIG_CMD_I2C=y
+ CONFIG_CMD_MMC=y
+-CONFIG_CMD_POWEROFF=y
+ CONFIG_CMD_SYSBOOT=y
+ # CONFIG_CMD_NET is not set
+-CONFIG_CMD_EXT4_WRITE=y
+ CONFIG_OF_LIVE=y
+ CONFIG_ENV_OVERWRITE=y
+ # CONFIG_ENV_IS_IN_MMC is not set
+@@ -43,6 +42,10 @@ CONFIG_ENV_IS_NOWHERE=y
+ CONFIG_SYS_I2C_TEGRA=y
+ CONFIG_ARM_PSCI_FW=y
+ CONFIG_SYSRESET=y
+-CONFIG_SYSRESET_PSCI=y
++# CONFIG_SYSRESET_PSCI is not set
+ # CONFIG_SYSRESET_TEGRA is not set
+ CONFIG_SYS_NS16550=y
++# CONFIG_EFI_HAVE_RUNTIME_RESET is not set
++CONFIG_BOOTSTD_FULL=y
++CONFIG_SYS_DEVICE_NULLDEV=y
++CONFIG_SYS_CONSOLE_IS_IN_ENV=y
+-- 
+2.43.0
+

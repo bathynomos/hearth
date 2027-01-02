@@ -284,6 +284,64 @@ follow = { nothing = "each is for one panel, which does not change" }
 test = "A console with each panel"
 
 [[part]]
+name = "Linux for the Switch"
+source = "https://gitlab.com/l4t-community/kernel/linux-nx"
+version = { files = ["image/arm64/switch/packages/linux/PKGBUILD"], text = "_commit={}" }
+commit = { files = ["image/arm64/switch/packages/linux/PKGBUILD"], text = "_commit={}" }
+digests = { "image/arm64/switch/packages/linux/PKGBUILD" = ["sha256sums=({})"] }
+patches = "image/arm64/switch/packages/linux/patches"
+follow = { branch = "nx/v7.4" }
+test = "The scenarios of the image of the family `switch`, which show neither its screen nor its sound; a console of each model"
+
+[[part]]
+name = "Mesa for the Switch"
+source = "https://gitlab.freedesktop.org/mesa/mesa"
+version = { files = ["image/arm64/switch/packages/mesa/PKGBUILD"], text = "pkgver={}" }
+digests = { "image/arm64/switch/packages/mesa/PKGBUILD" = ["sha256sums=({})"] }
+patches = "image/arm64/switch/packages/mesa/patches"
+follow = { nothing = "it is the version of Arch Linux ARM's Mesa, and its patches are Armada's for that version" }
+test = "A console: no virtual machine has its GPU"
+
+[[part]]
+name = "Firmware of the Switch, from linux-firmware"
+source = "https://gitlab.com/kernel-firmware/linux-firmware"
+version = { files = ["image/arm64/switch/packages/firmware/PKGBUILD"], text = "pkgver={}" }
+digests = { "image/arm64/switch/packages/firmware/PKGBUILD" = ["sha256sums=( {}"] }
+follow = { nothing = "each file is for one chip, which does not change" }
+test = "A console of each model: graphics, and USB on the first"
+
+[[part]]
+name = "Firmware of the Switch, from switchroot"
+source = "https://gitlab.com/l4t-community/kernel/l4t-kernel-4.9"
+version = { files = ["image/arm64/switch/packages/firmware/PKGBUILD"], text = "_l4t={}" }
+commit = { files = ["image/arm64/switch/packages/firmware/PKGBUILD"], text = "_l4t={}" }
+digests = { "image/arm64/switch/packages/firmware/PKGBUILD" = [" {} SKIP", " {} ", " {} "] }
+follow = { nothing = "each file is for one chip, which does not change" }
+test = "A console of each model: Bluetooth, Wi-Fi, and USB on the later ones"
+
+[[part]]
+name = "Changes to U-Boot for the Switch"
+source = "https://github.com/u-boot/u-boot"
+version = { files = ["image/arm64/fetch-u-boot.sh"], text = "# v{}: the first release" }
+commit = { files = ["image/arm64/fetch-u-boot.sh"], text = "commit={}" }
+patches = "image/arm64/switch/loaders/patches"
+follow = { nothing = "they follow the U-Boot of the ARM image" }
+test = "The build of the family `switch`; a console of each model"
+
+[[part]]
+name = "Trusted Firmware-A, which starts the Switch"
+source = "https://github.com/ETCHDEV/armada"
+version = { files = ["image/arm64/switch/loaders/build.sh"], text = "armada={}" }
+commit = { files = ["image/arm64/switch/loaders/build.sh"], text = "armada={}" }
+digests = { "image/arm64/switch/loaders/build.sh" = [
+    "switch-l4t-atf/{}",
+    "{} \"$start/bl31.bin\"",
+    "{} \"$notices/NOTICES-switch\"",
+] }
+follow = { nothing = "it is a file that switchroot built, and consoles start with it" }
+test = "A console of each model"
+
+[[part]]
 name = "vboot_reference, which signs the partition of a Chromebook"
 source = "https://chromium.googlesource.com/chromiumos/platform/vboot_reference"
 version = { files = ["image/arm64/chromebook/build.sh"], text = "vboot={}" }

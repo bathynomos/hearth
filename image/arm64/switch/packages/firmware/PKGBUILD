@@ -1,0 +1,51 @@
+# The firmware of the Nintendo Switch (ADR 0069): GPU, USB, video decoder and image converter from
+# linux-firmware; USB of the later models and Wi-Fi settings from switchroot's
+# packages; Bluetooth from its kernel for Android. Kept uncompressed, as the drivers
+# built into the kernel read it.
+pkgname=switch-firmware
+pkgver=20261224
+pkgrel=1
+pkgdesc="Firmware of the Nintendo Switch"
+arch=(any)
+license=(LicenseRef-NVIDIA LicenseRef-Broadcom)
+makedepends=(libarchive python zstd)
+options=(!strip !debug)
+_nvidia=linux-firmware-nvidia-$pkgver-2-any.pkg.tar.zst
+_l4t=6500d468184d6e5b9e32609cf20716867af75a75
+_bsp=nvidia-l4t-bsp-32.7.6-32.7.6-88.2612210756.aarch64.rpm
+source=(
+  "https://archive.archlinux.org/packages/l/linux-firmware-nvidia/$_nvidia"
+  "https://download.copr.fedorainfracloud.org/results/linux4switch/l4s/fedora-44-aarch64/Packages/n/$_bsp"
+  "https://gitlab.com/l4t-community/kernel/l4t-kernel-4.9/-/raw/$_l4t/firmware/brcm/BCM4356A3.hcd.ihex"
+  "https://gitlab.com/l4t-community/kernel/l4t-kernel-4.9/-/raw/$_l4t/firmware/WHENCE"
+  ihex.py
+)
+noextract=("$_nvidia" "$_bsp")
+sha256sums=(
+  42e1d1fba30a4471688923ebc8b7a34ddaca167094717a5b5b4aef83e5328329
+  a0b03b50fd8edd24b162661ad3cf62c9901753f57185a5567b53e05611e997bd
+  3a364c3bd0893acd864e315a581fee27b36f2d5f07d4671f18e96a3bf01e2f66
+  785c1bbe53390bedfa1204f646148fe2048244bf9020bac62d1908683ad2d282
+  SKIP
+)
+
+package() {
+  local firmware="$pkgdir/usr/lib/firmware" licenses="$pkgdir/usr/share/licenses/$pkgname" file
+  bsdtar --extract --file "$_nvidia" \
+    usr/lib/firmware/nvidia usr/share/licenses/linux-firmware-nvidia/LICENCE.nvidia
+  bsdtar --extract --file "$_bsp" \
+    ./usr/lib/firmware/{tegra210b01_xusb_firmware,brcm/brcmfmac4356A3-pcie.txt} \
+    ./usr/share/doc/nvidia-l4t-xusb-firmware/copyright
+  install -D --mode=0644 --target-directory "$licenses" \
+    usr/share/licenses/linux-firmware-nvidia/LICENCE.nvidia WHENCE
+  install --mode=0644 usr/share/doc/nvidia-l4t-xusb-firmware/copyright \
+    "$licenses/LICENSE.nvidia-l4t-xusb-firmware"
+  cd usr/lib/firmware
+  for file in nvidia/gm20b/*/*.zst nvidia/tegra210/*.zst; do
+    mkdir --parents "$firmware/${file%/*}"
+    zstdcat "$file" > "$firmware/${file%.zst}"
+  done
+  install -D --mode=0644 tegra210b01_xusb_firmware "$firmware/nvidia/tegra210b01/xusb.bin"
+  install -D --mode=0644 brcm/brcmfmac4356A3-pcie.txt "$firmware/brcm/brcmfmac4356-pcie.txt"
+  python "$srcdir/ihex.py" "$srcdir/BCM4356A3.hcd.ihex" "$firmware/brcm/BCM4356A3.hcd"
+}

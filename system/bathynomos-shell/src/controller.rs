@@ -31,6 +31,7 @@ use bathynomos_library::{
     Addition, Candidate, Carrier, FoundRecipe, Game, Hold, Need, NotImported, Offer, Play, Profile,
     ProfileName, Reason, RecipeOrigin, TitleKind, TransferFailure,
 };
+use bathynomos_logs::{Request as LogsRequest, Words};
 use bathynomos_recipe::{Build, Kind};
 use bathynomos_sounds::SoundSender;
 use bathynomos_wireless::{bluetooth, network};
@@ -71,6 +72,7 @@ use crate::keymap;
 use crate::language::Language;
 use crate::licences;
 use crate::logind::PowerCommand;
+use crate::logs;
 use crate::my_devices_view::{self, MyDevicesView};
 use crate::network_view::NetworkView;
 use crate::player_engines;
@@ -87,12 +89,12 @@ use crate::state::{
     Display, DisplayEvent, DisplayName, Edited, Effect, Element, ElsewhereFilter, ElsewhereSort,
     EngineRow, Entry, EyePhase, GameButtons, GameOption, GamePage, Group, HomeView, Identity,
     ImportStep, Input, KeyboardEvent, Level, LibraryTab, Light, LightChange, List, Listed,
-    MenuEntry, MenuOver, Milestone, Mode, NetworkRow, Notice, NoticeKind, NoticeTone, OnlineSearch,
-    Origin, Outcome, Phase, Place, PowerRequest, PowerRow, ProfileRow, ProfilesPlace, Progress,
-    Prompt, RecipeRefusal, RecipeRow, ResetButton, Screen, ScrollStep, Section, SettingsRow, Shell,
-    Slot, SortingRow, SoundOutput, Speed, Step, Stop, Subject, Supply, SupplyFrom, SystemButton,
-    TestEvent, TextEnds, TextSubject, Touch, TransferAction, TransferOrder, UpdateStep, Warning,
-    physical_keyboards,
+    LogsStep, MenuEntry, MenuOver, Milestone, Mode, NetworkRow, Notice, NoticeKind, NoticeTone,
+    OnlineSearch, Origin, Outcome, Phase, Place, PowerRequest, PowerRow, ProfileRow, ProfilesPlace,
+    Progress, Prompt, RecipeRefusal, RecipeRow, ResetButton, Screen, ScrollStep, Section,
+    SettingsRow, Shell, Slot, SortingRow, SoundOutput, Speed, Step, Stop, Subject, Supply,
+    SupplyFrom, SystemButton, TestEvent, TextEnds, TextSubject, Touch, TransferAction,
+    TransferOrder, UpdateStep, Warning, physical_keyboards,
 };
 use crate::storage;
 use crate::storage_view::StorageView;
@@ -136,6 +138,7 @@ pub struct Services {
     pub installer: Sender<String>,
     pub bluetooth: Sender<bluetooth::Command>,
     pub network: Sender<network::Command>,
+    pub logs: Sender<logs::Command>,
 }
 
 /// The files that the shell shows.
@@ -172,6 +175,8 @@ pub struct ShellControllerRust {
     about: About,
     /// The paragraphs of the licences that show.
     licence_text: Vec<String>,
+    /// What the page that offers the logs says, in the language of the console.
+    logs_words: Words,
     installed: Installed,
     /// The machines of the sheets asked for, none for one that cannot be read:
     /// each is read once, as players may take turns with their controllers.
@@ -253,6 +258,7 @@ impl ShellController {
                 open_games: Some(Vec::new()),
                 about: About::read(),
                 licence_text: Vec::new(),
+                logs_words: Words::default(),
                 text_entry: TextEntryView::create(),
                 program_keyboard: TextEntryView::create(),
                 installed,
@@ -833,6 +839,7 @@ impl ShellController {
                 Self::settings_place_changed,
             ),
             (before.update != after.update, Self::update_changed),
+            (before.logs != after.logs, Self::logs_changed),
             (
                 before.settings_section != after.settings_section,
                 Self::settings_section_changed,
@@ -1167,6 +1174,17 @@ impl ShellController {
                 }
                 return;
             }
+            Effect::OfferLogs(offer) => {
+                let request = LogsRequest {
+                    words: Words {
+                        language: self.shell.language().code().to_owned(),
+                        ..self.logs_words.clone()
+                    },
+                    names: self.shell.given_names(),
+                };
+                return self.command_logs(logs::Command::Offer(offer, request));
+            }
+            Effect::WithdrawLogs => return self.command_logs(logs::Command::Withdraw),
             Effect::HomeDevices(command) => {
                 if let Err(unsent) = self.services.home_devices.try_send(command) {
                     error!("nothing speaks to the devices of the home any more");
@@ -1364,6 +1382,12 @@ impl ShellController {
         }
     }
 
+    fn command_logs(&self, command: logs::Command) {
+        if self.services.logs.try_send(command).is_err() {
+            error!("nothing offers the logs any more");
+        }
+    }
+
     fn ask_backlight(&self, command: BrightnessCommand) {
         if self.services.brightness.try_send(command).is_err() {
             error!(?command, "nothing follows the brightness any more");
@@ -1541,6 +1565,20 @@ impl ShellController {
 
     pub(crate) fn set_default_name(self: Pin<&mut Self>, wording: &QString) {
         self.handle_now(Input::DefaultName(wording.to_string()));
+    }
+
+    pub(crate) fn set_logs_words(
+        mut self: Pin<&mut Self>,
+        title: &QString,
+        sentence: &QString,
+        button: &QString,
+    ) {
+        self.as_mut().rust_mut().logs_words = Words {
+            language: String::new(),
+            title: title.to_string(),
+            sentence: sentence.to_string(),
+            button: button.to_string(),
+        };
     }
 
     pub(crate) fn screen_ready(self: Pin<&mut Self>) {
@@ -3181,6 +3219,14 @@ impl ShellController {
         self.view.settings_place
     }
 
+    pub(crate) fn logs_step(&self) -> ffi::LogsStep {
+        self.view.logs.0
+    }
+
+    pub(crate) fn logs_address(&self) -> QString {
+        QString::from(&self.view.logs.1)
+    }
+
     pub(crate) fn update_step(&self) -> ffi::UpdateStep {
         self.view.update.step
     }
@@ -3558,6 +3604,7 @@ struct View {
     import: ImportView,
     profiles: ProfilesView,
     update: UpdateView,
+    logs: (ffi::LogsStep, String),
     settings_place: ffi::SettingsPlace,
     /// How many are known: they do not change once read.
     components: usize,
@@ -5017,6 +5064,19 @@ fn library_tab(tab: LibraryTab) -> ffi::LibraryTab {
     }
 }
 
+/// The step of the stage that offers the logs, and the address in its code.
+fn logs_view(shell: &Shell) -> (ffi::LogsStep, String) {
+    let step = match shell.logs_step() {
+        None => ffi::LogsStep::NoLogsStep,
+        Some(LogsStep::NoNetwork) => ffi::LogsStep::LogsWithoutNetwork,
+        Some(LogsStep::Preparing) => ffi::LogsStep::PreparingLogs,
+        Some(LogsStep::Code(address)) => return (ffi::LogsStep::LogsCode, address.clone()),
+        Some(LogsStep::Ended) => ffi::LogsStep::LogsEnded,
+        Some(LogsStep::Failed) => ffi::LogsStep::LogsFailed,
+    };
+    (step, String::new())
+}
+
 fn update_step(step: UpdateStep) -> ffi::UpdateStep {
     match step {
         UpdateStep::Waiting => ffi::UpdateStep::UpdateStageWaiting,
@@ -5457,6 +5517,7 @@ impl View {
             import: ImportView::of(shell),
             profiles: ProfilesView::of(shell, home_dialog),
             update: UpdateView::of(shell),
+            logs: logs_view(shell),
             settings_place: settings_place(settings.place()),
             components: shell.components().len(),
             settings_section: settings_section(settings.section()),
@@ -5853,6 +5914,7 @@ fn settings_place(place: Place) -> ffi::SettingsPlace {
         Place::LegalNotices => ffi::SettingsPlace::AtLegalNotices,
         Place::Licences(_) => ffi::SettingsPlace::AtLicences,
         Place::LicenceText(_) => ffi::SettingsPlace::AtLicenceText,
+        Place::Logs => ffi::SettingsPlace::AtProblemReport,
         Place::FactoryReset(_) => ffi::SettingsPlace::AtFactoryReset,
     }
 }
@@ -5885,6 +5947,7 @@ fn settings_page_focus(shell: &Shell) -> i32 {
         Place::About(AboutRow::LegalNotices) => 0,
         Place::About(AboutRow::Licences) => 1,
         Place::Licences(component) | Place::LicenceText(component) => index(component),
+        Place::Logs if shell.logs_step().is_some_and(LogsStep::has_button) => 0,
         Place::FactoryReset(ResetButton::Back) => 0,
         Place::FactoryReset(ResetButton::Erase) => 1,
         Place::UpdateStage { step, focus } => {
@@ -5974,6 +6037,7 @@ fn settings_row(row: SettingsRow) -> ffi::SettingsRow {
         SettingsRow::SystemUpdate => ffi::SettingsRow::SystemUpdateRow,
         SettingsRow::LookForUpdates => ffi::SettingsRow::LookForUpdatesRow,
         SettingsRow::About => ffi::SettingsRow::AboutRow,
+        SettingsRow::Logs => ffi::SettingsRow::ProblemReportRow,
         SettingsRow::DeveloperMode => ffi::SettingsRow::DeveloperModeRow,
         SettingsRow::Engines => ffi::SettingsRow::EnginesRow,
         SettingsRow::FactoryReset => ffi::SettingsRow::FactoryResetRow,

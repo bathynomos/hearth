@@ -17,6 +17,7 @@ cargo build \
     --package bathynomos-emu \
     --package bathynomos-engine-init \
     --package bathynomos-library \
+    --package bathynomos-logs \
     --package bathynomos-machine \
     --package bathynomos-native \
     --package bathynomos-pc \
@@ -31,7 +32,7 @@ cargo build \
 # the size of the programs. They keep the names of their functions, for the traces
 # of systemd-coredump.
 mkdir -p "$DESTDIR/usr/bin"
-for binary in bathynomos-app-network bathynomos-compositor bathynomos-disc bathynomos-emu bathynomos-engine-init bathynomos-machine bathynomos-native bathynomos-pc bathynomos-recovery bathynomos-report bathynomos-retroachievements bathynomos-self-test bathynomos-shell bathynomos-sync; do
+for binary in bathynomos-app-network bathynomos-compositor bathynomos-disc bathynomos-emu bathynomos-engine-init bathynomos-logs bathynomos-machine bathynomos-native bathynomos-pc bathynomos-recovery bathynomos-report bathynomos-retroachievements bathynomos-self-test bathynomos-shell bathynomos-sync; do
     strip --strip-debug -o "$DESTDIR/usr/bin/$binary" "$BUILDDIR/target/release/$binary"
 done
 

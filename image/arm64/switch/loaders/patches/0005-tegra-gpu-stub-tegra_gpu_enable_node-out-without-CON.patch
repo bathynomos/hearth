@@ -1,0 +1,44 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: mojyack <mojyack@gmail.com>
+Date: Fri, 4 Sep 2026 11:23:19 +0900
+Subject: [PATCH 05/14] tegra: gpu: stub tegra_gpu_enable_node() out without
+ CONFIG_TEGRA_GPU
+
+The prototype is guarded by CONFIG_OF_LIBFDT alone, but gpu.c is only built
+when CONFIG_TEGRA_GPU is set, so a board with OF_LIBFDT and no TEGRA_GPU fails
+to link: dt-setup.c calls it from ft_system_setup(). Every Tegra board in tree
+happens to enable TEGRA_GPU, which is why this has never shown up.
+
+Guard on both symbols so the inline stub is used instead. Nothing has set up a
+GPU in that configuration, so there is no node to enable.
+
+Assisted-by: Claude:claude-opus-5
+---
+ arch/arm/include/asm/arch-tegra/gpu.h | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/arch/arm/include/asm/arch-tegra/gpu.h b/arch/arm/include/asm/arch-tegra/gpu.h
+index d4d6deb4..b434a510 100644
+--- a/arch/arm/include/asm/arch-tegra/gpu.h
++++ b/arch/arm/include/asm/arch-tegra/gpu.h
+@@ -19,17 +19,17 @@ static inline void tegra_gpu_config(void)
+ 
+ #endif /* CONFIG_TEGRA_GPU */
+ 
+-#if defined(CONFIG_OF_LIBFDT)
++#if defined(CONFIG_OF_LIBFDT) && defined(CONFIG_TEGRA_GPU)
+ 
+ int tegra_gpu_enable_node(void *blob, const char *gpupath);
+ 
+-#else /* CONFIG_OF_LIBFDT */
++#else /* CONFIG_OF_LIBFDT && CONFIG_TEGRA_GPU */
+ 
+ static inline int tegra_gpu_enable_node(void *blob, const char *compat)
+ {
+ 	return 0;
+ }
+ 
+-#endif /* CONFIG_OF_LIBFDT */
++#endif /* CONFIG_OF_LIBFDT && CONFIG_TEGRA_GPU */
+ 
+ #endif	/* __ASM_ARCH_TEGRA_GPU_H */

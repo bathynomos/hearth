@@ -6,7 +6,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 use anyhow::{Context, Result, bail, ensure};
-use bathynomos_release::disk::{BOOT_PARTITION, partition_offset};
+use bathynomos_release::disk::{BOOT_PARTITION, partition_number, partition_offset};
 use memchr::memmem;
 
 use crate::{run_command, spawn_error};
@@ -60,7 +60,7 @@ pub fn find(image: &Path, start: u64, pattern: &[u8]) -> Result<u64> {
 }
 
 /// Copies the disk image `image` to the file `medium`, whose boot loader starts the profile
-/// `profile` of the kernel image. The boot partition, its first, gets an identifier of its own:
+/// `profile` of the kernel image. The boot partition gets an identifier of its own:
 /// the system finds the disk it was booted from by it.
 pub fn copy_to_start(image: &Path, medium: &Path, profile: &str) -> Result<()> {
     fs::copy(image, medium)
@@ -68,7 +68,7 @@ pub fn copy_to_start(image: &Path, medium: &Path, profile: &str) -> Result<()> {
     let boot_partition = partition_offset(medium, BOOT_PARTITION)?;
     let conf = format!("{LOADER_CONF}default *@{profile}\n");
     write_boot_file(medium, boot_partition, "loader/loader.conf", &conf)?;
-    renew_first_partition_uuid(medium)
+    renew_boot_partition_uuid(medium)
 }
 
 /// Writes `loader`, the boot loader of a single-board computer, to its place in the disk image
@@ -189,14 +189,15 @@ fn write_partitions(image: &Path, options: &[&str], script: &str) -> Result<()> 
     Ok(())
 }
 
-/// Gives the first partition of the disk image `image` a new unique identifier.
-fn renew_first_partition_uuid(image: &Path) -> Result<()> {
+/// Gives the boot partition of the disk image `image` a new unique identifier.
+fn renew_boot_partition_uuid(image: &Path) -> Result<()> {
+    let number = partition_number(image, BOOT_PARTITION)?;
     let uuid =
         fs::read_to_string(RANDOM_UUID).with_context(|| format!("failed to read {RANDOM_UUID}"))?;
     let status = Command::new("sfdisk")
         .args(["--quiet", "--part-uuid"])
         .arg(image)
-        .args(["1", uuid.trim_end()])
+        .args([number.to_string().as_str(), uuid.trim_end()])
         .status()
         .map_err(|err| spawn_error("sfdisk", err))?;
     if !status.success() {

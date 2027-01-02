@@ -11,6 +11,8 @@ on:
       - image/arm64/**
       - image/mkosi.conf.d/arm64/**
       - image/mkosi.profiles/h700/**
+      - image/mkosi.profiles/switch/**
+      - image/card/**
       - tests/u-boot/**
       - xtask/src/machines/**
       - docs/arm-machines.md
@@ -18,7 +20,7 @@ on:
   workflow_call:
     inputs:
       version:
-        description: The version to build, whose files the artifact release-arm64 holds
+        description: The version to build, whose files the artifact release-arm64 and that of each family hold
         type: string
         required: true
   # For the changes of what both images share.
@@ -46,7 +48,7 @@ jobs:
       packages: read
     container: &container
       # The packages of the date in image/mkosi.conf.d/arm64.
-      image: ghcr.io/bathynomos/bathynomos/arm64-packages@sha256:ff27548f9c9f6067e624df6b81d53c2f9bb34402d1cb1679ad5933539dc4fbda
+      image: ghcr.io/bathynomos/bathynomos/arm64-packages@sha256:cd9158bd4f79060dc9078739f3c8d04e05637e6d4e0d8322a8dc1276a0804899
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
@@ -97,6 +99,8 @@ jobs:
           install -D --mode=0644 --target-directory=out/payload/native-game out/program/drive/*
       - name: A native game is added from a USB drive with its recipe, and plays
         run: target/debug/xtask vm --twin arm-handheld --scenario native-game --label native-game --payload out/payload --cpus 4 --timeout 3600
+      - name: The logs of the console are taken with the code that Settings shows
+        run: target/debug/xtask vm --twin tv-1080p --scenario problem-report --label problem-report --payload out/payload --cpus 4 --timeout 1800
       - name: Build U-Boot for the virtual machine
         run: tests/u-boot/build.sh
       - name: The previous version is back after an update that does not start, through U-Boot
@@ -137,13 +141,13 @@ jobs:
 
   family:
     name: Build the image of ${{ matrix.family }} and start it
-    # No release holds the image of a family yet (ADR 0069).
-    if: ${{ !github.event.pull_request.draft && !inputs.version }}
+    if: ${{ !github.event.pull_request.draft }}
     strategy:
       fail-fast: false
       matrix:
-        # The families of ADR 0069.
-        family: [h700]
+        # The families of ADR 0069. Those of a release are also in FAMILIES, in the crate
+        # bathynomos-release, and in the action sign-boot-files.
+        family: [h700, switch]
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 240
     permissions:
@@ -175,17 +179,50 @@ jobs:
       - name: The console starts on a 1080p TV
         run: target/debug/xtask vm --twin tv-1080p --image "out/image/$FAMILY/prod/bathynomos.raw" --cpus 4
       - name: Compress the image
+        if: ${{ !inputs.version }}
         run: zstd -T0 -10 "out/image/$FAMILY/prod/bathynomos.raw" -o "out/bathynomos-$FAMILY.raw.zst"
+      - name: Get the key of the release
+        if: ${{ inputs.version }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-key
+          path: out/release-key
       - name: Build an update
-        run: cargo --locked xtask update 999.0.0 --family "$FAMILY" --workspace-dir "$RUNNER_TEMP/mkosi"
+        env:
+          VERSION: ${{ inputs.version || '999.0.0' }}
+          KEYRING: ${{ inputs.version && 'out/release-key/update.pgp' }}
+        run: cargo --locked xtask update "$VERSION" --family "$FAMILY" ${KEYRING:+--update-keyring "$KEYRING"} --workspace-dir "$RUNNER_TEMP/mkosi"
       - name: Build the virtual gamepad
         run: |
           cargo build --package bathynomos-test-gamepad --release --locked
           install -D --mode=0755 target/release/bathynomos-test-gamepad out/payload/bathynomos-test-gamepad
+      - name: The logs of the console are taken with the code that Settings shows
+        run: target/debug/xtask vm --twin tv-1080p --scenario problem-report --label problem-report --image "out/image/$FAMILY/prod/bathynomos.raw" --payload out/payload --cpus 4 --timeout 1800
       - name: Build U-Boot for the virtual machine
         run: tests/u-boot/build.sh
       - name: The previous version is back after an update that does not start, through U-Boot
         run: target/debug/xtask vm --twin tv-1080p --scenario rollback --label rollback --image "out/image/$FAMILY/prod/bathynomos.raw" --update out/update --payload out/payload --u-boot out/u-boot/flash.bin --cpus 4 --timeout 3600
+      - name: The release starts on a 1080p TV
+        if: ${{ inputs.version }}
+        run: target/debug/xtask vm --twin tv-1080p --label release --image "out/image/$FAMILY/update/bathynomos.raw" --cpus 4
+      - name: Pack the release
+        if: ${{ inputs.version }}
+        env:
+          VERSION: ${{ inputs.version }}
+        run: target/debug/xtask release pack "$VERSION" --family "$FAMILY"
+      # It trusts the key of the releases: a card made from it takes the next ones.
+      - name: Compress the image of the release
+        if: ${{ inputs.version }}
+        run: zstd -T0 -10 "out/image/$FAMILY/update/bathynomos.raw" -o "out/bathynomos-$FAMILY.raw.zst"
+      - name: Upload the release
+        if: ${{ inputs.version }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ matrix.family }}
+          path: out/release
+          compression-level: 0
+          # As for the other image.
+          retention-days: 31
       - name: Upload the image, the boot loaders and the results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

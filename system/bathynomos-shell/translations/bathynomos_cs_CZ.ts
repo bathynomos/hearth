@@ -2853,6 +2853,58 @@
     </message>
 </context>
 <context>
+    <name>ProblemReportStage</name>
+    <message>
+        <source>Back</source>
+        <translation>Zpět</translation>
+    </message>
+    <message>
+        <source>This file tells what the console did lately. Download it, then send it to whoever helps you.</source>
+        <translation>Tento soubor popisuje, co konzole v poslední době dělala. Stáhněte ho a pošlete tomu, kdo vám pomáhá.</translation>
+    </message>
+    <message>
+        <source>Download the file</source>
+        <extracomment>A button of the page that the phone opens.</extracomment>
+        <translation>Stáhnout soubor</translation>
+    </message>
+    <message>
+        <source>The code has expired</source>
+        <translation>Platnost kódu vypršela</translation>
+    </message>
+    <message>
+        <source>The file couldn&apos;t be prepared</source>
+        <translation>Soubor se nepodařilo připravit</translation>
+    </message>
+    <message>
+        <source>Connect the console first: in Settings, choose Network. A code then shows here.</source>
+        <translation>Nejdřív připojte konzoli: v Nastavení vyberte Síť. Kód se pak zobrazí tady.</translation>
+    </message>
+    <message>
+        <source>The file can no longer be downloaded with it.</source>
+        <translation>Soubor už s ním nejde stáhnout.</translation>
+    </message>
+    <message>
+        <source>Something went wrong on this console. Try again.</source>
+        <translation>Na této konzoli se něco pokazilo. Zkuste to znovu.</translation>
+    </message>
+    <message>
+        <source>Scan the code with a phone that is on the same network as the console. It downloads a file about what the console did lately, and you choose who gets it.</source>
+        <translation>Naskenujte kód telefonem, který je ve stejné síti jako konzole. Stáhne se do něj soubor o tom, co konzole v poslední době dělala, a sami rozhodnete, komu ho pošlete.</translation>
+    </message>
+    <message>
+        <source>Show a new code</source>
+        <translation>Zobrazit nový kód</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Zkusit znovu</translation>
+    </message>
+    <message>
+        <source>Preparing the file…</source>
+        <translation>Příprava souboru…</translation>
+    </message>
+</context>
+<context>
     <name>ProfilePage</name>
     <message>
         <source>Name</source>
@@ -3801,6 +3853,10 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Looks online, in your catalogues too, and tells you when there is an update. Nothing is downloaded until you choose to.</source>
         <translation>Hledá online i ve vašich katalozích a upozorní na aktualizaci. Bez vašeho souhlasu se nic nestáhne.</translation>
+    </message>
+    <message>
+        <source>Gives your phone a file that helps to find what goes wrong.</source>
+        <translation>Předá telefonu soubor, který pomůže zjistit, co nefunguje.</translation>
     </message>
     <message>
         <source>Erases games, profiles, saves and settings.</source>
@@ -5400,6 +5456,11 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>Who&apos;s playing?</source>
         <translation>Kdo bude hrát?</translation>
+    </message>
+    <message>
+        <source>Problem report</source>
+        <extracomment>A page that gives the player a file, which tells others what went wrong on the console.</extracomment>
+        <translation>Hlášení problému</translation>
     </message>
     <message>
         <source>%L1 of %L2</source>

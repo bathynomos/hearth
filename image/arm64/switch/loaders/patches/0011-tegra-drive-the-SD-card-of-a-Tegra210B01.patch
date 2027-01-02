@@ -1,0 +1,133 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The BathynomOS Authors <authors@bathynomos.invalid>
+Date: Thu, 31 Dec 2026 07:12:46 +0000
+Subject: [PATCH 11/14] tegra: drive the SD card of a Tegra210B01
+
+The second revision of the chip has the chip ID of the first. Its SD pads take
+neither the reference voltage nor the calibration offsets of a Tegra210, and
+its board tables turn on the Schmitt triggers of the bus, which pinmux could
+set in name only: nothing defined the option, and the function did not compile.
+
+Values from the U-Boot of switchroot, by CTCaer.
+---
+ arch/arm/include/asm/arch-tegra/ap.h         | 7 +++++++
+ arch/arm/include/asm/arch-tegra/gp_padctrl.h | 3 +++
+ arch/arm/include/asm/arch-tegra210/pinmux.h  | 1 +
+ arch/arm/mach-tegra/ap.c                     | 6 ++++++
+ drivers/mmc/tegra_mmc.c                      | 9 +++++++--
+ drivers/pinctrl/tegra/pinmux-common.c        | 2 +-
+ 6 files changed, 25 insertions(+), 3 deletions(-)
+
+diff --git a/arch/arm/include/asm/arch-tegra/ap.h b/arch/arm/include/asm/arch-tegra/ap.h
+index 295c3287..14f98eb4 100644
+--- a/arch/arm/include/asm/arch-tegra/ap.h
++++ b/arch/arm/include/asm/arch-tegra/ap.h
+@@ -54,6 +54,13 @@ int tegra_get_chip_sku(void);
+  */
+ int tegra_get_chip(void);
+ 
++/**
++ * tegra_is_t210b01() - tell a Tegra210B01 from a Tegra210
++ *
++ * Return: true on Tegra210B01, which shares the chip ID of Tegra210
++ */
++bool tegra_is_t210b01(void);
++
+ /**
+  * Returns the pure SOC major version from the HIDREV register
+  *
+diff --git a/arch/arm/include/asm/arch-tegra/gp_padctrl.h b/arch/arm/include/asm/arch-tegra/gp_padctrl.h
+index 4362c53d..696f664b 100644
+--- a/arch/arm/include/asm/arch-tegra/gp_padctrl.h
++++ b/arch/arm/include/asm/arch-tegra/gp_padctrl.h
+@@ -22,4 +22,7 @@
+ #define CHIPID_TEGRA124			0x40
+ #define CHIPID_TEGRA210			0x21
+ 
++/* Tegra210B01 has the chip ID of Tegra210 */
++#define MAJORPREV_TEGRA210B01		0x02
++
+ #endif	/* _TEGRA_GP_PADCTRL_H_ */
+diff --git a/arch/arm/include/asm/arch-tegra210/pinmux.h b/arch/arm/include/asm/arch-tegra210/pinmux.h
+index 160d62ea..a5af513d 100644
+--- a/arch/arm/include/asm/arch-tegra210/pinmux.h
++++ b/arch/arm/include/asm/arch-tegra210/pinmux.h
+@@ -810,6 +810,7 @@ static const char * const tegra_pinctrl_to_func[] = {
+ #define TEGRA_PMX_PINS_HAVE_LOCK
+ #define TEGRA_PMX_PINS_HAVE_OD
+ #define TEGRA_PMX_PINS_HAVE_E_IO_HV
++#define TEGRA_PMX_PINS_HAVE_SCHMT
+ #include <asm/arch-tegra/pinmux.h>
+ 
+ #endif /* _TEGRA210_PINMUX_H_ */
+diff --git a/arch/arm/mach-tegra/ap.c b/arch/arm/mach-tegra/ap.c
+index 48617f3e..1b467a19 100644
+--- a/arch/arm/mach-tegra/ap.c
++++ b/arch/arm/mach-tegra/ap.c
+@@ -45,6 +45,12 @@ u32 tegra_get_major_version(void)
+ 	return (readl(&gp->hidrev) & HIDREV_MAJORPREV_MASK) >> HIDREV_MAJORPREV_SHIFT;
+ }
+ 
++bool tegra_is_t210b01(void)
++{
++	return tegra_get_chip() == CHIPID_TEGRA210 &&
++	       tegra_get_major_version() == MAJORPREV_TEGRA210B01;
++}
++
+ int tegra_get_sku_info(void)
+ {
+ 	int sku_id;
+diff --git a/drivers/mmc/tegra_mmc.c b/drivers/mmc/tegra_mmc.c
+index 355991be..57e7fc04 100644
+--- a/drivers/mmc/tegra_mmc.c
++++ b/drivers/mmc/tegra_mmc.c
+@@ -13,6 +13,7 @@
+ #include <mmc.h>
+ #include <asm/gpio.h>
+ #include <asm/io.h>
++#include <asm/arch-tegra/ap.h>
+ #include <asm/arch-tegra/tegra_mmc.h>
+ #include <linux/bitops.h>
+ #include <linux/delay.h>
+@@ -478,6 +479,7 @@ static void tegra_mmc_pad_init(struct tegra_mmc_priv *priv)
+ 	u16 clk_con;
+ 	int timeout;
+ 	int id = priv->mmc_id;
++	bool t210b01 = tegra_is_t210b01();
+ 
+ 	debug("%s: sdmmc address = %p, id = %d\n", __func__,
+ 		priv->reg, id);
+@@ -491,7 +493,9 @@ static void tegra_mmc_pad_init(struct tegra_mmc_priv *priv)
+ 
+ 	val = readl(&priv->reg->sdmemcmppadctl);
+ 	val &= 0xFFFFFFF0;
+-	val |= MEMCOMP_PADCTRL_VREF;
++	/* The pads of Tegra210B01 take neither this voltage nor the offsets below */
++	if (!t210b01)
++		val |= MEMCOMP_PADCTRL_VREF;
+ 	writel(val, &priv->reg->sdmemcmppadctl);
+ 
+ 	/* Disable SD Clock Enable before running auto-cal as per TRM */
+@@ -502,7 +506,8 @@ static void tegra_mmc_pad_init(struct tegra_mmc_priv *priv)
+ 
+ 	val = readl(&priv->reg->autocalcfg);
+ 	val &= 0xFFFF0000;
+-	val |= AUTO_CAL_PU_OFFSET | AUTO_CAL_PD_OFFSET;
++	if (!t210b01)
++		val |= AUTO_CAL_PU_OFFSET | AUTO_CAL_PD_OFFSET;
+ 	writel(val, &priv->reg->autocalcfg);
+ 	val |= AUTO_CAL_START | AUTO_CAL_ENABLE;
+ 	writel(val, &priv->reg->autocalcfg);
+diff --git a/drivers/pinctrl/tegra/pinmux-common.c b/drivers/pinctrl/tegra/pinmux-common.c
+index 10308aa2..ab33595d 100644
+--- a/drivers/pinctrl/tegra/pinmux-common.c
++++ b/drivers/pinctrl/tegra/pinmux-common.c
+@@ -388,7 +388,7 @@ static void pinmux_set_e_io_hv(enum pmux_pingrp pin,
+ #ifdef TEGRA_PMX_PINS_HAVE_SCHMT
+ static void pinmux_set_schmt(enum pmux_pingrp pin, enum pmux_schmt schmt)
+ {
+-	u32 *reg = REG(grp);
++	u32 *reg = REG(pin);
+ 	u32 val;
+ 
+ 	/* NONE means unspecified/do not change/use POR value */

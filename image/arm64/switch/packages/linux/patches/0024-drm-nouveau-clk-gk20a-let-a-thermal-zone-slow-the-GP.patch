@@ -1,0 +1,24 @@
+From: The BathynomOS Authors
+Subject: [PATCH] drm/nouveau/clk/gk20a: let a thermal zone slow the GPU
+
+Register the GPU as a cooling device, which lowers its highest clock step by
+step while a thermal zone asks for it.
+---
+ drivers/gpu/drm/nouveau/nvkm/subdev/clk/gk20a_devfreq.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/drivers/gpu/drm/nouveau/nvkm/subdev/clk/gk20a_devfreq.c b/drivers/gpu/drm/nouveau/nvkm/subdev/clk/gk20a_devfreq.c
+index 0a065c9a9..8648f1520 100644
+--- a/drivers/gpu/drm/nouveau/nvkm/subdev/clk/gk20a_devfreq.c
++++ b/drivers/gpu/drm/nouveau/nvkm/subdev/clk/gk20a_devfreq.c
+@@ -284,6 +284,7 @@ static struct devfreq_dev_profile gk20a_devfreq_profile = {
+ 	.target = gk20a_devfreq_target,
+ 	.get_cur_freq = gk20a_devfreq_get_cur_freq,
+ 	.get_dev_status = gk20a_devfreq_get_dev_status,
++	.is_cooling_device = true,
+ };
+ 
+ int gk20a_devfreq_init(struct nvkm_clk *base, struct gk20a_devfreq **gdevfreq)
+-- 
+2.43.0
+

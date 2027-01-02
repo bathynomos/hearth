@@ -2838,6 +2838,58 @@
     </message>
 </context>
 <context>
+    <name>ProblemReportStage</name>
+    <message>
+        <source>Back</source>
+        <translation>Indietro</translation>
+    </message>
+    <message>
+        <source>This file tells what the console did lately. Download it, then send it to whoever helps you.</source>
+        <translation>Questo file racconta ciò che la console ha fatto di recente. Scaricalo, poi invialo a chi ti aiuta.</translation>
+    </message>
+    <message>
+        <source>Download the file</source>
+        <extracomment>A button of the page that the phone opens.</extracomment>
+        <translation>Scarica il file</translation>
+    </message>
+    <message>
+        <source>The code has expired</source>
+        <translation>Il codice è scaduto</translation>
+    </message>
+    <message>
+        <source>The file couldn&apos;t be prepared</source>
+        <translation>Impossibile preparare il file</translation>
+    </message>
+    <message>
+        <source>Connect the console first: in Settings, choose Network. A code then shows here.</source>
+        <translation>Prima connetti la console: in Impostazioni, scegli Rete. Poi qui comparirà un codice.</translation>
+    </message>
+    <message>
+        <source>The file can no longer be downloaded with it.</source>
+        <translation>Non permette più di scaricare il file.</translation>
+    </message>
+    <message>
+        <source>Something went wrong on this console. Try again.</source>
+        <translation>Si è verificato un problema su questa console. Riprova.</translation>
+    </message>
+    <message>
+        <source>Scan the code with a phone that is on the same network as the console. It downloads a file about what the console did lately, and you choose who gets it.</source>
+        <translation>Inquadra il codice con un telefono connesso alla stessa rete della console. Scaricherà un file su ciò che la console ha fatto di recente, e sarai tu a scegliere a chi darlo.</translation>
+    </message>
+    <message>
+        <source>Show a new code</source>
+        <translation>Mostra un nuovo codice</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Riprova</translation>
+    </message>
+    <message>
+        <source>Preparing the file…</source>
+        <translation>Preparazione del file…</translation>
+    </message>
+</context>
+<context>
     <name>ProfilePage</name>
     <message>
         <source>Name</source>
@@ -3783,6 +3835,10 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Looks online, in your catalogues too, and tells you when there is an update. Nothing is downloaded until you choose to.</source>
         <translation>Cerca online, anche nei tuoi cataloghi, e avvisa quando c’è un aggiornamento. Nulla viene scaricato senza il tuo consenso.</translation>
+    </message>
+    <message>
+        <source>Gives your phone a file that helps to find what goes wrong.</source>
+        <translation>Dà al tuo telefono un file che aiuta a trovare ciò che non va.</translation>
     </message>
     <message>
         <source>Erases games, profiles, saves and settings.</source>
@@ -5365,6 +5421,11 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>Who&apos;s playing?</source>
         <translation>Chi gioca?</translation>
+    </message>
+    <message>
+        <source>Problem report</source>
+        <extracomment>A page that gives the player a file, which tells others what went wrong on the console.</extracomment>
+        <translation>Segnalazione di un problema</translation>
     </message>
     <message>
         <source>%L1 of %L2</source>

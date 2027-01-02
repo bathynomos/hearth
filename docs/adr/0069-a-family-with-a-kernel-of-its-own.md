@@ -11,18 +11,20 @@ Two families cannot use the kernel of the ARM image:
 Both series are longer than the 20 patches of 0045, and a fault in them would reach every ARM machine.
 
 ## Decision
-**A family is a list of packages that replace those of the ARM image, and a boot loader.** The rest is the same commit, the same packages and the same build. After the boot loader, the start is that of 0050: systemd-boot, counted attempts, two slots (unverified for the Switch, whose U-Boot with UEFI handles one model so far).
+**A family is a list of packages that replace those of the ARM image, and a boot loader.** The rest is the same commit, the same packages and the same build. After the boot loader, the start is that of 0050: systemd-boot, counted attempts, two slots.
 
 - **The device trees come from the kernel image**, so an update brings them with the kernel. The boot loader says which machine it is by the first `compatible` of its own tree, and systemd-stub takes the kernel's tree of that name.
 - **Packages, not files copied over the image.** Each one keeps the name and the layout of the package it replaces, `linux-aarch64` first. mkosi puts a local directory of packages before every repository, so the name alone chooses, and nothing else in the image knows. A package other than the kernel is replaced only if the machine does not work without it, with the reason beside its recipe.
 - **One mkosi profile for each family**, `image/mkosi.profiles/<family>`: its packages, the modules and firmware its initrd needs, and the name of the image. Its recipes and patches are in `image/arm64/<family>/packages`, its boot loader in `loaders` beside it.
 - **`cargo xtask image --family <family>` builds both before mkosi runs**, in the container of the ARM image, and again only when their recipes or the date of the packages change. `cargo xtask card <family> <machine>` then makes the image to write to a card: the disk image with the loader of that machine. With `--self-test` it is the drive of [0061](0061-a-drive-that-tests-a-machine.md), for the [first try](../first-try-h700.md) of a machine.
 - **The kernel is recent and its source is pinned**: a release of Linux with a series kept in the repository or, if the family has a maintained tree, a commit of that tree. Never the old kernel of a manufacturer. Each patch keeps its author, origin and licence.
-- **The notices are in the image** ([0039](0039-licence-notices-from-the-build.md)), those of the boot loader too, which is on the card and in no package. **The sources** of what a family replaces, and of its boot loader, are published with those of the other packages ([0074](0074-the-sources-of-what-the-images-contain.md)) before a release holds the family; `cargo xtask release` refuses the files of a family for now. The recipes name each by its hash or its commit.
+- **The notices are in the image** ([0039](0039-licence-notices-from-the-build.md)), those of the boot loader too, which is on the card and in no package. **The sources** of what a family replaces, and of its boot loader, are published with those of the other packages ([0074](0074-the-sources-of-what-the-images-contain.md)) before a release holds the family. The recipes name each by its hash or its commit.
 - **Which patches enter**: what the machine needs to start, show, sound, be played, sleep and connect. The limits of 0045 hold but for the number: a fault that is understood, no setting forced to please one program, no driver where the kernel's own drivers do the work.
 - **The updates of a family are its own.** `ImageId=` is `bathynomos-<family>`, and the files of an update carry it, so a console never takes another's. `cargo xtask update --family <family>` makes one. One release and one signed list hold them all.
+- **A start that shows nothing leaves a report** (2027-01-01). The card of a family has a partition of 256 MB that every computer reads, `BATHYNOMOS`. The program of [0061](0061-a-drive-that-tests-a-machine.md) writes there what the machine is and the journal of the start, from before the session until the first screen; the oldest reports make room. Every start leaves one, because a console cannot tell that its panel stayed dark. Afterwards nothing is written there and the partition is closed, and the logs are taken with a phone ([0112](0112-the-logs-by-a-phone.md)). What stops before the system is on its card leaves nothing. A factory reset removes the reports, which hold the names of networks, and leaves the player's files.
+- **The free space of a card is not erased** at the first start: that can take longer than the start waits for the partitions.
 - **A family ends** when the kernel of the ARM image is enough: its last version takes the files of the ARM image.
-- **A family that nobody has tried on a machine is not in a release.** Its image is built, and offered as a trial only.
+- **Every release holds the updates of a family, and no card for it until a machine was tried** (amended 2027-01-01). A family used to enter a release only once it was tried, but each trial then took a card written again. Whoever tries a machine now writes one card, made from the image of a release, with `cargo xtask card <family> <machine> --image` where each machine has its loader, which its workflow keeps for a week, and the next versions come over the network. The image of any other build trusts a test key and refuses them. Nobody else meets the family: no card of it is published. A family whose image fails stops the release, as the other images do; one that is given up leaves `FAMILIES` in `bathynomos-release`.
 
 ## The H700
 - **The kernel** is that of Arch Linux ARM, the same version and configuration, with the drivers it leaves out, without the processors of other makers, and with the series of `image/arm64/h700/packages`. The package also carries the commands that wake each panel, which its driver reads as firmware, from ROCKNIX.
@@ -36,9 +38,23 @@ Both series are longer than the 20 patches of 0045, and a fault in them would re
 - **The factory reset** goes through U-Boot as on the other ARM machines ([0100](0100-the-factory-reset-through-u-boot.md)), tried in a VM only.
 - **It runs from the card.** BathynomOS never writes to another card or to the system the console came with.
 
+## The Switch
+Nobody has started it on a console. In an emulator of the console, without its graphics chip nor its card reader's timing, the first model and the OLED reach the first screen, and the buttons of the OLED move through it.
+
+- **It starts from the card, by hekate**, which the player has and puts on the first partition: BathynomOS neither ships nor links what opens a console. hekate starts Trusted Firmware-A, then U-Boot, both on that partition, then systemd-boot and the kernel image as elsewhere. It never touches the internal storage: the device trees leave it off, and U-Boot drives the card alone.
+- **One image for the four models.** U-Boot reads the model in the fuses of the chip and names it as Linux does (`nintendo,icosa` of 2017, `nvidia,modin` of 2019, `nvidia,vali` the Lite, `nvidia,fric` the OLED), and systemd-stub takes the kernel's tree of that name.
+- **The kernel is [Linux-NX](https://gitlab.com/l4t-community/kernel/linux-nx)**, which switchroot maintains close to the official one, with the fixes of [Armada](https://github.com/ETCHDEV/armada) and six patches of ours: a restart after a panic, the limits below, and the video engines of the later models.
+- **Mesa is replaced too.** Without the series that Armada carries, no program gets an OpenGL context from this chip. It has no Vulkan there yet.
+- **The firmware** of the chip's parts comes from linux-firmware and from switchroot's packages, with their licences, which allow it. Nothing comes from Nintendo's system.
+- **Trusted Firmware-A is switchroot's build**, the file with which Armada starts consoles, and not one of ours as on the H700: a fault there shows nothing, and nobody could compare. Ours takes its place once a console has started with both.
+- **The clocks stay within those that Nintendo's system gives to games**: 768 MHz for the graphics on a dock and 460.8 in the hands, 1785 MHz for the processor, 1600 MHz for the memory. The kernel alone goes up to 1267 MHz on the later models, on battery too. Past 85 °C, 89 on the first model, the processor and the graphics slow down step by step, before the shutdown at 103 °C.
+- **An update replaces the system, not what hekate starts.** A new U-Boot takes a card written again.
+- **A system that freezes** is restarted after a minute by the chip that manages the power. The first model then starts without hekate, which the player starts again; the attempt has been counted.
+
 ## What it costs
 | | At each kernel version | All the time |
 |---|---|---|
+| Series of the Switch | Wait for Linux-NX and Armada, and read what they changed | Drop what Linux and Mesa take |
 | Series of the H700 | Apply about 35 patches, read them again, rewrite those that conflict | Follow their authors, and drop what Linux takes |
 | Build | One compilation, kept until the series, the configuration or the version changes | An ARM image more to build at night and at each release |
 | Tests | The scenarios on the image, with the screen of a VM | Screen, buttons, sound and sleep need the machine: no VM has them |
@@ -46,7 +62,7 @@ Both series are longer than the 20 patches of 0045, and a fault in them would re
 
 A first measure: of the 24 patches that this series takes from ROCKNIX, made for 7.3.5, 22 apply to 7.4 as they are, one needed two lines changed, and one lost a part that Linux 7.4 has. Eleven more are ours, and a twelfth is the tree of a console that ROCKNIX added since.
 
-**A security fix of the kernel** reaches a family when its series applies. If it does not within a week, the family's release waits and says so; the other machines do not wait.
+**A security fix of the kernel** reaches a family when its series applies. If it does not within a week, the family leaves the next release, whose notes say so; the other machines do not wait.
 
 ## Alternatives rejected
 - **The series in the kernel of every ARM machine**: past the limit of 0045, and its risk for all.

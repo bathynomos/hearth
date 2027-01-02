@@ -2823,6 +2823,58 @@
     </message>
 </context>
 <context>
+    <name>ProblemReportStage</name>
+    <message>
+        <source>Back</source>
+        <translation>戻る</translation>
+    </message>
+    <message>
+        <source>This file tells what the console did lately. Download it, then send it to whoever helps you.</source>
+        <translation>このファイルには本体の最近の動作が記録されています。ダウンロードして、サポートしてくれる人に送ってください。</translation>
+    </message>
+    <message>
+        <source>Download the file</source>
+        <extracomment>A button of the page that the phone opens.</extracomment>
+        <translation>ファイルをダウンロード</translation>
+    </message>
+    <message>
+        <source>The code has expired</source>
+        <translation>コードの有効期限が切れました</translation>
+    </message>
+    <message>
+        <source>The file couldn&apos;t be prepared</source>
+        <translation>ファイルを準備できませんでした</translation>
+    </message>
+    <message>
+        <source>Connect the console first: in Settings, choose Network. A code then shows here.</source>
+        <translation>先に本体を接続してください。設定で「ネットワーク」を選びます。接続すると、ここにコードが表示されます。</translation>
+    </message>
+    <message>
+        <source>The file can no longer be downloaded with it.</source>
+        <translation>このコードではもうファイルをダウンロードできません。</translation>
+    </message>
+    <message>
+        <source>Something went wrong on this console. Try again.</source>
+        <translation>この本体で問題が発生しました。やり直してください。</translation>
+    </message>
+    <message>
+        <source>Scan the code with a phone that is on the same network as the console. It downloads a file about what the console did lately, and you choose who gets it.</source>
+        <translation>本体と同じネットワークにつながっているスマートフォンでコードを読み取ってください。本体の最近の動作を記録したファイルがダウンロードされます。渡す相手は自分で選べます。</translation>
+    </message>
+    <message>
+        <source>Show a new code</source>
+        <translation>新しいコードを表示</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>やり直す</translation>
+    </message>
+    <message>
+        <source>Preparing the file…</source>
+        <translation>ファイルを準備中…</translation>
+    </message>
+</context>
+<context>
     <name>ProfilePage</name>
     <message>
         <source>Name</source>
@@ -3765,6 +3817,10 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Looks online, in your catalogues too, and tells you when there is an update. Nothing is downloaded until you choose to.</source>
         <translation>カタログも含めてオンラインを確認し、更新があると通知します。選ぶまで何もダウンロードされません。</translation>
+    </message>
+    <message>
+        <source>Gives your phone a file that helps to find what goes wrong.</source>
+        <translation>不具合の原因を調べるためのファイルをスマートフォンに渡します。</translation>
     </message>
     <message>
         <source>Erases games, profiles, saves and settings.</source>
@@ -5330,6 +5386,11 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>Who&apos;s playing?</source>
         <translation>誰がプレイしますか？</translation>
+    </message>
+    <message>
+        <source>Problem report</source>
+        <extracomment>A page that gives the player a file, which tells others what went wrong on the console.</extracomment>
+        <translation>問題の報告</translation>
     </message>
     <message>
         <source>%L1 of %L2</source>

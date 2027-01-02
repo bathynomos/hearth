@@ -1,0 +1,51 @@
+From: The BathynomOS Authors
+Subject: [PATCH] drm/nouveau/clk/gm20b: find the safe clock among the
+ states that are left
+
+gm20b_clk_init_safe_fmax() takes the last entry of the voltage table that is
+at the minimum voltage, then looks for the performance state that uses this
+entry. nvidia,gpu-max-freq-khz removes the states above a clock, not their
+voltages. On Tegra210B01 the minimum voltage covers 998.4 MHz and more, so
+with a limit of 768 MHz the state is gone: the function fails, and the GPU
+with it.
+
+Take the highest state left at the minimum voltage instead. Without a limit
+the result is the same.
+---
+ drivers/gpu/drm/nouveau/nvkm/subdev/clk/gm20b.c | 12 ++++--------
+ 1 file changed, 4 insertions(+), 8 deletions(-)
+
+diff --git a/drivers/gpu/drm/nouveau/nvkm/subdev/clk/gm20b.c b/drivers/gpu/drm/nouveau/nvkm/subdev/clk/gm20b.c
+index 029f8dc15..402296eeb 100644
+--- a/drivers/gpu/drm/nouveau/nvkm/subdev/clk/gm20b.c
++++ b/drivers/gpu/drm/nouveau/nvkm/subdev/clk/gm20b.c
+@@ -1318,22 +1318,18 @@ gm20b_clk_init_safe_fmax(struct gm20b_clk *clk)
+ 	struct nvkm_volt *volt = subdev->device->volt;
+ 	struct nvkm_pstate *pstates = clk->base.base.func->pstates;
+ 	int nr_pstates = clk->base.base.func->nr_pstates;
+-	int vmin, id = 0;
++	int vmin;
+ 	u32 fmax = 0;
+ 	int i;
+ 
+ 	/* find lowest voltage we can use */
+ 	vmin = volt->vid[0].uv;
+-	for (i = 1; i < volt->vid_nr; i++) {
+-		if (volt->vid[i].uv <= vmin) {
+-			vmin = volt->vid[i].uv;
+-			id = volt->vid[i].vid;
+-		}
+-	}
++	for (i = 1; i < volt->vid_nr; i++)
++		vmin = min_t(int, vmin, volt->vid[i].uv);
+ 
+ 	/* find max frequency at this voltage */
+ 	for (i = 0; i < nr_pstates; i++)
+-		if (pstates[i].base.voltage == id)
++		if (volt->vid[pstates[i].base.voltage].uv <= vmin)
+ 			fmax = max(fmax,
+ 				   pstates[i].base.domain[nv_clk_src_gpc]);
+ 
+-- 
+2.43.0
+

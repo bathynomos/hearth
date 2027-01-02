@@ -16,12 +16,14 @@ clap.workspace = true
 cxx = "1"
 cxx-qt = "0.10"
 cxx-qt-lib = { version = "0.10", features = ["qt_gui", "qt_qml"] }
+futures-lite = "2"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 bathynomos-achievements = { path = "../../games/bathynomos-achievements" }
 bathynomos-components = { path = "../bathynomos-components" }
 bathynomos-design = { path = "../../interface/bathynomos-design" }
 bathynomos-games = { path = "../../games/bathynomos-games" }
 bathynomos-library = { path = "../../games/bathynomos-library" }
+bathynomos-logs = { path = "../bathynomos-logs" }
 bathynomos-machine-report = { path = "../bathynomos-machine-report" }
 bathynomos-peer = { path = "../../home/bathynomos-peer" }
 bathynomos-recipe = { path = "../../games/bathynomos-recipe" }

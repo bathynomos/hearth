@@ -2823,6 +2823,58 @@
     </message>
 </context>
 <context>
+    <name>ProblemReportStage</name>
+    <message>
+        <source>Back</source>
+        <translation>뒤로</translation>
+    </message>
+    <message>
+        <source>This file tells what the console did lately. Download it, then send it to whoever helps you.</source>
+        <translation>이 파일에는 본체가 최근에 한 일이 담겨 있어요. 다운로드한 다음 도와주는 사람에게 보내세요.</translation>
+    </message>
+    <message>
+        <source>Download the file</source>
+        <extracomment>A button of the page that the phone opens.</extracomment>
+        <translation>파일 다운로드</translation>
+    </message>
+    <message>
+        <source>The code has expired</source>
+        <translation>코드가 만료됐어요</translation>
+    </message>
+    <message>
+        <source>The file couldn&apos;t be prepared</source>
+        <translation>파일을 준비하지 못했어요</translation>
+    </message>
+    <message>
+        <source>Connect the console first: in Settings, choose Network. A code then shows here.</source>
+        <translation>먼저 본체를 연결하세요. 설정에서 네트워크를 선택하세요. 그러면 여기에 코드가 나타나요.</translation>
+    </message>
+    <message>
+        <source>The file can no longer be downloaded with it.</source>
+        <translation>이 코드로는 더 이상 파일을 다운로드할 수 없어요.</translation>
+    </message>
+    <message>
+        <source>Something went wrong on this console. Try again.</source>
+        <translation>이 본체에 문제가 생겼어요. 다시 시도하세요.</translation>
+    </message>
+    <message>
+        <source>Scan the code with a phone that is on the same network as the console. It downloads a file about what the console did lately, and you choose who gets it.</source>
+        <translation>본체와 같은 네트워크에 연결된 휴대폰으로 코드를 스캔하세요. 본체가 최근에 한 일을 담은 파일이 다운로드되며, 누구에게 줄지는 직접 정할 수 있어요.</translation>
+    </message>
+    <message>
+        <source>Show a new code</source>
+        <translation>새 코드 표시</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>다시 시도</translation>
+    </message>
+    <message>
+        <source>Preparing the file…</source>
+        <translation>파일 준비 중…</translation>
+    </message>
+</context>
+<context>
     <name>ProfilePage</name>
     <message>
         <source>Name</source>
@@ -3765,6 +3817,10 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Looks online, in your catalogues too, and tells you when there is an update. Nothing is downloaded until you choose to.</source>
         <translation>카탈로그를 포함해 온라인에서 확인하고, 업데이트가 있으면 알려 줘요. 직접 선택하기 전에는 다운로드하지 않아요.</translation>
+    </message>
+    <message>
+        <source>Gives your phone a file that helps to find what goes wrong.</source>
+        <translation>무엇이 잘못됐는지 찾는 데 도움이 되는 파일을 휴대폰에 전달해요.</translation>
     </message>
     <message>
         <source>Erases games, profiles, saves and settings.</source>
@@ -5330,6 +5386,11 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>Who&apos;s playing?</source>
         <translation>누가 플레이하나요?</translation>
+    </message>
+    <message>
+        <source>Problem report</source>
+        <extracomment>A page that gives the player a file, which tells others what went wrong on the console.</extracomment>
+        <translation>문제 보고서</translation>
     </message>
     <message>
         <source>%L1 of %L2</source>

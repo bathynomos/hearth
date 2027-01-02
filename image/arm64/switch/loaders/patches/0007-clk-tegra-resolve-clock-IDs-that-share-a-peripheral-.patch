@@ -1,0 +1,81 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: mojyack <mojyack@gmail.com>
+Date: Fri, 4 Sep 2026 12:23:54 +0900
+Subject: [PATCH 07/14] clk: tegra: resolve clock IDs that share a peripheral
+ gate
+
+tegra_car_clk_request() treats any DT clock ID >= PERIPH_ID_COUNT (224) as
+"not a peripheral clock". But where two clocks share one CAR gate bit, the
+binding gives the second one an ID above the register-bit range, so
+TEGRA210_CLK_UARTB lands at exactly 224 (it shares L bit 7 with VFIR).
+
+Requesting it therefore returns -EINVAL out of ns16550_serial_of_to_plat(),
+and a board using UARTB as its console dies with "No serial driver found".
+UARTA is ID 6, which is why no existing Tegra210 board trips over this.
+
+Map the four Tegra210 shared-gate pairs (UARTB/VFIR, SPDIF_IN/OUT,
+VI/VI_SENSOR, FUSE/FUSE_BURN, gate bits 7, 10, 20 and 39 per Linux
+drivers/clk/tegra/clk-tegra-periph.c) in clk_id_to_periph_id(), and consult
+it only after the existing < PERIPH_ID_COUNT fast path has failed, so no
+other board changes behaviour.
+
+The failure is confusing to chase because the console works during
+board_init_f and only dies after relocation: pre-reloc the flat-tree path is
+used and the CAR device is not bound yet, so clk_get_by_index() returns
+-ENODEV, which ns16550 tolerates by falling back to CFG_SYS_NS16550_CLK.
+Post-reloc OF_LIVE binds the CAR and the error becomes -EINVAL, which it
+does not tolerate.
+
+Signed-off-by: mojyack <mojyack.shadow@gmail.com>
+---
+ arch/arm/mach-tegra/tegra210/clock.c | 16 ++++++++++++++++
+ drivers/clk/tegra/tegra-car-clk.c    |  9 +++++++++
+ 2 files changed, 25 insertions(+)
+
+diff --git a/arch/arm/mach-tegra/tegra210/clock.c b/arch/arm/mach-tegra/tegra210/clock.c
+index d1ede523..6e9e40c3 100644
+--- a/arch/arm/mach-tegra/tegra210/clock.c
++++ b/arch/arm/mach-tegra/tegra210/clock.c
+@@ -863,6 +863,22 @@ void reset_set_enable(enum periph_id periph_id, int enable)
+  */
+ enum periph_id clk_id_to_periph_id(int clk_id)
+ {
++	/* Clocks sharing a gate: the second ID is above the register-bit range */
++	switch (clk_id) {
++	case TEGRA210_CLK_UARTB:
++	case TEGRA210_CLK_VFIR:
++		return PERIPH_ID_UART2;
++	case TEGRA210_CLK_SPDIF_IN:
++	case TEGRA210_CLK_SPDIF_OUT:
++		return PERIPH_ID_SPDIF;
++	case TEGRA210_CLK_VI:
++	case TEGRA210_CLK_VI_SENSOR:
++		return PERIPH_ID_VI;
++	case TEGRA210_CLK_FUSE:
++	case TEGRA210_CLK_FUSE_BURN:
++		return PERIPH_ID_FUSE;
++	}
++
+ 	if (clk_id > PERIPH_ID_COUNT)
+ 		return PERIPH_ID_NONE;
+ 
+diff --git a/drivers/clk/tegra/tegra-car-clk.c b/drivers/clk/tegra/tegra-car-clk.c
+index 880dd4f6..44a92d8a 100644
+--- a/drivers/clk/tegra/tegra-car-clk.c
++++ b/drivers/clk/tegra/tegra-car-clk.c
+@@ -30,6 +30,15 @@ static int tegra_car_clk_request(struct clk *clk)
+ 		return 0;
+ 	}
+ 
++	/* An out-of-range ID can still name a user of a shared clock gate */
++	enum periph_id periph_id = clk_id_to_periph_id(clk->id);
++
++	if (periph_id != PERIPH_ID_NONE) {
++		clk->id = periph_id;
++		clk->data |= TEGRA_CAR_CLK_PERIPH;
++		return 0;
++	}
++
+ 	/* If check for periph failed, then check for PLL clock id */
+ 	int id = clk_id_to_pll_id(clk->id);
+ 

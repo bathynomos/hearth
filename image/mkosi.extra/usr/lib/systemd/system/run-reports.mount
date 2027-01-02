@@ -1,5 +1,7 @@
 [Unit]
-Description=Reports of the self-test drive
+Description=Reports of the self-test drive, or of the card of a console
+# The card is not left open for the rest of the play.
+StopWhenUnneeded=yes
 # The last start may have ended with the plug.
 Wants=systemd-fsck@dev-bathynomos-reports.service
 After=systemd-fsck@dev-bathynomos-reports.service

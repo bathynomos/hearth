@@ -64,6 +64,7 @@ Every moment the user can see or hear, from power on to power off, with the temp
 | Storage usage | T3 List | [content.md](content.md#storage) | Library and import |
 | Drives for games: page of a drive, erase, forget | T3 List, T6 Dialog, notice | [content.md](content.md#games-drives), [feedback.md](feedback.md#drives-for-games) | Developer mode and polish |
 | About and legal notices | T3 List | [content.md](content.md#about) | One game |
+| Problem report: no network, preparing, code, expired, failed | T4 Stage | [content.md](content.md#problem-report) | Network and wireless |
 | Text entry: a name, a password, an address | T8 | [keyboard.md](keyboard.md) | Profiles, keyboard and touch |
 | Keyboard over a program | None; the panel of the keyboard, at the bottom or the top | [keyboard.md](keyboard.md#over-a-program) | Developer mode and polish |
 | Two-screen layouts and secondary outputs | T7, T5 | [multi-screen.md](multi-screen.md) | Breadth and dual screen |

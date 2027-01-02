@@ -1,0 +1,40 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The BathynomOS Authors <authors@bathynomos.invalid>
+Date: Thu, 31 Dec 2026 07:12:46 +0000
+Subject: [PATCH 13/14] efi_loader: reserve what the payload's device tree
+ reserves
+
+EFI_DT_FIXUP_PROTOCOL wrote these regions in the EFI memory map alone. The
+allocator did not know them, chose one, and the map refused it: with
+a kernel of the wrong size, systemd-stub stopped for good.
+---
+ lib/efi_loader/efi_dt_fixup.c | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+diff --git a/lib/efi_loader/efi_dt_fixup.c b/lib/efi_loader/efi_dt_fixup.c
+index ff42497b..a99a6e2f 100644
+--- a/lib/efi_loader/efi_dt_fixup.c
++++ b/lib/efi_loader/efi_dt_fixup.c
+@@ -11,6 +11,7 @@
+ #include <efi_loader.h>
+ #include <efi_rng.h>
+ #include <fdtdec.h>
++#include <lmb.h>
+ #include <mapmem.h>
+ 
+ const efi_guid_t efi_guid_dt_fixup_protocol = EFI_DT_FIXUP_PROTOCOL_GUID;
+@@ -28,6 +29,14 @@ static void efi_reserve_memory(u64 addr, u64 size, bool nomap)
+ {
+ 	int type;
+ 	efi_uintn_t ret;
++	phys_addr_t base = addr;
++
++	/*
++	 * The device tree of the payload can reserve memory that U-Boot's own does
++	 * not. Without this, efi_allocate_pages() would keep choosing it, and fail.
++	 */
++	lmb_alloc_mem(LMB_MEM_ALLOC_ADDR, 0, &base, size,
++		      LMB_NONOTIFY | (nomap ? LMB_NOMAP : LMB_NOOVERWRITE));
+ 
+ 	/* Convert from sandbox address space. */
+ 	addr = (uintptr_t)map_sysmem(addr, 0);

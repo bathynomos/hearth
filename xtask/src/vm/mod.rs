@@ -8,6 +8,7 @@ mod guest;
 mod journal;
 mod online;
 mod output;
+mod phone;
 mod picture;
 mod players;
 mod power;
@@ -47,8 +48,8 @@ use self::qemu::{ARM64_FLASH_SIZE, Accel, Firmware, SharedNetwork};
 use self::qmp::Qmp;
 use self::receiver::{Excerpt, JournalFiles, JournalReceiver};
 use self::scenario::{
-    Boot, CompositorRun, CoreDump, HOME_CONSOLES, Machine, Observations, Request, Scenario,
-    TouchTarget, Verdict,
+    Boot, CODE_PICTURE, CompositorRun, CoreDump, HOME_CONSOLES, Machine, Observations, Request,
+    Scenario, TouchTarget, Verdict,
 };
 use self::sound::Sound;
 use self::television::Television;
@@ -301,6 +302,16 @@ impl ResultsDir {
     /// File that tells the guest that the finger it asked for has left the screen.
     fn touched(&self) -> PathBuf {
         self.guest().join("touched")
+    }
+
+    /// File that tells the guest that the phone has the logs.
+    fn scanned(&self) -> PathBuf {
+        self.guest().join("scanned")
+    }
+
+    /// The logs that the phone took.
+    fn logs(&self) -> PathBuf {
+        self.0.join("logs.zip")
     }
 
     /// Removable USB drive of the scenarios that plug one in.
@@ -999,6 +1010,17 @@ fn run_once(
                 Qmp::connect(&results.qmp_socket())?
                     .execute("set_link", Some(link))
                     .map(drop)
+            }
+            Request::ScanCode => {
+                let output = outputs.first().context("the machine has no screen")?;
+                let picture = results.screenshot(output, Some(CODE_PICTURE));
+                let address = Picture::read(&picture, output)?.code()?;
+                let mut qmp = Qmp::connect(&results.qmp_socket())?;
+                phone::take_the_logs(&mut qmp, &address, &results.logs())?;
+                let scanned = results.scanned();
+                File::create(&scanned)
+                    .map(drop)
+                    .with_context(|| format!("failed to create {}", scanned.display()))
             }
             Request::Touch(target) => {
                 let output = touch_screen.context("the machine has no touch screen")?;

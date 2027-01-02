@@ -76,6 +76,7 @@ use crate::library::tests::{
     game, library, library_for_windows, library_of_apps, library_of_two_platforms,
     library_with_buttons,
 };
+use crate::logs::{self, News, OfferId};
 use crate::moves::NotMoved;
 use crate::player_engines;
 use crate::player_engines::tests::{with_engine, with_engine_recipe};
@@ -92,7 +93,7 @@ const GRAPH: &str = include_str!("../../../../docs/design/navigation.toml");
 const MAX_STATES: usize = 600_000;
 const COLUMNS: usize = 6;
 /// The nodes the walks reach.
-const IMPLEMENTED: [&str; 123] = [
+const IMPLEMENTED: [&str; 128] = [
     DEVELOPER_MODE,
     ENGINES,
     ADD_ENGINES,
@@ -216,6 +217,11 @@ const IMPLEMENTED: [&str; 123] = [
     UPDATE_APPLYING,
     UPDATE_READY,
     UPDATE_STOPPED,
+    REPORT_NO_NETWORK,
+    REPORT_PREPARING,
+    REPORT_CODE,
+    REPORT_EXPIRED,
+    REPORT_FAILED,
 ];
 /// Elements of the implemented nodes that the shell does not show yet: a
 /// node and the `on` value of its actions. One that shows fails the walk
@@ -375,7 +381,7 @@ const INSTALLER: Plan = Plan {
 
 /// 2 games leave empty slots; one more than the slots brings the Library
 /// tile, and with it a library to launch, resume and switch games from.
-const PLANS: [Plan; 60] = [
+const PLANS: [Plan; 61] = [
     // Over the engine of a catalogue.
     Plan {
         games: 1,
@@ -1186,6 +1192,55 @@ const PLANS: [Plan; 60] = [
         power_key_held: false,
         system_row: true,
         drives: true,
+        profiles: 1,
+        profile_button: false,
+        options: false,
+        battery: false,
+        updates: true,
+        timers: ATTENDED,
+        controllers: false,
+        players: false,
+        networks: true,
+        network_time: false,
+        bluetooth: false,
+        discs: false,
+        two_screens: false,
+        beyond: false,
+        saves: false,
+        games_drive: false,
+        downloads: false,
+        recipes: false,
+        bathynomos_apps: false,
+        catalogues: false,
+        engines: false,
+        installers: false,
+        additions: false,
+        programs: false,
+        sorting: false,
+    },
+    // Over the offer of the logs to a phone.
+    Plan {
+        games: 1,
+        first_boot: None,
+        installer: None,
+        starts: &[
+            Start {
+                path: &REPORT_OPEN,
+                node: REPORT_NO_NETWORK,
+                game_open: false,
+            },
+            Start {
+                path: &REPORT_READY,
+                node: REPORT_CODE,
+                game_open: false,
+            },
+        ],
+        depth: 4,
+        displays: false,
+        can_sleep: true,
+        power_key_held: false,
+        system_row: true,
+        drives: false,
         profiles: 1,
         profile_button: false,
         options: false,
@@ -2925,7 +2980,7 @@ const ENGINE_FOUND: [Symbol; SETTINGS_SYSTEM.len() + 8] = then(
     ],
 );
 /// The engine of a catalogue, on that page of a console with a network.
-const ENGINE_LISTED: [Symbol; SETTINGS_OPEN.len() + 15] = then(
+const ENGINE_LISTED: [Symbol; SETTINGS_OPEN.len() + 16] = then(
     SETTINGS_OPEN,
     [
         Symbol::R1,
@@ -2934,6 +2989,7 @@ const ENGINE_LISTED: [Symbol; SETTINGS_OPEN.len() + 15] = then(
         Symbol::R1,
         Symbol::R1,
         Symbol::R1,
+        Symbol::Move(Direction::Down),
         Symbol::Move(Direction::Down),
         Symbol::Move(Direction::Down),
         Symbol::Move(Direction::Down),
@@ -3144,6 +3200,24 @@ const UPDATE_ONLINE: [Symbol; UPDATE_WITH_PORT.len() + 2] =
 const UPDATE_DOWNLOADS: [Symbol; UPDATE_ONLINE.len() + 1] = then(UPDATE_ONLINE, [Symbol::A]);
 const UPDATE_SUSPENDED: [Symbol; SUSPENDED.len() + UPDATE_APPLIES.len()] =
     then(SUSPENDED, UPDATE_APPLIES);
+/// The stage that offers the logs, on a console with a port for a cable.
+const REPORT_OPEN: [Symbol; UPDATE_WITH_PORT.len() + 3] = then(
+    SETTINGS_OPEN,
+    [
+        Symbol::R1,
+        Symbol::R1,
+        Symbol::R1,
+        Symbol::R1,
+        Symbol::R1,
+        Symbol::R1,
+        Symbol::Move(Direction::Down),
+        Symbol::Move(Direction::Down),
+        Symbol::Move(Direction::Down),
+        Symbol::A,
+    ],
+);
+const REPORT_READY: [Symbol; REPORT_OPEN.len() + 2] =
+    then(REPORT_OPEN, [Symbol::Cable, Symbol::LogsReady]);
 /// The most drives connected at once.
 const DRIVES: usize = 3;
 /// How many pictures of profiles the walk goes through: they lead to the same
@@ -3220,6 +3294,7 @@ const VOLUME: Volume = Volume {
 const BRIGHTNESS: u8 = 50;
 /// The version of the update that a drive holds.
 const UPDATE: &str = "0.2.0";
+const LOGS_ADDRESS: &str = "http://192.168.1.20:4000/word/";
 /// The controllers of the first boot, by their player numbers.
 const CONTROLLERS: [u32; 2] = [1, 2];
 /// In a region and at a place there that are not the first.
@@ -3391,6 +3466,11 @@ const UPDATE_FOUND: &str = "Update (found)";
 const UPDATE_APPLYING: &str = "Update (applying)";
 const UPDATE_READY: &str = "Update (ready)";
 const UPDATE_STOPPED: &str = "Update (stopped)";
+const REPORT_NO_NETWORK: &str = "Problem report (no network)";
+const REPORT_PREPARING: &str = "Problem report (preparing)";
+const REPORT_CODE: &str = "Problem report (code)";
+const REPORT_EXPIRED: &str = "Problem report (expired)";
+const REPORT_FAILED: &str = "Problem report (failed)";
 
 type Error = Box<dyn std::error::Error>;
 
@@ -3904,6 +3984,7 @@ impl Element {
                     SettingsRow::SystemUpdate => "System update",
                     SettingsRow::LookForUpdates => "Look for updates",
                     SettingsRow::About => "About",
+                    SettingsRow::Logs => "Problem report",
                     SettingsRow::DeveloperMode => "Developer mode",
                     SettingsRow::Engines => "Engines",
                     SettingsRow::FactoryReset => "Factory reset",
@@ -4633,6 +4714,21 @@ fn settings_view(shell: &Shell) -> View {
                 node,
                 elements: buttons.iter().map(button).collect(),
                 focus: buttons.contains(&focus).then(|| button(&focus)),
+            };
+        }
+        Place::Logs => {
+            let (node, button) = match shell.logs_step() {
+                None | Some(LogsStep::NoNetwork) => (REPORT_NO_NETWORK, None),
+                Some(LogsStep::Preparing) => (REPORT_PREPARING, None),
+                Some(LogsStep::Code(_)) => (REPORT_CODE, None),
+                Some(LogsStep::Ended) => (REPORT_EXPIRED, Some("Show a new code")),
+                Some(LogsStep::Failed) => (REPORT_FAILED, Some("Try again")),
+            };
+            let button = button.map(|name| Element::named("button", name));
+            return View {
+                node,
+                elements: button.iter().cloned().collect(),
+                focus: button,
             };
         }
         Place::NoRow => None,
@@ -5456,6 +5552,7 @@ struct Expect<'a> {
     catalogues_added: bool,
     source_offered: bool,
     connected: bool,
+    network_hardware: bool,
     /// Whether the recipe of the focused program of a catalogue is there: it comes from the
     /// server each time.
     recipe_kept: bool,
@@ -5657,6 +5754,7 @@ impl Expect<'_> {
             "catalogues-added" => self.catalogues_added,
             "source-offered" => self.source_offered,
             "connected" => self.connected,
+            "network-hardware" => self.network_hardware,
             "program-recipe-kept" => self.recipe_kept,
             "several-profiles" => self.profiles > 1,
             "asks-at-start" => self.asks_at_start,
@@ -6530,6 +6628,8 @@ struct World {
     network_time: Option<bool>,
     /// The name of the network that is looked for.
     finding: Option<Ssid>,
+    /// The offer of the logs under way.
+    offering: Option<OfferId>,
     /// What BlueZ tells, on a console with an adapter for it.
     bluetooth: Option<Radio>,
     saves: Vec<(ProfileId, GameId)>,
@@ -6746,6 +6846,8 @@ impl World {
                     self.configured = Some((*serial, configuration));
                 }
                 Effect::LookForUpdateOnline => self.looks_online = true,
+                Effect::OfferLogs(offer) => self.offering = Some(*offer),
+                Effect::WithdrawLogs => self.offering = None,
                 Effect::ApplyUpdate(update) => {
                     self.updating = Some(match update.source {
                         updates::Source::Drive { drive, .. } => Origin::Drive(drive),
@@ -6864,6 +6966,11 @@ enum Symbol {
     Cable,
     /// The look for an update online finds one.
     OnlineAnswer,
+    /// A phone can take the logs, or no longer can.
+    LogsReady,
+    LogsEnded,
+    /// The network gives no address for a phone.
+    LogsNowhere,
     Installed,
     InstallFailed,
     /// The only controller goes.
@@ -6943,7 +7050,7 @@ impl Symbol {
     }
 }
 
-const SYMBOLS: [Symbol; 80] = [
+const SYMBOLS: [Symbol; 83] = [
     Symbol::A,
     Symbol::OtherA,
     Symbol::B,
@@ -6990,6 +7097,9 @@ const SYMBOLS: [Symbol; 80] = [
     Symbol::UpdateStopped,
     Symbol::Cable,
     Symbol::OnlineAnswer,
+    Symbol::LogsReady,
+    Symbol::LogsEnded,
+    Symbol::LogsNowhere,
     Symbol::Installed,
     Symbol::InstallFailed,
     Symbol::ControllerGone,
@@ -7281,11 +7391,14 @@ impl State {
             elsewhere: _,
             // The same once read.
             components: _,
+            // What shows is read below.
+            logs: _,
             text_ends,
         } = &self.shell;
         let mut hasher = DefaultHasher::new();
         radios.hash(&mut hasher);
         network_time.hash(&mut hasher);
+        self.shell.logs_step().hash(&mut hasher);
         engine_choices.get(&SystemId::Gba).hash(&mut hasher);
         if self.shell.text_in_front() {
             text_ends.hash(&mut hasher);
@@ -7656,6 +7769,7 @@ impl State {
             catalogues_added: !self.shell.catalogues().is_empty(),
             source_offered: !self.shell.offered_catalogues().is_empty(),
             connected: self.shell.connected(),
+            network_hardware: self.world.network.is_some() || self.world.network_time.is_some(),
             recipe_kept: false,
             networks: self.network_conditions(),
             bluetooth: BluetoothConditions {
@@ -9157,6 +9271,9 @@ impl State {
                     return None;
                 }
                 self.world.request = None;
+                if self.world.offering.is_some() {
+                    self.asleep.push(Happening::Event(&["report-stopped"]));
+                }
                 self.handle(Input::GoingToSleep);
                 self.wait_for_the_eye();
                 return Some(Happening::Event(&["prepare-for-sleep"]));
@@ -9208,6 +9325,9 @@ impl State {
             | Symbol::UpdateStopped
             | Symbol::Cable
             | Symbol::OnlineAnswer
+            | Symbol::LogsReady
+            | Symbol::LogsEnded
+            | Symbol::LogsNowhere
             | Symbol::Installed
             | Symbol::InstallFailed
             | Symbol::EngineAdded
@@ -9312,12 +9432,33 @@ impl State {
                     WiredLink::Unplugged
                 };
                 let offers = self.offered() == Some(Origin::Online);
+                let offers_logs = self.world.offering.is_some();
                 self.report_networks();
-                return Some(if offers && !connects {
+                return Some(if (offers || offers_logs) && !connects {
                     Happening::Event(&["network-lost"])
+                } else if connects && self.on_stack(REPORT_NO_NETWORK) {
+                    Happening::Event(&["network-found"])
                 } else {
                     Happening::Unseen
                 });
+            }
+            Symbol::LogsReady | Symbol::LogsEnded | Symbol::LogsNowhere => {
+                let offer = self.world.offering?;
+                let prepares = self.on_stack(REPORT_PREPARING);
+                let (news, event): (_, &[_]) = match symbol {
+                    Symbol::LogsEnded => (News::Ended, &["report-stopped"]),
+                    Symbol::LogsReady if prepares => {
+                        (News::Ready(LOGS_ADDRESS.to_owned()), &["report-ready"])
+                    }
+                    Symbol::LogsNowhere if prepares => (News::NoNetwork, &["network-unusable"]),
+                    _ => return None,
+                };
+                if symbol != Symbol::LogsReady {
+                    self.world.offering = None;
+                }
+                self.handle(Input::Logs(logs::Report { offer, news }));
+                self.end_spinner();
+                return Some(Happening::Event(event));
             }
             Symbol::OnlineAnswer => {
                 if !std::mem::take(&mut self.world.looks_online) {

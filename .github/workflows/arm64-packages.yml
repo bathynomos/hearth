@@ -21,7 +21,7 @@ jobs:
       container: ghcr.io/${{ github.repository }}/arm64-packages
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Check that the date is today's and not published yet
+      - name: Check that the date is today's, and name the container after it
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -32,18 +32,18 @@ jobs:
           fi
           docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
           if answer=$(docker manifest inspect "$container:$date" 2>&1); then
-            echo "::error::$container:$date is already published"
-            exit 1
+            # Another one of the day, with other tools: whoever names a digest keeps theirs.
+            tag=$date.$GITHUB_RUN_NUMBER
           elif ! grep --quiet "manifest unknown" <<<"$answer"; then
             echo "::error::$answer"
             exit 1
           fi
-          echo "date=$date" >> "$GITHUB_ENV"
+          echo "tag=${tag:-$date}" >> "$GITHUB_ENV"
       - name: Build the container
         run: |
-          docker build --file image/arm64/Containerfile --tag "$container:$date" \
+          docker build --file image/arm64/Containerfile --tag "$container:$tag" \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" .
       - name: Publish it
         run: |
-          docker push "$container:$date"
-          docker inspect --format '{{ index .RepoDigests 0 }}' "$container:$date" | tee --append "$GITHUB_STEP_SUMMARY"
+          docker push "$container:$tag"
+          docker inspect --format '{{ index .RepoDigests 0 }}' "$container:$tag" | tee --append "$GITHUB_STEP_SUMMARY"

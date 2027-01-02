@@ -1,11 +1,16 @@
 //! What Settings > System > About says of the console
 //! (`docs/design/content.md`, "About").
 
-use std::fs;
+use std::fs::{self, OpenOptions};
+use std::io::ErrorKind;
+use std::path::Path;
+
+use tracing::info;
 
 const OS_RELEASE: &str = "/etc/os-release";
 const CPUINFO: &str = "/proc/cpuinfo";
 const MEMINFO: &str = "/proc/meminfo";
+const KVM: &str = "/dev/kvm";
 
 /// None of what a file does not say.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -25,6 +30,21 @@ impl About {
             processor: value(&read(CPUINFO), "model name", ':').map(str::to_owned),
             memory_gb: value(&read(MEMINFO), "MemTotal", ':').and_then(marketed_gb),
         }
+    }
+}
+
+/// Tells the journal what explains the rest of a start.
+pub fn log_console() {
+    let version = os_release("IMAGE_VERSION").unwrap_or_default();
+    info!(version, kvm = kvm(Path::new(KVM)), "the console started");
+}
+
+/// Whether the player's programs can have the processor run a virtual machine.
+fn kvm(device: &Path) -> &'static str {
+    match OpenOptions::new().read(true).write(true).open(device) {
+        Ok(_) => "usable",
+        Err(error) if error.kind() == ErrorKind::NotFound => "absent",
+        Err(_) => "refused",
     }
 }
 
@@ -67,6 +87,18 @@ mod tests {
         );
         assert_eq!(value("IMAGE_VERSION=\n", "IMAGE_VERSION", '='), None);
         assert_eq!(value("", "MemTotal", ':'), None);
+    }
+
+    #[test]
+    fn a_console_tells_whether_it_runs_virtual_machines() -> std::io::Result<()> {
+        let directory = tempfile::tempdir()?;
+        let device = directory.path().join("kvm");
+        assert_eq!(kvm(&device), "absent");
+        fs::write(&device, "")?;
+        assert_eq!(kvm(&device), "usable");
+        // Which cannot be opened to be written, whoever asks.
+        assert_eq!(kvm(directory.path()), "refused");
+        Ok(())
     }
 
     #[test]

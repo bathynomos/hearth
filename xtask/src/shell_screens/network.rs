@@ -1,6 +1,7 @@
 //! Settings > Network with networks in range: one that fails at first, then is
 //! joined, its page, and the password that another one asks for. In French
-//! once it is joined, whose strings are longer. Then an update found online.
+//! once it is joined, whose strings are longer. Then an update found online, and the
+//! logs asked for.
 
 use std::path::Path;
 
@@ -132,6 +133,11 @@ pub fn capture_all(
     })?;
     session.sysupdate.end(FAILED)?;
     take("update-not-downloaded", STILL, &|layout, frame| {
+        layout.shows_stage(frame)
+    })?;
+    presses(&["ui_back", "ui_down", "ui_down", "ui_down", "ui_accept"])?;
+    // No unit prepares the file here.
+    take("problem-report", STILL, &|layout, frame| {
         layout.shows_stage(frame)
     })?;
 

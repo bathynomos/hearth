@@ -1,0 +1,10 @@
+[Unit]
+Description=The link between the shell and the program that offers the logs to a phone
+
+[Socket]
+ListenStream=/run/bathynomos-logs
+SocketUser=bathynomos
+SocketMode=0600
+# A program that cannot start leaves the shell to say so, instead of being started again
+# at once for the connection that waits.
+FlushPending=yes

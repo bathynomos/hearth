@@ -1,0 +1,7 @@
+@font-face{font-family:Manrope;src:url(data:font/ttf;base64,{font})}
+*{box-sizing:border-box;margin:0}
+body{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;justify-content:center;gap:var(--gap);padding:var(--margin) var(--gap);max-width:calc(2*var(--button));margin:auto;background:var(--ground);color:var(--text);font:500 var(--body-size)/var(--body-line) Manrope,sans-serif}
+h1{font-size:var(--title-size);line-height:var(--title-line);font-weight:500}
+p{color:var(--secondary)}
+a{display:flex;align-items:center;justify-content:center;min-height:var(--touch);max-width:var(--button);margin-top:var(--gap);padding:0 var(--gap);border-radius:var(--radius);background:var(--text);color:var(--ground);text-decoration:none;text-align:center;transition:transform var(--fast);-webkit-tap-highlight-color:transparent}
+a:active{transform:scale(var(--press))}

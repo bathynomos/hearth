@@ -6,7 +6,7 @@ Status: accepted (2026-12-24), extends [0028](0028-updates-and-installation-by-s
 "Network and wireless" brings updates over the network, beside the USB drive, which stays the reference path. Record 0020 asks for systemd-sysupdate with an HTTPS source and the same signed images; record 0036 has a console ask nothing outside by itself once it is connected. BathynomOS has no server of its own.
 
 ## Decision
-**The source is the latest release of the repository on GitHub,** read at `https://github.com/bathynomos/bathynomos/releases/latest/download`. The address never changes and GitHub redirects it to the files of the newest release that is not a pre-release. A release holds the files that a player copies to a USB drive, `SHA256SUMS` and its signature included, so one build and one signature serve both paths.
+**The source is the latest release of the repository on GitHub,** read at `https://github.com/bathynomos/bathynomos/releases/latest/download`. The address never changes and GitHub redirects it to the files of the newest release that is not a pre-release. Alphas are ordinary releases for this reason ([0060](0060-releases-signed-outside-ci.md), amended 2027-01-01): a console that has one is told of the next. A release holds the files that a player copies to a USB drive, `SHA256SUMS` and its signature included, so one build and one signature serve both paths.
 
 **A component of systemd-sysupdate, `online`.** `sysupdate.online.d` holds the three transfers of record 0028, as links to them, and a drop-in that changes the address. What is written, in which order, with which checks, cannot differ between the two paths. The shell drives this target as it drives that of the drive, under the same policy of systemd's, with the same unit that frees the slot first. Nothing new runs with privileges.
 
@@ -29,7 +29,7 @@ The switch is named for updates in general, and updates of installed apps share 
 - Updates that carry only what changed: worth it once the size of a download is a complaint. The whole system is about 1.9 GB today.
 
 ## Consequences
-- Consoles find an update online once a first release is published, signed with the key in their image. That key is the project owner's; until then GitHub has nothing to answer with, and the stage says that the console could not look.
+- Consoles find an update online once a first release, or an alpha, is published, signed with the key in their image. That key is the project owner's; until then GitHub has nothing to answer with, and the stage says that the console could not look.
 - A file of a release must stay under 2 GiB on GitHub. With Proton in it, `/usr` is at 2.3 GB, so the partitions of an update are compressed: 1.7 GB ([0060](0060-releases-signed-outside-ci.md)).
 - One release serves every processor: each file names its own, and one signed list covers them all ([0060](0060-releases-signed-outside-ci.md)).
 - The address is part of each version: should the repository move, GitHub's redirects must hold until every console has a version with the new one.

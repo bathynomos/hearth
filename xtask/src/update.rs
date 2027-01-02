@@ -7,9 +7,10 @@ use std::process::Command;
 
 use anyhow::{Context, Result, bail};
 use bathynomos_release::arch::Arch;
-use bathynomos_release::files::{CHECKSUMS, compress, file_names, kernel_image, write_list};
+use bathynomos_release::files::{
+    CHECKSUMS, compress, file_names, image_id, kernel_image, write_list,
+};
 
-use crate::family::image_id;
 use crate::image::{self, Variant};
 use crate::{recreate_dir, repo_root, run_command};
 

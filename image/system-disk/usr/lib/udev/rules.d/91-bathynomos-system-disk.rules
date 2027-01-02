@@ -13,7 +13,8 @@ ENV{DEVTYPE}=="disk", ENV{BATHYNOMOS_SYSTEM_DISK}=="1", OPTIONS+="db_persist"
 ENV{DEVTYPE}=="partition", ENV{ID_DISSECT_PART_DESIGNATOR}=="usr|usr-verity", \
   SYMLINK+="bathynomos/$env{ID_DISSECT_PART_DESIGNATOR}"
 
-# Where the self-test drive keeps its reports (ADR 0061), which udisks2 leaves alone.
+# Where the self-test drive (ADR 0061) and the card of a console (ADR 0069) keep their
+# reports, which udisks2 leaves alone.
 ENV{DEVTYPE}=="partition", ENV{ID_PART_ENTRY_NAME}=="bathynomos-reports", IMPORT{parent}="BATHYNOMOS_SYSTEM_DISK"
 ENV{DEVTYPE}=="partition", ENV{ID_PART_ENTRY_NAME}=="bathynomos-reports", ENV{BATHYNOMOS_SYSTEM_DISK}=="1", \
   SYMLINK+="bathynomos/reports", ENV{UDISKS_IGNORE}="1"

@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: mojyack <mojyack@gmail.com>
+Date: Fri, 4 Sep 2026 11:23:19 +0900
+Subject: [PATCH 04/14] gpio: tegra: let a GPIO init table park a pin in SFIO
+ mode
+
+gpio_config_table() can drive a pin high, low or make it an input, and then
+unconditionally claims it for the GPIO controller. A board that needs the
+opposite - a pin the boot software left as a GPIO but that the pinmux is about
+to hand to a peripheral - has no way to say so, and the mux selection is then
+ignored because GPIO_CNF wins.
+
+Add TEGRA_GPIO_INIT_SFIO, which only clears GPIO_CNF. The Nintendo Switch needs
+it for the two console UART TX pins.
+
+Assisted-by: Claude:claude-opus-5
+---
+ arch/arm/include/asm/arch-tegra/gpio.h | 1 +
+ drivers/gpio/tegra_gpio.c              | 3 +++
+ 2 files changed, 4 insertions(+)
+
+diff --git a/arch/arm/include/asm/arch-tegra/gpio.h b/arch/arm/include/asm/arch-tegra/gpio.h
+index 3c1838cf..b7d6b644 100644
+--- a/arch/arm/include/asm/arch-tegra/gpio.h
++++ b/arch/arm/include/asm/arch-tegra/gpio.h
+@@ -23,6 +23,7 @@ enum tegra_gpio_init {
+ 	TEGRA_GPIO_INIT_IN,
+ 	TEGRA_GPIO_INIT_OUT0,
+ 	TEGRA_GPIO_INIT_OUT1,
++	TEGRA_GPIO_INIT_SFIO,
+ };
+ 
+ struct tegra_gpio_config {
+diff --git a/drivers/gpio/tegra_gpio.c b/drivers/gpio/tegra_gpio.c
+index c61419ef..c2758023 100644
+--- a/drivers/gpio/tegra_gpio.c
++++ b/drivers/gpio/tegra_gpio.c
+@@ -199,6 +199,9 @@ void gpio_config_table(const struct tegra_gpio_config *config, int len)
+ 			set_level(config[i].gpio, 1);
+ 			set_direction(config[i].gpio, DIRECTION_OUTPUT);
+ 			break;
++		case TEGRA_GPIO_INIT_SFIO:
++			set_config(config[i].gpio, CFG_SFIO);
++			continue;
+ 		}
+ 		set_config(config[i].gpio, CFG_GPIO);
+ 	}

@@ -280,6 +280,7 @@ pub mod ffi {
         AtLegalNotices,
         AtLicences,
         AtLicenceText,
+        AtProblemReport,
         AtFactoryReset,
     }
 
@@ -354,6 +355,7 @@ pub mod ffi {
         SystemUpdateRow,
         LookForUpdatesRow,
         AboutRow,
+        ProblemReportRow,
         DeveloperModeRow,
         EnginesRow,
         FactoryResetRow,
@@ -1263,6 +1265,18 @@ pub mod ffi {
         DangerTone,
     }
 
+    /// How far the stage that offers the logs is.
+    #[qenum]
+    #[namespace = "bathynomos::Shell"]
+    enum LogsStep {
+        NoLogsStep,
+        LogsWithoutNetwork,
+        PreparingLogs,
+        LogsCode,
+        LogsEnded,
+        LogsFailed,
+    }
+
     /// What the stage of the update shows.
     #[qenum]
     #[namespace = "bathynomos::Shell"]
@@ -1564,6 +1578,8 @@ pub mod ffi {
         #[qproperty(bool, settings_open, READ = settings_open, NOTIFY = settings_open_changed)]
         #[qproperty(bool, makes_room, READ = makes_room, NOTIFY = settings_open_changed)]
         #[qproperty(SettingsPlace, settings_place, READ = settings_place, NOTIFY = settings_place_changed)]
+        #[qproperty(LogsStep, logs_step, READ = logs_step, NOTIFY = logs_changed)]
+        #[qproperty(QString, logs_address, READ = logs_address, NOTIFY = logs_changed)]
         #[qproperty(UpdateStep, update_step, READ = update_step, NOTIFY = update_changed)]
         #[qproperty(QString, update_version, READ = update_version, NOTIFY = update_changed)]
         #[qproperty(i32, update_percent, READ = update_percent, NOTIFY = update_changed)]
@@ -2437,6 +2453,8 @@ pub mod ffi {
         fn avatar_marked(self: &ShellController) -> QString;
         /// Where the focus is on the Settings screen.
         fn settings_place(self: &ShellController) -> SettingsPlace;
+        fn logs_step(self: &ShellController) -> LogsStep;
+        fn logs_address(self: &ShellController) -> QString;
         fn update_step(self: &ShellController) -> UpdateStep;
         /// The version offered, being applied or ready.
         fn update_version(self: &ShellController) -> QString;
@@ -2950,6 +2968,8 @@ pub mod ffi {
         #[qsignal]
         fn settings_place_changed(self: Pin<&mut ShellController>);
         #[qsignal]
+        fn logs_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
         fn update_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn settings_section_changed(self: Pin<&mut ShellController>);
@@ -3171,6 +3191,14 @@ pub mod ffi {
         /// number.
         #[qinvokable]
         fn set_default_name(self: Pin<&mut ShellController>, wording: &QString);
+        /// What the page that a phone opens for the logs says.
+        #[qinvokable]
+        fn set_logs_words(
+            self: Pin<&mut ShellController>,
+            title: &QString,
+            sentence: &QString,
+            button: &QString,
+        );
         /// The title of a game found on the drive.
         #[qinvokable]
         fn found_title(self: &ShellController, found: i32) -> QString;

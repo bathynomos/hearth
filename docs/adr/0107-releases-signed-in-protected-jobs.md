@@ -29,7 +29,7 @@ The workflow reads these settings before it builds a release, and stops if they 
 | `sign-list` | GnuPG, on one file of a few lines |
 | `sign-boot-files` | the container of Arch Linux that the other jobs use, named by its hash; packages of the pinned snapshot, whose signatures pacman checks, the Rust compiler among them; `bathynomos-release`, a crate of its own compiled in the job, with the 30 crates that `Cargo.lock` names by their hashes (`cargo xtask`, which signed until now, brings more than 220) |
 
-They restore no cache, which every job of `main` can write and which can replace any file of the machine. They take from other jobs files to sign, and no program; the public key they check these against is that of the repository. Their token only reads the repository. The keys are written to memory alone, and the runner is destroyed afterwards.
+They restore no cache, which every job of `main` can write and which can replace any file of the machine. They take from other jobs files to sign, those of the families of machines ([0069](0069-a-family-with-a-kernel-of-its-own.md)) among them since 2027-01-01, and no program; the public key they check these against is that of the repository. Their token only reads the repository. The keys are written to memory alone, and the runner is destroyed afterwards.
 
 **A last job writes the draft,** without the keys, and the project owner publishes it. But anyone with a GitHub account can download the artifacts of a public repository, so **an approval cannot be taken back**: after the first, the installation medium starts on a machine that trusts the boot key; after the second, every console accepts the update it is given.
 

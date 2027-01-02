@@ -1,0 +1,17 @@
+ACTION=="remove", GOTO="switch_end"
+
+# The system runs from the card: reads go before writes, and more is read ahead.
+SUBSYSTEM=="block", KERNEL=="mmcblk[0-9]", ATTRS{type}=="SD", ATTR{queue/scheduler}="bfq", ATTR{queue/read_ahead_kb}="1024"
+
+# The power button and the volume keys wake the console.
+SUBSYSTEM=="platform", KERNEL=="max77620-onoff|gpio-keys", TEST=="power/wakeup", ATTR{power/wakeup}="enabled"
+
+# The letters printed on the Joy-Con. The kernel driver of the rails makes no HID
+# device, so the entries of 70-bathynomos-button-labels.hwdb do not match it.
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="Nintendo Switch * Joy-Con Serial|Nintendo Switch Lite Gamepad", ENV{BATHYNOMOS_BUTTON_LABELS}="nintendo"
+
+# The highest clock of the graphics chip depends on the dock.
+ACTION=="add", SUBSYSTEM=="devfreq", KERNEL=="57000000.gpu", RUN+="/usr/lib/bathynomos/graphics-clock"
+ACTION=="change", SUBSYSTEM=="drm", ENV{HOTPLUG}=="1", TEST=="/sys/class/devfreq/57000000.gpu", RUN+="/usr/lib/bathynomos/graphics-clock"
+
+LABEL="switch_end"

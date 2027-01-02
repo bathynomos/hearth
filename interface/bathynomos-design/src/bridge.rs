@@ -1,6 +1,6 @@
-//! The QML singletons that serve the vendored art, `Icons`, `Glyphs` and
+//! The QML singletons that serve drawings, `Icons`, `Glyphs`, `QrCodes` and
 //! `Logo` the path data of the icons (`crate::icons`), the button glyphs
-//! (`crate::glyphs`) and the logo (`crate::logo`), the enums of a controller,
+//! (`crate::glyphs`), the codes for a phone (`crate::qr_codes`) and the logo (`crate::logo`), the enums of a controller,
 //! `Controller`. The crate's unsafe code is here, in `crate::panels_bridge`,
 //! `crate::text_entry_bridge` and in `init`.
 
@@ -114,6 +114,22 @@ pub mod ffi {
         #[qobject]
         #[qml_element]
         #[qml_singleton]
+        type QrCodes = super::QrCodesRust;
+
+        /// The squares on each side of the code of a text, with its margin; 0 for a text
+        /// that no code can hold.
+        #[qinvokable]
+        #[cxx_name = "size"]
+        fn code_size(self: &QrCodes, text: &QString) -> i32;
+
+        /// The SVG path data of its dark squares, each a unit wide.
+        #[qinvokable]
+        #[cxx_name = "path"]
+        fn code_path(self: &QrCodes, text: &QString) -> QString;
+
+        #[qobject]
+        #[qml_element]
+        #[qml_singleton]
         #[qproperty(f64, height, READ = height, CONSTANT)]
         #[qproperty(f64, ball_radius, READ = ball_radius, CONSTANT)]
         #[qproperty(QString, eye_color, READ = eye_color, CONSTANT)]
@@ -176,7 +192,7 @@ use std::fmt;
 
 use cxx_qt_lib::QString;
 
-use crate::{glyphs, icons, logo};
+use crate::{glyphs, icons, logo, qr_codes};
 
 // By number: cxx-qt derives nothing for its enums.
 impl fmt::Debug for ControllerButton {
@@ -222,6 +238,21 @@ impl ffi::Glyphs {
         glyphs::path(&name.to_string())
             .map(QString::from)
             .unwrap_or_default()
+    }
+}
+
+#[derive(Default)]
+pub struct QrCodesRust;
+
+impl ffi::QrCodes {
+    fn code_size(&self, text: &QString) -> i32 {
+        qr_codes::draw(&text.to_string())
+            .and_then(|drawing| i32::try_from(drawing.size).ok())
+            .unwrap_or_default()
+    }
+
+    fn code_path(&self, text: &QString) -> QString {
+        data(qr_codes::draw(&text.to_string()).map(|drawing| drawing.path))
     }
 }
 

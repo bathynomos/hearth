@@ -113,6 +113,7 @@ const UNPLUG_GAMES_DRIVE: &str = "unplug the drive for games";
 const PLUG_GAMES_DRIVE: &str = "plug the drive for games in";
 const UNPLUG_NETWORK: &str = "unplug the network cable";
 const PLUG_NETWORK: &str = "plug the network cable in";
+const SCAN_CODE: &str = "scan the code";
 /// Start of what it logs to ask for a finger on a [`TouchTarget`], which follows.
 const TOUCH_PREFIX: &str = "touch ";
 const FIRST_TILE: &str = "the first tile";
@@ -287,6 +288,10 @@ const MACHINE_FIT_PICTURES: [&str; 3] = ["import", "refused", "too-slow"];
 
 /// The consoles of the scenarios my devices and devices apart.
 pub const HOME_CONSOLES: u32 = 3;
+
+/// The picture that the problem report scenario asks for, whose code the harness reads.
+pub const CODE_PICTURE: &str = "problem-report";
+const PROBLEM_REPORT_PICTURES: [&str; 1] = [CODE_PICTURE];
 
 /// The picture that every console asks for as it joins a home. The lists that it shows next
 /// differ from it by their words only, and those of the game that is sent are of one side.
@@ -557,6 +562,11 @@ pub enum Scenario {
     /// their list, whose one recipe has nothing left to download; a server that a cable leads to
     /// has a newer list with another recipe, which the console installs from there and plays.
     BathynomosApp,
+    /// With a gamepad, the player opens "Problem report" in Settings on a console that a cable
+    /// leads to a network, on which nothing of it listens. The harness reads the code off the
+    /// picture of the screen and takes the file, as a phone does, and nothing listens any more
+    /// once the player leaves.
+    ProblemReport,
     /// On a console without games, a USB drive has the address of a catalogue, whose server a
     /// cable leads to. The player looks for it by its address typed with the controller, adds it
     /// from the drive and installs the app that it offers. Its download, which the server gives a
@@ -718,6 +728,7 @@ impl Scenario {
         matches!(
             self,
             Self::Wireless
+                | Self::ProblemReport
                 | Self::Achievements
                 | Self::NativeGame
                 | Self::TouchApp
@@ -789,6 +800,7 @@ impl Scenario {
             Self::BathynomosApp => &BATHYNOMOS_APP_PICTURES,
             Self::Catalogue => &CATALOGUE_PICTURES,
             Self::PlayerEngine => &PLAYER_ENGINE_PICTURES,
+            Self::ProblemReport => &PROBLEM_REPORT_PICTURES,
             Self::MyDevices | Self::HomePairing => &MY_DEVICES_PICTURES,
             _ => &[],
         }
@@ -1571,7 +1583,10 @@ pub fn evaluate(scenario: Scenario, machine: Machine<'_>, observations: &Observa
                 failed @ Verdict::Failed(_) => failed,
             }
         }
-        Scenario::HomeService | Scenario::HomeServer | Scenario::HomePairing => {
+        Scenario::ProblemReport
+        | Scenario::HomeService
+        | Scenario::HomeServer
+        | Scenario::HomePairing => {
             if observations.gamepad.failed {
                 return Verdict::Failed(format!("{GAMEPAD_UNIT} failed"));
             }
@@ -2393,6 +2408,9 @@ pub enum Request<'a> {
     UnplugNetwork,
     /// `plug the network cable in`
     PlugNetwork,
+    /// `scan the code`: does what a phone does with the code on the screen. The gamepad waits
+    /// until the phone has its file.
+    ScanCode,
     /// `touch <target>`: a finger there. The gamepad waits until the finger has left.
     Touch(TouchTarget),
 }
@@ -2444,6 +2462,7 @@ impl fmt::Display for Request<'_> {
             Self::PlugGamesDrive => f.write_str(PLUG_GAMES_DRIVE),
             Self::UnplugNetwork => f.write_str(UNPLUG_NETWORK),
             Self::PlugNetwork => f.write_str(PLUG_NETWORK),
+            Self::ScanCode => f.write_str(SCAN_CODE),
             Self::Touch(target) => write!(f, "{TOUCH_PREFIX}{target}"),
         }
     }
@@ -2469,6 +2488,7 @@ pub fn request(entry: &Entry) -> Option<Request<'_>> {
         PLUG_GAMES_DRIVE => Some(Request::PlugGamesDrive),
         UNPLUG_NETWORK => Some(Request::UnplugNetwork),
         PLUG_NETWORK => Some(Request::PlugNetwork),
+        SCAN_CODE => Some(Request::ScanCode),
         message if let Some(target) = message.strip_prefix(TOUCH_PREFIX) => {
             TouchTarget::parse(target).map(Request::Touch)
         }
@@ -3355,6 +3375,7 @@ mod tests {
                 "unplug the network cable",
                 Some(Request::UnplugNetwork),
             ),
+            (GAMEPAD_UNIT, "scan the code", Some(Request::ScanCode)),
             (
                 GAMEPAD_UNIT,
                 "plug the network cable in",
@@ -4293,6 +4314,19 @@ mod tests {
         entries.extend([launched(), host("1500", ENGINE_STARTING)]);
         assert_eq!(verdict(Scenario::MachineFit, &entries), Verdict::Passed);
         assert!(too_many(&entries, "launched more than 4 times"));
+    }
+
+    #[test]
+    fn the_logs_are_taken_before_the_gamepad_is_done() {
+        let mut entries = after_boot(vec![]);
+        assert_eq!(verdict(Scenario::ProblemReport, &entries), Verdict::Pending);
+        entries.push(gamepad_done());
+        assert_eq!(verdict(Scenario::ProblemReport, &entries), Verdict::Passed);
+        entries.push(gamepad_failed());
+        assert!(matches!(
+            verdict(Scenario::ProblemReport, &entries),
+            Verdict::Failed(_)
+        ));
     }
 
     #[test]

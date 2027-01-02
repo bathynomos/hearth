@@ -32,8 +32,8 @@ ADD --checksum=sha256:c11b2747582c484609ba5e9cde3356803563c2bdbe4f46250148545747
     https://archive.archlinux.org/repos/2026/12/20/extra/os/x86_64/edk2-aarch64-202611-1-any.pkg.tar.zst /tmp/
 COPY image /tmp/image
 # One step, so that no layer keeps the private key that pacman-key makes.
-# The last two lines of tools are for the boot loaders and the kernel of a family, and for
-# the test programs.
+# The last lines of tools are for the boot loaders and the kernel of a family, for the test
+# programs, and for the Mesa of a family.
 RUN pacman-key --init \
     && pacman-key --populate archlinuxarm \
     && pacman --noconfirm --sync \
@@ -42,6 +42,9 @@ RUN pacman-key --init \
         rustup systemd-ukify tinyxxd virt-firmware zstd \
         clang diffutils fakeroot lld llvm patch python python-pyelftools python-setuptools swig \
         libpipewire pkgconf \
+        cmake elfutils libdisplay-info libva libxrandr libxshmfence libxxf86vm lm_sensors \
+        meson python-mako python-packaging python-ply python-yaml spirv-tools \
+        wayland-protocols xcb-util-keysyms xorgproto \
     && pacman --noconfirm --upgrade /tmp/*.pkg.tar.zst \
     && /tmp/image/arm64/keep-packages.sh /tmp/image \
     && gpgconf --homedir /etc/pacman.d/gnupg --kill all \
