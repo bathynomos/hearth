@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: BathynomOS contributors <noreply@anthropic.com>
+Date: Sat, 2 Jan 2027 08:48:22 +0000
+Subject: [PATCH 15/15] IOS/FS: tell a game when its write fails
+
+What a game wrote stayed in a buffer, often until it closed the file. When there
+was no room for it then, the game went on as if it had saved, and a file cut short
+took the place of its save.
+---
+ Source/Core/Core/IOS/FS/HostBackend/File.cpp | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/Source/Core/Core/IOS/FS/HostBackend/File.cpp b/Source/Core/Core/IOS/FS/HostBackend/File.cpp
+index bee1b14..baa6828 100644
+--- a/Source/Core/Core/IOS/FS/HostBackend/File.cpp
++++ b/Source/Core/Core/IOS/FS/HostBackend/File.cpp
+@@ -171,5 +171,6 @@ Result<u32> HostFileSystem::WriteBytesToFile(Fd fd, const u8* ptr, u32 count)
+   // File might be opened twice, need to seek before we read
+   handle->host_file->Seek(handle->file_offset, File::SeekOrigin::Begin);
+-  if (!handle->host_file->WriteBytes(ptr, count))
++  // What stays in a buffer could fail later, when the game is no longer told.
++  if (!handle->host_file->WriteBytes(ptr, count) || !handle->host_file->Flush())
+     return std::unexpected{ResultCode::AccessDenied};
+ 
+-- 
+2.43.0
+

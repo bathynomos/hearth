@@ -334,6 +334,18 @@ fn a_drive_that_fails_as_it_comes_back_loses_no_game() -> TestResult {
 }
 
 #[test]
+fn a_file_that_something_else_left_does_not_keep_a_drive_away() -> TestResult {
+    let console = Console::new()?;
+    console.game_at(console.drive()?, "a")?;
+    console.disconnect()?;
+    fs::write(console.path("drive/incoming/.directory"), "")?;
+    assert!(console.connect()?);
+    assert!(console.game("a")?.files.is_some());
+    assert_eq!(fs::read_dir(console.path("drive/incoming"))?.count(), 0);
+    Ok(())
+}
+
+#[test]
 fn a_drive_whose_directories_lead_elsewhere_costs_the_console_nothing() -> TestResult {
     let console = Console::new()?;
     let game = console.game_at(Place::Console, "a")?;

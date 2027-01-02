@@ -22,6 +22,7 @@ use tracing::{info, warn};
 
 use crate::catalogues::CatalogueAddress;
 use crate::cover::ArtFormat;
+use crate::downloads;
 use crate::fetch::FetchFailed;
 use crate::files::{At, GameFile};
 use crate::format;
@@ -342,15 +343,17 @@ pub struct KnownProgram {
     pub files: BTreeMap<String, PathBuf>,
 }
 
-/// Where the file that the player supplied for `file` is in the directory `content` of an
-/// installed program.
-fn supplied_in(content: &Path, file: &PlayerFile) -> Option<PathBuf> {
+/// Where the file that the player supplied for `file` is in the directory `content`, under
+/// `root`, of an installed program. On a drive, a link there could lead to what the console
+/// keeps from programs, so none is followed.
+fn supplied_in(content: &Path, file: &PlayerFile, root: &Root) -> Option<PathBuf> {
+    let is_there = |path: &PathBuf| downloads::plain(path, root).is_ok_and(|it| it.is_some());
     match (&file.place, &file.offered) {
         (Some(bathynomos_recipe::Place::At(place)), _) => Some(content.join(below(place, ""))),
         (Some(bathynomos_recipe::Place::In(place)), Offered::Names(names)) => names
             .iter()
             .map(|name| content.join(below(place, name)))
-            .find(|path| path.exists()),
+            .find(is_there),
         (Some(bathynomos_recipe::Place::In(_)), _) => None,
         (None, _) => fs::read_dir(content.join(GIVEN_DIR))
             .ok()?
@@ -359,7 +362,7 @@ fn supplied_in(content: &Path, file: &PlayerFile) -> Option<PathBuf> {
             // An id has no dot.
             .find(|path| path.file_prefix().is_some_and(|id| id == file.id.as_str())),
     }
-    .filter(|path| path.exists())
+    .filter(is_there)
 }
 
 /// Whether what the player supplied for `old` serves for `new`: it is offered there too, and
@@ -542,16 +545,19 @@ impl Library {
             return Ok(None);
         };
         let place = self.place_of(&id)?.unwrap_or_default();
-        let dir = self.root_of(place).map(|root| root.game_dir(&id));
-        let present = dir.as_deref().and_then(|dir| recipe_in(id, dir));
-        let content = dir.unwrap_or_default().join(CONTENT_DIR);
-        let old_files = present.iter().flat_map(|present| &present.files);
-        let files = old_files.filter_map(|old| {
+        let root = self.root_of(place);
+        let present = root.and_then(|root| Some((recipe_in(id, &root.game_dir(&id))?, root)));
+        let old_files = present.iter().flat_map(|(present, root)| {
+            let files = present.files.iter();
+            files.map(move |file| (file, root))
+        });
+        let files = old_files.filter_map(|(old, root)| {
             recipe
                 .files
                 .iter()
                 .find(|new| new.id == old.id && serves(old, new))?;
-            Some((old.id.clone(), supplied_in(&content, old)?))
+            let content = root.game_dir(&id).join(CONTENT_DIR);
+            Some((old.id.clone(), supplied_in(&content, old, root)?))
         });
         Ok(Some(KnownProgram {
             kind: record.kind,

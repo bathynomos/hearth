@@ -6,10 +6,10 @@ use std::ffi::OsStr;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, ExitStatus};
 use std::time::Duration;
 
-use anyhow::Context as _;
+use anyhow::{Context as _, ensure};
 use bathynomos_program::child::{spawn, wait_within};
 use bathynomos_program::layers::sync_file_system;
 
@@ -18,6 +18,9 @@ use crate::proton::{Proton, Server};
 
 /// Changes when the engine prepares environments differently.
 const REVISION: u32 = 1;
+
+/// Bytes the storage still takes after a step that it had room for.
+const ROOM: usize = 1 << 20;
 
 /// The system layer of one version of Proton.
 #[derive(Debug)]
@@ -42,11 +45,7 @@ impl Environment {
         }
         let preparation = Preparation::new(scratch, &std::env::current_exe()?)?;
         for mut step in [preparation.prepare(proton), preparation.settle(proton)] {
-            let status = wait_within(spawn(&mut step)?, limit)?;
-            anyhow::ensure!(
-                status.success(),
-                "Proton could not prepare the environment: {status}"
-            );
+            preparation.check(wait_within(spawn(&mut step)?, limit)?)?;
         }
         self.install(preparation)
     }
@@ -127,5 +126,20 @@ impl Preparation {
     /// Waits until the registry is written.
     pub fn settle(&self, proton: &Proton) -> Command {
         proton.server(&self.data, Server::Wait)
+    }
+
+    /// Whether the step that ended with `status` did its work. Proton does not
+    /// say that the storage is full, and Wine's server ends as usual without
+    /// the registry it could not write: a write of the engine's own tells.
+    pub fn check(&self, status: ExitStatus) -> anyhow::Result<()> {
+        let room = self.data.join("room");
+        fs::write(&room, vec![0; ROOM])
+            .and_then(|()| fs::remove_file(&room))
+            .context("cannot write the environment")?;
+        ensure!(
+            status.success(),
+            "Proton could not prepare the environment: {status}"
+        );
+        Ok(())
     }
 }

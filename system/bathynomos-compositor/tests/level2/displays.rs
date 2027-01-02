@@ -1,6 +1,7 @@
 //! Displays that come and go, and the shell that chooses which are enabled
 //! (ADR 0026).
 
+use std::thread;
 use std::time::Duration;
 
 use anyhow::ensure;
@@ -24,6 +25,9 @@ const DISCONNECT_TV: &str = "disconnect HDMI-A-1";
 
 /// Wider than any framebuffer: this display cannot be lit.
 const CONNECT_UNLIGHTABLE: &str = "connect DP-1:2147483647x1";
+
+/// How long a game is frozen: longer than any message of a running one takes.
+const FROZEN: Duration = Duration::from_secs(11);
 
 /// What the shell shows on the panel beside the external display.
 const COMPANION: [u8; 3] = [180, 170, 20];
@@ -642,4 +646,19 @@ fn a_display_that_cannot_be_lit_is_tried_again_until_the_shell_decides() -> anyh
     compositor.control_ok(DISCONNECT_TV)?;
     ensure!(tries()? == 2, "{} tries", tries()?);
     compositor.check_alive()
+}
+
+#[test]
+fn a_game_frozen_for_long_binds_an_output_that_came_and_went() -> anyhow::Result<()> {
+    let compositor = start_handheld()?;
+    let mut shell = start_shell(&compositor)?;
+    compositor.control_ok(CONNECT_TV)?;
+    compositor.wait_first_frame(TV)?;
+    let mut game = connect_game(&mut shell, "game-a")?;
+    let advertised = game.client.advertised_outputs();
+    ensure!(advertised.len() == 2, "the game sees {advertised:?}");
+
+    compositor.control_ok(DISCONNECT_TV)?;
+    thread::sleep(FROZEN);
+    game.client.bind_advertised(&advertised)
 }

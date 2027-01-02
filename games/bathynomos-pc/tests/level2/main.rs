@@ -138,6 +138,27 @@ fn the_layers_and_the_engine_s_files_are_out_of_the_game_s_reach() -> TestResult
 }
 
 #[test]
+fn a_game_cannot_take_the_place_of_the_control_socket() -> TestResult {
+    let mut console = Console::new()?;
+    let script = format!(
+        r#"
+        socket="$RUNTIME_DIRECTORY/game.sock"
+        {{ [ ! -S "$socket" ] || echo seen; }} > socket
+        {{ rm -f "$socket" || mv "$socket" "$socket.old"; }} 2> /dev/null && echo taken >> socket
+        {FOREVER}"#
+    );
+    let mut game = console.play("ann", &script)?;
+    game.ready()?;
+    let bin = console.path("saves/ann/game/bin");
+    wait_for(&bin.join("started"))?;
+    assert_eq!(fs::read_to_string(bin.join("socket"))?, "");
+    zbus::block_on(game.control()?.state())?;
+    game.signal("TERM")?;
+    assert_eq!(game.status()?, 0);
+    Ok(())
+}
+
+#[test]
 fn the_environment_is_prepared_once_for_each_version_of_proton() -> TestResult {
     let mut console = Console::new()?;
     console.play("ann", "")?.wait()?;
@@ -233,6 +254,22 @@ fn a_game_that_proton_cannot_start_is_a_failure() -> TestResult {
     console.play("ann", "")?.wait()?;
     console.break_proton()?;
     assert_eq!(console.play("ann", "")?.status()?, 1);
+    Ok(())
+}
+
+#[test]
+fn a_full_storage_that_keeps_a_game_from_starting_is_told() -> TestResult {
+    for (room, environment) in [
+        // Proton fails, or does not notice.
+        ("size=4m", "8m"),
+        ("size=4m", "3500k"),
+        // Not even a directory can be made.
+        ("nr_inodes=1", "0"),
+    ] {
+        let mut console = Console::new()?;
+        console.small_cache = Some((room, environment));
+        assert_eq!(console.play("ann", "")?.status()?, 7, "{room}");
+    }
     Ok(())
 }
 

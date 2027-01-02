@@ -14,6 +14,7 @@ waitforexitandrun)
         for file in user system; do
             printf 'WINE REGISTRY Version 2\n\n#arch=win64\n' > "$prefix/$file.reg"
         done
+        head -c "${BATHYNOMOS_TEST_ENVIRONMENT:-0}" /dev/zero > "$prefix/library"
         echo prepared >> "$BATHYNOMOS_TEST_LOG"
         while [ -e "$BATHYNOMOS_TEST_LOG.slow" ]; do sleep 0.02; done
     fi

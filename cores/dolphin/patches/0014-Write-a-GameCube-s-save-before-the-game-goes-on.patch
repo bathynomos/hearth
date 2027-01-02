@@ -1,0 +1,219 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: BathynomOS contributors <noreply@anthropic.com>
+Date: Sat, 2 Jan 2027 08:48:22 +0000
+Subject: [PATCH 14/15] Write a GameCube's save before the game goes on
+
+A thread wrote the file of a save one second after the last block of it, so that
+a frontend that paused the game, or stopped in the meantime, kept the save before.
+It wrote over the file, which a failure left in part, and nobody was told.
+
+The file is now written when the game writes the directory of the card, which ends
+each save, beside the one before, which it replaces once whole. When that fails,
+the card answers the game with an error, as one that is worn out does.
+---
+ .../Core/Core/HW/EXI/EXI_DeviceMemoryCard.cpp |  6 +-
+ .../Core/HW/GCMemcard/GCMemcardDirectory.cpp  | 90 +++++--------------
+ .../Core/HW/GCMemcard/GCMemcardDirectory.h    |  8 +-
+ 3 files changed, 27 insertions(+), 77 deletions(-)
+
+diff --git a/Source/Core/Core/HW/EXI/EXI_DeviceMemoryCard.cpp b/Source/Core/Core/HW/EXI/EXI_DeviceMemoryCard.cpp
+index 73ff1d6..e3884aa 100644
+--- a/Source/Core/Core/HW/EXI/EXI_DeviceMemoryCard.cpp
++++ b/Source/Core/Core/HW/EXI/EXI_DeviceMemoryCard.cpp
+@@ -315,5 +315,6 @@ void CEXIMemoryCard::SetCS(int cs)
+         while (count--)
+         {
+-          m_memory_card->Write(m_address, 1, &(m_programming_buffer[i++]));
++          if (m_memory_card->Write(m_address, 1, &(m_programming_buffer[i++])) < 0)
++            m_status |= MC_STATUS_PROGRAMEERROR;
+           i &= 127;
+           m_address = (m_address & ~0x1FF) | ((m_address + 1) & 0x1FF);
+@@ -542,5 +543,6 @@ void CEXIMemoryCard::DMAWrite(u32 addr, u32 size)
+ {
+   auto& memory = m_system.GetMemory();
+-  m_memory_card->Write(m_address, size, memory.GetPointerForRange(addr, size));
++  if (m_memory_card->Write(m_address, size, memory.GetPointerForRange(addr, size)) < 0)
++    m_status |= MC_STATUS_PROGRAMEERROR;
+ 
+   if (((m_address + size) % Memcard::BLOCK_SIZE) == 0)
+diff --git a/Source/Core/Core/HW/GCMemcard/GCMemcardDirectory.cpp b/Source/Core/Core/HW/GCMemcard/GCMemcardDirectory.cpp
+index 1228b2a..c3f2294 100644
+--- a/Source/Core/Core/HW/GCMemcard/GCMemcardDirectory.cpp
++++ b/Source/Core/Core/HW/GCMemcard/GCMemcardDirectory.cpp
+@@ -5,5 +5,4 @@
+ 
+ #include <algorithm>
+-#include <chrono>
+ #include <cstring>
+ #include <mutex>
+@@ -26,5 +25,4 @@
+ #include "Common/MsgHandler.h"
+ #include "Common/StringUtil.h"
+-#include "Common/Thread.h"
+ 
+ #include "Core/Config/MainSettings.h"
+@@ -182,5 +180,5 @@ GCMemcardDirectory::GCMemcardDirectory(std::string directory, ExpansionInterface
+     : MemoryCardBase(slot, header_data.m_size_mb), m_game_id(game_id), m_last_block(-1),
+       m_hdr(header_data), m_bat1(header_data.m_size_mb), m_saves(0),
+-      m_save_directory(std::move(directory)), m_exiting(false)
++      m_save_directory(std::move(directory))
+ {
+   // Use existing header data if available
+@@ -255,50 +253,8 @@ GCMemcardDirectory::GCMemcardDirectory(std::string directory, ExpansionInterface
+   m_dir2 = m_dir1;
+   m_bat2 = m_bat1;
+-
+-#if defined(__LIBRETRO__) && defined(SKIP_GCMEMCARD_THREAD)
+-  return;
+-#endif
+-
+-  m_flush_thread = std::thread(&GCMemcardDirectory::FlushThread, this);
+-}
+-
+-void GCMemcardDirectory::FlushThread()
+-{
+-  if (!Config::Get(Config::SESSION_SAVE_DATA_WRITABLE))
+-  {
+-    return;
+-  }
+-
+-  Common::SetCurrentThreadName(fmt::format("Memcard {} flushing thread", m_card_slot).c_str());
+-
+-  constexpr std::chrono::seconds flush_interval{1};
+-  while (true)
+-  {
+-    // no-op until signalled
+-    m_flush_trigger.Wait();
+-
+-    if (m_exiting.TestAndClear())
+-      return;
+-    // no-op as long as signalled within flush_interval
+-    while (m_flush_trigger.WaitFor(flush_interval))
+-    {
+-      if (m_exiting.TestAndClear())
+-        return;
+-    }
+-
+-    FlushToFile();
+-  }
+ }
+ 
+ GCMemcardDirectory::~GCMemcardDirectory()
+ {
+-  m_exiting.Set();
+-  m_flush_trigger.Set();
+-
+-#ifdef __LIBRETRO__
+-  if (m_flush_thread.joinable())
+-#endif
+-    m_flush_thread.join();
+-
+   FlushToFile();
+ }
+@@ -399,4 +355,8 @@ s32 GCMemcardDirectory::Write(u32 dest_address, s32 length, const u8* src_addres
+         length -= to_write;
+       }
++      l.unlock();
++      // A game writes the directory last, once its save is whole.
++      if (offset + bytes_written == Memcard::BLOCK_SIZE && !FlushToFile())
++        return -1;
+       return bytes_written;
+     }
+@@ -424,6 +384,4 @@ s32 GCMemcardDirectory::Write(u32 dest_address, s32 length, const u8* src_addres
+   if (extra)
+     extra = Write(dest_address + length, extra, src_address + length);
+-  if (offset + length == Memcard::BLOCK_SIZE)
+-    m_flush_trigger.Set();
+   return length + extra;
+ }
+@@ -632,7 +590,8 @@ bool GCMemcardDirectory::SetUsedBlocks(int save_index)
+ }
+ 
+-void GCMemcardDirectory::FlushToFile()
++bool GCMemcardDirectory::FlushToFile()
+ {
+   std::unique_lock l(m_write_mutex);
++  bool flushed = true;
+   Memcard::DEntry invalid;
+   for (Memcard::GCIFile& save : m_saves)
+@@ -671,28 +630,22 @@ void GCMemcardDirectory::FlushToFile()
+           save.m_filename = default_save_name;
+         }
+-        File::IOFile gci(save.m_filename, "wb");
+-        if (gci)
++        // The file is replaced once the new one is whole.
++        const std::string unfinished = save.m_filename + ".tmp";
++        File::IOFile gci(unfinished, "wb");
++        gci.WriteBytes(&save.m_gci_header, Memcard::DENTRY_SIZE);
++        for (const Memcard::GCMBlock& block : save.m_save_data)
++          gci.WriteBytes(block.m_block.data(), Memcard::BLOCK_SIZE);
++
++        if (gci.Close() && File::Rename(unfinished, save.m_filename))
+         {
+-          gci.WriteBytes(&save.m_gci_header, Memcard::DENTRY_SIZE);
+-          for (const Memcard::GCMBlock& block : save.m_save_data)
+-            gci.WriteBytes(block.m_block.data(), Memcard::BLOCK_SIZE);
+-
+-          if (gci.IsGood())
+-          {
+-            Core::DisplayMessage("Wrote save contents to GCI Folder", 4000);
+-          }
+-          else
+-          {
+-            Core::DisplayMessage(
+-                fmt::format("Failed to write save contents to {}", save.m_filename), 10000);
+-            ERROR_LOG_FMT(EXPANSIONINTERFACE, "Failed to save data to {}", save.m_filename);
+-          }
++          Core::DisplayMessage("Wrote save contents to GCI Folder", 4000);
+         }
+         else
+         {
+-          Core::DisplayMessage(
+-              fmt::format("Failed to open file at {} for writing", save.m_filename), 10000);
+-          ERROR_LOG_FMT(EXPANSIONINTERFACE, "Failed to open file at {} for writing",
+-                        save.m_filename);
++          ERROR_LOG_FMT(EXPANSIONINTERFACE, "Failed to save data to {}", save.m_filename);
++          File::Delete(unfinished);
++          save.m_dirty = true;
++          flushed = false;
++          continue;
+         }
+       }
+@@ -729,4 +682,5 @@ void GCMemcardDirectory::FlushToFile()
+   hdrfile.WriteBytes(mc, BLOCK_SIZE * MC_FST_BLOCKS);
+ #endif
++  return flushed;
+ }
+ 
+diff --git a/Source/Core/Core/HW/GCMemcard/GCMemcardDirectory.h b/Source/Core/Core/HW/GCMemcard/GCMemcardDirectory.h
+index 27e45b3..9aaa6a9 100644
+--- a/Source/Core/Core/HW/GCMemcard/GCMemcardDirectory.h
++++ b/Source/Core/Core/HW/GCMemcard/GCMemcardDirectory.h
+@@ -6,8 +6,6 @@
+ #include <mutex>
+ #include <string>
+-#include <thread>
+ #include <vector>
+ 
+-#include "Common/Event.h"
+ #include "Core/HW/GCMemcard/GCIFile.h"
+ #include "Core/HW/GCMemcard/GCMemcard.h"
+@@ -34,6 +32,5 @@ public:
+   static std::vector<std::string> GetFileNamesForGameID(const std::string& directory,
+                                                         const std::string& game_id);
+-  void FlushToFile();
+-  void FlushThread();
++  bool FlushToFile();
+   s32 Read(u32 src_address, s32 length, u8* dest_address) override;
+   s32 Write(u32 dest_address, s32 length, const u8* src_address) override;
+@@ -62,7 +59,4 @@ private:
+ 
+   std::string m_save_directory;
+-  Common::Event m_flush_trigger;
+   std::mutex m_write_mutex;
+-  Common::Flag m_exiting;
+-  std::thread m_flush_thread;
+ };
+-- 
+2.43.0
+

@@ -394,6 +394,37 @@ fn a_save_of_the_console_is_whole_after_its_frame() -> anyhow::Result<()> {
     bail!("no save")
 }
 
+/// The one before stays whole until then, for a console that loses its power or has no
+/// room left.
+#[test]
+fn a_save_of_the_console_does_not_write_over_the_one_before() -> anyhow::Result<()> {
+    const BEFORE: &str = "saved before";
+    const FILES: [&str; 2] = ["DATA.BIN", "PARAM.SFO"];
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let mut machine = Machine::load(CORE, FILE_NAME, game(Some(&AUTOSAVE)), Vec::new())?;
+    let directory = machine.save_directory().join(SAVED);
+    std::fs::create_dir_all(&directory)?;
+    let mut before = Vec::new();
+    for name in FILES {
+        std::fs::write(directory.join(name), BEFORE)?;
+        before.push(std::fs::File::open(directory.join(name))?);
+    }
+    let is_replaced =
+        |name| std::fs::read(directory.join(name)).is_ok_and(|file| file != BEFORE.as_bytes());
+    for _ in 0..300 {
+        machine.run(1)?;
+        if FILES.into_iter().all(is_replaced) {
+            for (name, file) in FILES.iter().zip(before) {
+                let kept = std::io::read_to_string(file).unwrap_or_default();
+                ensure!(kept == BEFORE, "{name} was written over");
+            }
+            ensure!(std::fs::read_dir(&directory)?.count() == FILES.len());
+            return Ok(());
+        }
+    }
+    bail!("no save")
+}
+
 /// The console's own dialogs, which many games save with, are written in letters
 /// that BathynomOS has the core draw from a free font.
 #[test]

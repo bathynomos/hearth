@@ -16,6 +16,7 @@ bathynomos-games = { path = "../bathynomos-games" }
 bathynomos-peer = { path = "../../home/bathynomos-peer" }
 bathynomos-recipe = { path = "../bathynomos-recipe" }
 bathynomos-save = { path = "../bathynomos-save" }
+bathynomos-toml = { path = "../bathynomos-toml" }
 png = "0.18"
 rusqlite = { version = "0.44", features = ["backup", "bundled"] }
 rustix = { version = "1", features = ["fs", "process"] }

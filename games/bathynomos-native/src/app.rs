@@ -8,7 +8,6 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use anyhow::Context as _;
-use bathynomos_engine::SaveError;
 use bathynomos_engine::control::{Command, Request};
 use bathynomos_engine::unit::{cache_directory, notify_stopping, runtime_directory};
 use bathynomos_program::child::signal_all;
@@ -134,13 +133,7 @@ impl App {
                 true => network::hide(&mut self.mounts),
                 false => Ok(()),
             })
-            .map_err(|error| Failure {
-                status: match SaveError::of(&error) {
-                    SaveError::NoSpace => Exit::SaveFailed.status(),
-                    SaveError::Failed => Exit::FAILURE,
-                },
-                error,
-            })?;
+            .map_err(Failure::before_start)?;
         if recipe.kind == Kind::App {
             self.serve_app().status(Exit::FAILURE)?;
         }

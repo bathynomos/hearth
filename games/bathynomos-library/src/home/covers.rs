@@ -9,9 +9,9 @@
 //! while it is off. It is made once, from the cover of the game.
 
 use std::collections::BTreeSet;
-use std::fs;
-use std::io::{self, Cursor};
-use std::path::PathBuf;
+use std::fs::{self, File};
+use std::io::{self, Cursor, Write as _};
+use std::path::{Path, PathBuf};
 
 use bathynomos_peer::{CoverSize, GameKey, PublicKey};
 use bathynomos_save::Digest;
@@ -25,7 +25,7 @@ use zune_jpeg::JpegDecoder;
 use super::choices::create_durably;
 use super::games::ElsewhereVersion;
 use crate::cover::{ArtFormat, COVER_LIMIT, SIDE_LIMIT};
-use crate::library::{Library, Result, lock};
+use crate::library::{Library, Result, lock, sync_dir};
 use crate::saves::entries;
 use crate::whole::read_whole;
 
@@ -201,14 +201,17 @@ impl Library {
     }
 }
 
-/// Writes an image whole or not at all. It can be asked for again, so it is not synced.
-fn write_image(path: &PathBuf, image: &[u8]) -> io::Result<()> {
-    if let Some(directory) = path.parent() {
-        create_durably(directory)?;
-    }
+/// Writes an image whole or not at all, durably: the record of a game names its small cover,
+/// and an empty one that a power cut left would pass for the cover ever after.
+fn write_image(path: &Path, image: &[u8]) -> io::Result<()> {
+    let directory = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    create_durably(directory)?;
     let beside = path.with_extension("new");
-    fs::write(&beside, image)?;
-    fs::rename(beside, path)
+    let mut file = File::create(&beside)?;
+    file.write_all(image)?;
+    file.sync_all()?;
+    fs::rename(beside, path)?;
+    sync_dir(directory)
 }
 
 /// An image as rows of points of three bytes: red, green and blue.

@@ -11,6 +11,7 @@ use std::time::SystemTime;
 
 use bathynomos_game_files::scan::Source;
 use bathynomos_games::{GameId, SystemId};
+use bathynomos_toml::read_toml;
 use serde::Deserialize;
 use tracing::{info, warn};
 
@@ -26,6 +27,7 @@ use crate::scan::{Candidate, Reason};
 use crate::title;
 use crate::titles::{self, Effect, Kind, Title};
 use crate::tree::{self, Unreadable};
+use crate::whole::read_whole;
 use crate::windows;
 
 /// Where the engine lists the programs that installers registered, beside what they wrote.
@@ -224,19 +226,18 @@ fn take_registered(staging: &Path) -> io::Result<Vec<Registered>> {
         programs: Vec<Registered>,
     }
     let path = staging.join(PROGRAMS_FILE);
-    let size = match fs::metadata(&path) {
+    let text = match read_whole(&path, PROGRAMS_LIMIT) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-        file => file?.len(),
+        text => text.and_then(|text| String::from_utf8(text).map_err(io::Error::other)),
     };
-    let text = (size <= PROGRAMS_LIMIT)
-        .then(|| fs::read_to_string(&path))
-        .transpose()?;
     fs::remove_file(path)?;
     let list = text.and_then(|text| {
-        toml::from_str::<List>(&text)
-            .inspect_err(|error| warn!(%error, "cannot read what an installer registered"))
-            .ok()
+        let list = read_toml(&text).and_then(toml::Table::try_into::<List>);
+        list.map_err(io::Error::other)
     });
+    let list = list
+        .inspect_err(|error| warn!(%error, "cannot read what an installer registered"))
+        .ok();
     let programs = list.map_or_else(Vec::new, |list| list.programs).into_iter();
     // Shown to the player.
     let shown = |text: String| Some(title::sanitize(&text)).filter(|text| !text.is_empty());
@@ -505,4 +506,20 @@ fn put_together(before: &ChangeableGame, staged: &Staged) -> Result<State, Failu
     (state.program, state.size) = (entry, size);
     state.follow(&before.game.title, &registered);
     Ok(state)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_list_of_programs_too_deep_for_the_stack_is_passed_over() -> io::Result<()> {
+        let directory = tempfile::tempdir()?;
+        let file = directory.path().join(PROGRAMS_FILE);
+        let open = format!("{{ {} = ", ["a"; 79].join(".")).repeat(78);
+        fs::write(&file, format!("a = {open}1{}", "}".repeat(78)))?;
+        assert_eq!(take_registered(directory.path())?, []);
+        assert!(!file.exists());
+        Ok(())
+    }
 }

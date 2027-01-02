@@ -406,12 +406,16 @@ impl Data {
         end_of_files[0x7A..].copy_from_slice(&[0, 1, 0, 0, 0, 0]);
         let mut start = [0; PAGE];
         start[..4].copy_from_slice(&SIGNATURE);
+        let directory = [(2 * BLOCK, files), (3 * BLOCK - PAGE as u32, end_of_files)];
+        // As the consoles' own library does, it writes them again once the save is whole.
         let pages = [
             (4 * BLOCK, blocks),
-            (2 * BLOCK, files),
-            (3 * BLOCK - PAGE as u32, end_of_files),
+            directory[0],
+            directory[1],
             (save, start),
             (save + BLOCK - PAGE as u32, [0; PAGE]),
+            directory[0],
+            directory[1],
         ];
         for (index, (at, page)) in pages.into_iter().enumerate() {
             let transfer = [&command(0xF2, at)[..], &page].concat();

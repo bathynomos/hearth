@@ -541,6 +541,22 @@ impl Console {
         Ok(())
     }
 
+    /// The game saves before its first picture.
+    fn check_save_at_pause(&self) -> anyhow::Result<()> {
+        let session = Session::start()?;
+        let cache = tempfile::tempdir()?;
+        let game = self.host(&session, Game::new(self.game), GPU_POWER, cache.path())?;
+        let client = game.connect()?;
+        let rect = self.picture();
+        session.capture_until(|frame| Screen::shown(frame, rect).top == FIRST)?;
+        client.pause()?;
+        ensure!(
+            self.is_saved(&session),
+            "the game is paused without its save"
+        );
+        Ok(())
+    }
+
     fn check_pause(&self) -> anyhow::Result<()> {
         let session = Session::start()?;
         let game = Game {
@@ -774,6 +790,18 @@ fn a_kept_wii_save_is_read() -> anyhow::Result<()> {
 fn a_wii_game_replaces_its_save() -> anyhow::Result<()> {
     let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     WII.check_replaced_save()
+}
+
+#[test]
+fn a_paused_gamecube_game_has_its_save_in_its_file() -> anyhow::Result<()> {
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    GAMECUBE.check_save_at_pause()
+}
+
+#[test]
+fn a_paused_wii_game_has_its_save_in_its_file() -> anyhow::Result<()> {
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    WII.check_save_at_pause()
 }
 
 #[test]

@@ -63,10 +63,6 @@ const KEY_REPEAT_RATE_HZ: i32 = 25;
 /// Refresh rate assumed for an output whose mode reports none, in mHz.
 const FALLBACK_REFRESH_MHZ: i32 = 60_000;
 
-/// Delay between disabling the global of a removed output and destroying it,
-/// so that clients racing to bind it do not fail.
-const OUTPUT_GLOBAL_GRACE: Duration = Duration::from_secs(10);
-
 /// Longest time a submitted frame may take to reach its output before the
 /// output counts as stalled.
 const PRESENTATION_DEADLINE: Duration = Duration::from_secs(1);
@@ -409,6 +405,11 @@ impl Bathynomos {
 
     /// Withdraws an output that is disabled or disconnected.
     /// `outputs_changed` follows.
+    ///
+    /// Its global is withdrawn but never destroyed, at the cost of about a
+    /// kilobyte: a game frozen meanwhile learns that the output came only once
+    /// it is thawed, however long after, and binding a destroyed global would
+    /// end its connection.
     pub fn remove_output(&mut self, output: &Output) {
         let Some(index) = self.outputs.iter().position(|e| &e.output == output) else {
             return;
@@ -420,22 +421,7 @@ impl Bathynomos {
         }
         self.end_retained_frame_on(output);
         self.leave_output(output);
-        self.display_handle
-            .disable_global::<State>(entry.global.clone());
-        let global = entry.global;
-        let timer = self.loop_handle.insert_source(
-            Timer::from_duration(OUTPUT_GLOBAL_GRACE),
-            move |_, _, state| {
-                state
-                    .bathynomos
-                    .display_handle
-                    .remove_global::<State>(global.clone());
-                TimeoutAction::Drop
-            },
-        );
-        if let Err(error) = timer {
-            tracing::error!(%error, "cannot schedule the removal of an output global");
-        }
+        self.display_handle.disable_global::<State>(entry.global);
     }
 
     /// Follows a change of the outputs or of the primary one, which was

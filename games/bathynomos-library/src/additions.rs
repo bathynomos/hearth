@@ -19,6 +19,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use bathynomos_games::{GameId, SystemId, is_storable};
+use bathynomos_toml::read_toml;
 use rusqlite::{Connection, OptionalExtension as _};
 use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
@@ -34,9 +35,13 @@ use crate::package::PackageError;
 use crate::places::Root;
 use crate::title;
 use crate::titles::{self, GameNumber, Kind, Title};
+use crate::whole::read_whole;
 
 pub(crate) const FILE: &str = "additions.toml";
 const FORMAT: u32 = 1;
+
+/// Largest such file read: a drive may bring any.
+const FILE_LIMIT: u64 = 16 << 20;
 
 /// The directory of the previous version, in the game's own.
 pub(crate) const PREVIOUS_DIR: &str = "previous";
@@ -170,16 +175,17 @@ impl State {
         struct Format {
             format: u32,
         }
-        let text = match fs::read_to_string(dir.join(FILE)) {
+        let text = match read_whole(&dir.join(FILE), FILE_LIMIT) {
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-            text => text?,
+            text => String::from_utf8(text?).map_err(io::Error::other)?,
         };
         let damaged = |error| io::Error::new(io::ErrorKind::InvalidData, error);
-        let Format { format } = toml::from_str(&text).map_err(damaged)?;
+        let table = read_toml(&text).map_err(damaged)?;
+        let Format { format } = table.clone().try_into().map_err(damaged)?;
         if format != FORMAT {
             return Err(Unchanged::NeedsNewerBathynomos);
         }
-        let state: Self = toml::from_str(&text).map_err(damaged)?;
+        let state: Self = table.try_into().map_err(damaged)?;
         if !is_storable(&state.program) {
             return Err(io::Error::from(io::ErrorKind::InvalidData).into());
         }
@@ -659,5 +665,20 @@ impl Added {
             digest: digest.to_string(),
             title: None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_state_too_deep_for_the_stack_is_refused() -> io::Result<()> {
+        let directory = tempfile::tempdir()?;
+        let file = directory.path().join(FILE);
+        let open = format!("{{ {} = ", ["a"; 79].join(".")).repeat(78);
+        fs::write(&file, format!("format = 1\na = {open}1{}", "}".repeat(78)))?;
+        assert!(State::read(directory.path()).is_err());
+        Ok(())
     }
 }

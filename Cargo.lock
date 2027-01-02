@@ -832,6 +832,7 @@ dependencies = [
  "bathynomos-save",
  "bathynomos-test-n3ds",
  "bathynomos-test-save",
+ "bathynomos-toml",
  "flate2",
  "libc",
  "png",

@@ -560,9 +560,8 @@ fn file_name(title: &str) -> String {
         .trim_end_matches(['.', ' ']);
     let first = name.split('.').next().unwrap_or_default().to_lowercase();
     let is_port = ["com", "lpt"].iter().any(|port| {
-        first
-            .strip_prefix(port)
-            .is_some_and(|number| number.chars().count() == 1)
+        let mut number = first.strip_prefix(port).unwrap_or_default().chars();
+        number.next().is_some_and(char::is_numeric) && number.next().is_none()
     });
     if name.is_empty() || DEVICES.contains(&first.as_str()) || is_port {
         return format!("Game {name}").trim_end().to_owned();
@@ -633,6 +632,8 @@ mod tests {
             (".hidden.", "hidden"),
             ("Con", "Game Con"),
             ("com1.5", "Game com1.5"),
+            ("LPT²", "Game LPT²"),
+            ("Coma", "Coma"),
             ("Contra", "Contra"),
             ("Écho", "Écho"),
         ] {

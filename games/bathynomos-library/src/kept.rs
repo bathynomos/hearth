@@ -22,7 +22,7 @@ use crate::files::{At, GameFile};
 use crate::home::GAMES_DIR;
 use crate::import::{self, Copied, CopyFailure, Failure, ImportEnd, Staged};
 use crate::interrupt::{Interrupt, Interruption};
-use crate::library::{CONTENT_DIR, Library, Result, decoded, lock, remove_tree, sql_size};
+use crate::library::{CONTENT_DIR, Library, Result, decoded, delete_entry, lock, sql_size};
 use crate::package::{self, Archive};
 use crate::places::Root;
 use crate::scan::{Candidate, Reason};
@@ -48,12 +48,7 @@ impl Library {
                 continue;
             }
             info!(path = %path.display(), "deleting what a crash left");
-            let deleted = if entry.file_type()?.is_dir() {
-                remove_tree(&path)
-            } else {
-                fs::remove_file(&path)
-            };
-            if let Err(error) = deleted {
+            if let Err(error) = delete_entry(&entry) {
                 error!(path = %path.display(), %error, "cannot delete what a crash left");
             }
         }

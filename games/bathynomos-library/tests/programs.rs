@@ -1427,6 +1427,39 @@ fn with_games_drive() -> Result<(Place, PathBuf, GamesDriveId), Boxed> {
     Ok((place, root, id))
 }
 
+#[test]
+fn an_update_takes_no_file_that_a_drive_leads_to_elsewhere() -> TestResult {
+    let (place, root, id) = with_games_drive()?;
+    let on_drive = bathynomos_library::Place::Drive(id);
+    place.write(
+        &[quest()?],
+        "type = \"game\"\n[[file]]\nid = \"original\"\nlabel = \"Yours\"\n\
+         extensions = [\"exa\"]",
+        &[],
+    )?;
+    fs::write(place.drive().join("quest.exa"), "original")?;
+    let game = place
+        .install_at(on_drive, &[("original", "quest.exa")])?
+        .map_err(|error| format!("{error:?}"))?;
+    let files = || -> Result<_, Boxed> {
+        let known = place.library.known_program(&place.found()?.recipe)?;
+        Ok(known.ok_or("the program is not known")?.files)
+    };
+    let given = root.join(format!("games/{}/content/files/given", game.id));
+    assert!(files()?.contains_key("original"));
+    let elsewhere = place.dir.path().join("elsewhere");
+    fs::create_dir(&elsewhere)?;
+    fs::write(elsewhere.join("original.exa"), "of the console")?;
+
+    fs::remove_file(given.join("original.exa"))?;
+    symlink(elsewhere.join("original.exa"), given.join("original.exa"))?;
+    assert!(files()?.is_empty());
+    fs::remove_dir_all(&given)?;
+    symlink(&elsewhere, &given)?;
+    assert!(files()?.is_empty());
+    Ok(())
+}
+
 /// What it downloads is there too, waits while the drive is away, and goes with a transfer
 /// that was removed meanwhile.
 #[test]

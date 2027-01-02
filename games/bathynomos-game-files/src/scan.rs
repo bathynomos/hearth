@@ -614,6 +614,7 @@ impl WindowsGame {
 struct Disc {
     /// Its name with its folder, which are written with `/`.
     name: String,
+    at: At,
     /// The game it is alone, and its own file, or why it is none.
     game: Result<(FoundGame, Found), Refused>,
 }
@@ -636,10 +637,18 @@ impl Disc {
 /// The games that `discs` are, those of a set together. A set with a disc that is refused
 /// is refused under the name of that disc. `cover` gives the image that shares a name.
 fn join(
-    discs: Vec<Disc>,
+    mut discs: Vec<Disc>,
     cover: impl Fn(&str) -> Option<Cover>,
     refused: &mut Vec<Refused>,
 ) -> Vec<FoundGame> {
+    // A track may be named like a whole disc, which it is not.
+    let tracks: HashSet<_> = discs
+        .iter()
+        .filter_map(|disc| disc.game.as_ref().ok())
+        .flat_map(|(game, _)| &game.files)
+        .map(|file| file.found.at.clone())
+        .collect();
+    discs.retain(|disc| disc.game.is_ok() || !tracks.contains(&disc.at));
     let names: Vec<_> = discs.iter().map(|disc| disc.name.as_str()).collect();
     let mut games = Vec::new();
     let mut of_a_set = HashSet::new();
@@ -719,6 +728,7 @@ fn examine(
             Err(error) if is_disc(&kind) => {
                 discs.push(Disc {
                     name,
+                    at: found.at,
                     game: Err(Refused::new(FileName::of(path), error)),
                 });
                 return error != PackageError::Unreadable;
@@ -743,6 +753,7 @@ fn examine(
             *has_disc = true;
             discs.push(Disc {
                 name,
+                at: found.at.clone(),
                 game: Ok((game, found)),
             });
         } else {
@@ -871,6 +882,7 @@ fn examine(
                 if is_disc(&kind) {
                     discs.push(Disc {
                         name: entry.name,
+                        at: At::Entry(entry.index),
                         game: Err(refusal),
                     });
                 } else {
@@ -902,6 +914,7 @@ fn examine(
             *has_disc = true;
             discs.push(Disc {
                 name,
+                at: found.at.clone(),
                 game: Ok((game, found)),
             });
         } else {

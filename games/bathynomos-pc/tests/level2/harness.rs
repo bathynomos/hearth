@@ -25,6 +25,9 @@ pub struct Console {
     /// What the driver tells of the GPU.
     pub gpu_power: &'static str,
     pub vulkan: &'static str,
+    /// Room for the cache, if it is on a storage of its own, and bytes that
+    /// Proton writes there.
+    pub small_cache: Option<(&'static str, &'static str)>,
 }
 
 impl Console {
@@ -34,6 +37,7 @@ impl Console {
             units: 0,
             gpu_power: "unknown",
             vulkan: "unknown",
+            small_cache: None,
         };
         for directory in ["proton/files/bin", "content/bin", "cache", "saves"] {
             fs::create_dir_all(console.path(directory))?;
@@ -167,7 +171,19 @@ impl Console {
         self.units += 1;
         let saves = self.path("saves").join(player);
         fs::create_dir_all(&saves)?;
-        let mut engine = Command::new(env!("CARGO_BIN_EXE_bathynomos-pc"));
+        let engine = env!("CARGO_BIN_EXE_bathynomos-pc");
+        let mut engine = match self.small_cache {
+            Some((room, environment)) => {
+                let mut mounted = Command::new("unshare");
+                mounted
+                    .args(["--user", "--map-root-user", "--mount", "sh", "-c"])
+                    .arg(r#"mount -t tmpfs -o "$0" tmpfs "$CACHE_DIRECTORY" && exec "$@""#)
+                    .args([room, engine])
+                    .env("BATHYNOMOS_TEST_ENVIRONMENT", environment);
+                mounted
+            }
+            None => Command::new(engine),
+        };
         engine
             .arg("run")
             .arg("--proton")

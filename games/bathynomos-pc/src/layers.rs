@@ -13,12 +13,13 @@
 //! layer above.
 //!
 //! What goes to the cache is deleted when the game ends. The layers themselves
-//! are hidden from the game.
+//! are hidden from the game, and so is the control socket.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
+use bathynomos_engine::unit::control_socket_path;
 use bathynomos_program::layers::{Layer, Mounts, Saves, Scratch};
 
 use crate::environment::Environment;
@@ -71,7 +72,8 @@ const SETUP: &str = "setup";
 pub struct Layers(Mounts);
 
 impl Layers {
-    /// Mounts the layers, then hides the directories they are made of.
+    /// Mounts the layers, then hides the directories they are made of and the
+    /// control socket, which listens by then: a game could take its place.
     pub fn mount(
         environment: &Environment,
         content: Content<'_>,
@@ -109,6 +111,10 @@ impl Layers {
         }
         layers.0.hide(saves.path())?;
         layers.0.hide(cache)?;
+        // Not its directory: the crashes are reported there.
+        layers
+            .0
+            .bind(Path::new("/dev/null"), &control_socket_path()?)?;
         Ok(layers)
     }
 

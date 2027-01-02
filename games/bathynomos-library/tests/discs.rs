@@ -274,6 +274,21 @@ fn a_disc_of_the_dreamcast_is_known_in_every_kind_of_file() -> TestResult {
 }
 
 #[test]
+fn a_track_named_like_a_whole_disc_is_not_refused() -> TestResult {
+    let first = raw(&iso("", None), 1);
+    let music = [0; RAW_SECTOR];
+    let gdi = b"3\n1 0 4 2352 1.bin 0\n2 21 0 2352 2.raw 0\n3 45000 4 2048 3.iso 0\n";
+    let files: [(&str, &[u8]); 4] = [
+        ("disc.gdi", gdi),
+        ("1.bin", &first),
+        ("2.raw", &music),
+        ("3.iso", &dreamcast(1)),
+    ];
+    assert_system(&files, Some(SystemId::Dc))?;
+    assert_system(&[("disc.zip", &zip(&files)?)], Some(SystemId::Dc))
+}
+
+#[test]
 fn a_gdi_sheet_without_a_disc_of_the_dreamcast_is_refused() -> TestResult {
     let sheet = b"3\n1 0 4 2048 3.bin 0\n2 9 0 2352 3.bin 0\n3 45000 4 2048 3.bin 0\n";
     assert_system(&[("disc.gdi", sheet), ("3.bin", &psp())], None)

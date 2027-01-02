@@ -1354,6 +1354,15 @@ pub(crate) fn remove_tree(dir: &Path) -> io::Result<()> {
     }
 }
 
+/// Deletes an entry of a directory, whatever it is.
+pub(crate) fn delete_entry(entry: &fs::DirEntry) -> io::Result<()> {
+    if entry.file_type()?.is_dir() {
+        remove_tree(&entry.path())
+    } else {
+        fs::remove_file(entry.path())
+    }
+}
+
 /// Moves every folder of a tree to its root, and gives its owner access to it.
 fn flatten(root: &Path) -> io::Result<()> {
     let mut places = (0u64..).map(|number| root.join(number.to_string()));

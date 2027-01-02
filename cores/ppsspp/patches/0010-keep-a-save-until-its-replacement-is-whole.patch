@@ -1,0 +1,54 @@
+Keep a save until what replaces it is whole
+
+The console's save function wrote over the files of the save before, the one with
+the hash of the data first. With no room left, or a power cut, the old data stayed
+with a hash that was not theirs: both saves were lost. The new files are now written
+beside the old ones, and replace them once both are whole.
+
+diff --git a/Core/Dialog/SavedataParam.cpp b/Core/Dialog/SavedataParam.cpp
+index 7acb2d2..6ad30a6 100644
+--- a/Core/Dialog/SavedataParam.cpp
++++ b/Core/Dialog/SavedataParam.cpp
+@@ -569,9 +569,17 @@ int SavedataParam::Save(SceUtilitySavedataParam* param, const std::string &saveD
+ 	}
+ 
+ 	ClearSFOCache();
+-	WritePSPFile(sfopath, sfoData, (SceSize)sfoSize);
++	// The files of the save before stay until the new ones are whole.
++	const std::string unfinishedSfo = sfopath + ".tmp";
++	const bool sfoWritten = WritePSPFile(unfinishedSfo, sfoData, (SceSize)sfoSize);
+ 	delete[] sfoData;
+ 	sfoData = nullptr;
++	if (!sfoWritten) {
++		ERROR_LOG(Log::sceUtility, "Error writing file %s", sfopath.c_str());
++		pspFileSystem.RemoveFile(unfinishedSfo);
++		delete[] cryptedData;
++		return SCE_UTILITY_SAVEDATA_ERROR_SAVE_MS_NOSPACE;
++	}
+ 
+ 	if(param->dataBuf.IsValid())	// Can launch save without save data in mode 13
+ 	{
+@@ -599,14 +607,22 @@ int SavedataParam::Save(SceUtilitySavedataParam* param, const std::string &saveD
+ 		strncpy(param->saveName, saveDirName.c_str(), 20);
+ 
+ 		if (!fileName.empty()) {
+-			if (!WritePSPFile(filePath, data_, saveSize)) {
++			const std::string unfinished = filePath + ".tmp";
++			if (!WritePSPFile(unfinished, data_, saveSize) || pspFileSystem.RenameFile(unfinished, filePath) < 0) {
+ 				ERROR_LOG(Log::sceUtility, "Error writing file %s", filePath.c_str());
++				pspFileSystem.RemoveFile(unfinished);
++				pspFileSystem.RemoveFile(unfinishedSfo);
+ 				delete[] cryptedData;
+ 				return SCE_UTILITY_SAVEDATA_ERROR_SAVE_MS_NOSPACE;
+ 			}
+ 		}	
+ 		delete[] cryptedData;
+ 	}
++	if (pspFileSystem.RenameFile(unfinishedSfo, sfopath) < 0) {
++		ERROR_LOG(Log::sceUtility, "Error writing file %s", sfopath.c_str());
++		pspFileSystem.RemoveFile(unfinishedSfo);
++		return SCE_UTILITY_SAVEDATA_ERROR_SAVE_MS_NOSPACE;
++	}
+ 
+ 	// SAVE ICON0
+ 	if (param->icon0FileData.buf.IsValid()) {

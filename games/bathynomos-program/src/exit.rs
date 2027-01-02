@@ -50,6 +50,17 @@ pub struct Failure {
     pub error: anyhow::Error,
 }
 
+impl Failure {
+    /// Why a program did not start, when its own files are not the cause.
+    pub fn before_start(error: anyhow::Error) -> Failure {
+        let status = match SaveError::of(&error) {
+            SaveError::NoSpace => Exit::SaveFailed.status(),
+            SaveError::Failed => Exit::FAILURE,
+        };
+        Failure { status, error }
+    }
+}
+
 pub trait StatusContext<T> {
     fn status(self, status: u8) -> Result<T, Failure>;
 }

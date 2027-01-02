@@ -508,28 +508,40 @@ impl Client {
     /// unplugged outputs included.
     pub fn bind_outputs(&mut self) -> anyhow::Result<Vec<OutputInfo>> {
         self.roundtrip()?;
-        let qh = self.queue.handle();
         let bound: Vec<u32> = self.outputs.iter().map(|(name, _)| *name).collect();
-        let names: Vec<(u32, u32)> = self.globals_list.contents().with_list(|globals| {
-            globals
-                .iter()
-                .filter(|g| g.interface == "wl_output" && !bound.contains(&g.name))
-                .map(|g| (g.name, g.version))
-                .collect()
-        });
-        if !names.is_empty() {
-            for (name, version) in names {
-                let index = self.state.outputs.len();
-                self.state.outputs.push(OutputInfo::default());
-                let output = self
-                    .globals_list
-                    .registry()
-                    .bind(name, version.min(4), &qh, index);
-                self.outputs.push((name, output));
-            }
-            self.roundtrip()?;
+        let mut advertised = self.advertised_outputs();
+        advertised.retain(|(name, _)| !bound.contains(name));
+        if !advertised.is_empty() {
+            self.bind_advertised(&advertised)?;
         }
         Ok(self.state.outputs.clone())
+    }
+
+    /// The name and version of every `wl_output` advertised, as far as the
+    /// client has read what the compositor sent.
+    pub fn advertised_outputs(&self) -> Vec<(u32, u32)> {
+        self.globals_list.contents().with_list(|globals| {
+            globals
+                .iter()
+                .filter(|g| g.interface == "wl_output")
+                .map(|g| (g.name, g.version))
+                .collect()
+        })
+    }
+
+    /// Binds `outputs`, which [`Client::advertised_outputs`] returned.
+    pub fn bind_advertised(&mut self, outputs: &[(u32, u32)]) -> anyhow::Result<()> {
+        let qh = self.queue.handle();
+        for (name, version) in outputs {
+            let index = self.state.outputs.len();
+            self.state.outputs.push(OutputInfo::default());
+            let output = self
+                .globals_list
+                .registry()
+                .bind(*name, (*version).min(4), &qh, index);
+            self.outputs.push((*name, output));
+        }
+        self.roundtrip()
     }
 
     /// The `wl_surface` enter and leave events of `surface`, in arrival

@@ -413,7 +413,7 @@ fn make_dir(directory: &Path) -> io::Result<()> {
 
 /// What is at `path`, below the directory of `root`; `None` when nothing is.
 /// Fails when it, or a directory that leads to it, is a link or neither a file nor a directory.
-fn plain(path: &Path, root: &Root) -> io::Result<Option<Metadata>> {
+pub(crate) fn plain(path: &Path, root: &Root) -> io::Result<Option<Metadata>> {
     let below = path.ancestors().take_while(|path| *path != root.path);
     let mut found = None;
     for path in below.collect::<Vec<_>>().into_iter().rev() {
