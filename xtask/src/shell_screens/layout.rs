@@ -281,6 +281,12 @@ fn any_pixel(
 /// draws the same text again: the edges of the text of a screen left alone
 /// were seen to change by up to this much from one minute to the next.
 const REDRAWN_TEXT: f64 = 3.0;
+/// How much a few of those pixels may change: in a whole picture, two were seen
+/// to change by up to 6.
+const REDRAWN_PIXEL: f64 = 6.0;
+/// One pixel in this many may change that much. A fade that has not ended
+/// changes all of the bright ones.
+const REDRAWN_PIXEL_IN: usize = 100_000;
 /// The rounding of a dimmed channel.
 const ROUNDING: f64 = 1.0;
 
@@ -327,19 +333,22 @@ impl Frame {
 
     /// Whether the frame is `lit` shown at `level`, from 0 (black) to 1.
     pub fn is_at_level(&self, lit: &Self, level: f64) -> bool {
-        let tolerance = REDRAWN_TEXT * level + ROUNDING;
-        let mut pixels = self
-            .pixels
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .zip(lit.pixels.as_chunks::<4>().0);
-        self.pixels.len() == lit.pixels.len()
-            && pixels.all(|(shown, lit)| {
-                (shown.iter().zip(lit).take(3)).all(|(&shown, &lit)| {
-                    (f64::from(shown) - f64::from(lit) * level).abs() <= tolerance
+        let (shown, lit) = (
+            self.pixels.as_chunks::<4>().0,
+            lit.pixels.as_chunks::<4>().0,
+        );
+        let differ = |by: f64| {
+            (shown.iter().zip(lit))
+                .filter(|(shown, lit)| {
+                    (shown.iter().zip(*lit).take(3)).any(|(&shown, &lit)| {
+                        (f64::from(shown) - f64::from(lit) * level).abs() > by * level + ROUNDING
+                    })
                 })
-            })
+                .count()
+        };
+        shown.len() == lit.len()
+            && differ(REDRAWN_TEXT) <= shown.len() / REDRAWN_PIXEL_IN
+            && differ(REDRAWN_PIXEL) == 0
     }
 
     /// Whether the pixel at `(x, y)` is `colour`; `None` outside the frame.
@@ -2117,6 +2126,25 @@ mod tests {
         let lit = text(34, 138, 242);
         assert!(text(34, 141, 242).is_at_level(&lit, 1.0));
         assert!(text(10, 42, 73).is_at_level(&lit, 0.3));
+    }
+
+    #[test]
+    fn a_pixel_of_a_whole_picture_may_change_more() {
+        let picture = |edges: &[u8]| {
+            let mut pixels = [138, 138, 138, 0xff].repeat(1280 * 800);
+            for (pixel, &edge) in pixels.as_chunks_mut::<4>().0.iter_mut().zip(edges) {
+                pixel[..3].fill(edge);
+            }
+            Frame {
+                width: 1280,
+                height: 800,
+                pixels,
+            }
+        };
+        let lit = picture(&[]);
+        assert!(picture(&[144, 132]).is_at_level(&lit, 1.0));
+        assert!(!picture(&[147]).is_at_level(&lit, 1.0));
+        assert!(!picture(&[144; 20]).is_at_level(&lit, 1.0));
     }
 
     #[test]
