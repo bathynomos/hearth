@@ -32,6 +32,7 @@ on:
       - .github/actions/sign-boot-files/**
       - .github/actions/sign-list/**
       - .github/workflows/release.yml
+      - system/bathynomos-card/src/machines.rs
       - system/bathynomos-release/**
       - xtask/src/disk.rs
       - xtask/src/installer.rs

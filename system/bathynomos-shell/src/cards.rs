@@ -10,7 +10,7 @@ use std::time::Duration;
 use async_channel::{Receiver, Sender};
 use async_io::Timer;
 use bathynomos_card::release::{self, Release, Source};
-use bathynomos_card::write::{Exchange, Request};
+use bathynomos_card::write::{Asked, Exchange, Request};
 use bathynomos_card::{DIRECTORY, disk_of, unit};
 use bathynomos_system::{bus, system_units};
 use blocking::unblock;
@@ -78,7 +78,7 @@ pub async fn serve(commands: Receiver<Command>, holds: Sender<Hold>, report: imp
         Ok(None) => {}
         Ok(Some((disk, request))) => {
             report(Report::UnderWay(request));
-            let written = write(connect, &disk, &exchange, |percent| {
+            let written = go_on(&disk, &exchange, &holds, |percent| {
                 report(Report::Progress(percent));
             });
             report(ended(written.await));
@@ -121,6 +121,8 @@ enum Error {
     Unit(#[from] system_units::Error),
     #[error("the unit cannot be asked: {0:#}")]
     Exchange(anyhow::Error),
+    #[error("nothing tells the disk from another that takes its name")]
+    Unnumbered,
 }
 
 /// The first release that the drives hold, or the one online.
@@ -162,8 +164,42 @@ async fn under_way(
     let Some(disk) = disk else {
         return Ok(None);
     };
-    let request = exchange.asked().map_err(Error::Exchange)?;
-    Ok(Some((disk.to_owned(), request)))
+    let asked = exchange.asked().map_err(Error::Exchange)?;
+    Ok(Some((disk.to_owned(), asked.request)))
+}
+
+/// Waits for the writing of the disk named `disk`, which the drives of this shell hold from
+/// now on as those of the one before did.
+async fn go_on(
+    disk: &str,
+    exchange: &Exchange,
+    holds: &Sender<Hold>,
+    report: impl Fn(u8),
+) -> Result<(), Error> {
+    let found = drives::named(disk).await.unwrap_or_else(|error| {
+        error!(%error, "the card being written is not known");
+        None
+    });
+    if let Some(disk) = &found {
+        let left_alone = async {
+            drives::hold(disk, holds).await?;
+            drives::unmount(disk).await
+        };
+        if let Err(error) = left_alone.await {
+            error!(%error, "the card being written may be mounted");
+        }
+    }
+    let written = write(|| bus::system_waiting(None), disk, exchange, report).await;
+    if let Some(disk) = found {
+        release(disk.drive, Now::ForAnotherConsole, holds).await;
+    }
+    written
+}
+
+async fn release(drive: String, now: Now, holds: &Sender<Hold>) {
+    if holds.send(Hold::Release { drive, now }).await.is_err() {
+        error!("nothing follows the drives any more");
+    }
 }
 
 /// Writes `disk`, which nothing mounts from now on until the player has taken it away.
@@ -178,15 +214,16 @@ async fn prepare(
     let written = async {
         drives::hold(disk, holds).await?;
         drives::unmount(disk).await?;
-        exchange.ask(request).map_err(Error::Exchange)?;
+        let asked = Asked {
+            request: request.clone(),
+            sequence: disk.sequence.ok_or(Error::Unnumbered)?,
+        };
+        exchange.ask(&asked).map_err(Error::Exchange)?;
         now = Now::ForAnotherConsole;
         write(|| bus::system_waiting(None), &disk.name, exchange, report).await
     }
     .await;
-    let drive = disk.drive.clone();
-    if holds.send(Hold::Release { drive, now }).await.is_err() {
-        error!("nothing follows the drives any more");
-    }
+    release(disk.drive.clone(), now, holds).await;
     written
 }
 

@@ -47,6 +47,9 @@ pub struct Disk {
     /// The name that udisks2 gives its drive, by model and serial number: another disk may
     /// take the kernel's.
     pub drive: String,
+    /// What the kernel counts this disk as, among all that came since the console started:
+    /// the next card of a reader has another number.
+    pub sequence: Option<u64>,
 }
 
 /// Whether the console started from the installation medium, which offers

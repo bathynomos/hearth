@@ -66,6 +66,8 @@ const ERASABLE: &str = "/dev/bathynomos/install";
 /// The smallest disk the installer offers, in bytes: one sold as 32 GB holds
 /// a little less.
 const MINIMUM_INSTALLABLE: u64 = 30_000_000_000;
+/// Where udev links each disk, by the number that the kernel gives it as it comes.
+const BY_SEQUENCE: &str = "/dev/disk/by-diskseq";
 /// Where udev links the device of each file system, by its UUID.
 const BY_UUID: &str = "/dev/disk/by-uuid";
 /// Where udisks2 mounts drives for a session.
@@ -487,6 +489,10 @@ impl Devices {
                 model: Some(drive.model.trim().to_owned()).filter(|model| !model.is_empty()),
                 size: drive.size,
                 drive: block.drive.clone(),
+                sequence: block.symlinks.iter().find_map(|link| {
+                    let number = link.strip_prefix(BY_SEQUENCE).ok()?;
+                    number.to_str()?.parse().ok()
+                }),
             };
             Some((disk, drive))
         })
@@ -614,6 +620,7 @@ impl Devices {
                         self.mounts.insert(path, Mount::Ejected);
                     }
                 }
+                self.written.remove(&drive);
                 self.held.insert(drive, quiet);
             }
             Hold::Release { drive, now } => {
@@ -728,6 +735,16 @@ async fn mount(bus: &Connection, path: &str, options: &str) -> zbus::Result<Path
         }
         Err(error) => Err(error),
     }
+}
+
+/// The disk that the kernel calls `name`, if it may be erased.
+pub async fn named(name: &str) -> zbus::Result<Option<Disk>> {
+    let bus = bus::system_waiting(Some(MOUNT_TIMEOUT)).await?;
+    let manager = ObjectManagerProxy::new(&bus, DESTINATION, PATH).await?;
+    let mut devices = Devices::default();
+    list(&manager, &mut devices).await?;
+    let mut disks = devices.erasable().map(|(disk, _)| disk);
+    Ok(disks.find(|disk| disk.name == name))
 }
 
 /// Unmounts every file system of `disk`, so that it can be erased or taken away.
@@ -1173,6 +1190,7 @@ mod tests {
             model: None,
             size: games.size,
             drive: "/org/freedesktop/UDisks2/drives/nvme1n1".into(),
+            sequence: None,
         };
         let another = Disk {
             drive: "/org/freedesktop/UDisks2/drives/another".into(),
@@ -1215,6 +1233,7 @@ mod tests {
             model: Some("Disk 512".into()),
             size: 512_110_190_592,
             drive: "/org/freedesktop/UDisks2/drives/console".into(),
+            sequence: None,
         };
         assert_eq!(disks.recv_timeout(TIMEOUT)?, std::slice::from_ref(&console));
         udisks.connect("unnamed", "", 31_268_536_320, &link("mmcblk1"))?;
@@ -1223,6 +1242,7 @@ mod tests {
             model: None,
             size: 31_268_536_320,
             drive: "/org/freedesktop/UDisks2/drives/unnamed".into(),
+            sequence: None,
         };
         assert_eq!(disks.recv_timeout(TIMEOUT)?, [console, unnamed]);
         Ok(())
@@ -1334,6 +1354,54 @@ mod tests {
                 assert_eq!(devices.take_unmounted().len(), mounts);
             }
         }
+    }
+
+    #[test]
+    fn a_disk_written_for_another_console_can_be_prepared_for_games() {
+        let mut devices = devices(&[None], false);
+        let drive = devices.objects.entry("/drive".into()).or_default();
+        drive.drive.get_or_insert_default().size = 64;
+        for now in [Now::ForAnotherConsole, Now::Erased] {
+            assert_eq!(
+                devices.take_unmounted().len(),
+                usize::from(now == Now::ForAnotherConsole)
+            );
+            devices.mounts.clear();
+            let (quiet, _) = async_channel::bounded(1);
+            let drive = "/drive".to_owned();
+            devices.hold(Hold::Take { drive, quiet });
+            devices.mounts.clear();
+            let drive = "/drive".to_owned();
+            devices.hold(Hold::Release { drive, now });
+        }
+        assert_eq!(devices.take_unmounted().len(), 1, "its new file system");
+    }
+
+    #[test]
+    fn the_next_card_of_a_reader_is_another_disk() {
+        let mut devices = devices(&[], false);
+        let drive = devices.objects.entry("/drive".into()).or_default();
+        drive.drive.get_or_insert_default().size = 64;
+        let mut cards = [7, 8].map(|sequence: u64| {
+            let symlinks = vec![
+                Path::new(ERASABLE).join("sda"),
+                Path::new(BY_SEQUENCE).join(sequence.to_string()),
+            ];
+            let block = Block {
+                drive: "/drive".into(),
+                symlinks,
+                ..Block::default()
+            };
+            devices
+                .objects
+                .entry("/block/sda".into())
+                .or_default()
+                .block = Some(block);
+            devices.erasable().map(|(disk, _)| disk).next()
+        });
+        let [first, second] = cards.each_mut().map(Option::take);
+        assert_eq!(first.as_ref().and_then(|disk| disk.sequence), Some(7));
+        assert_ne!(first, second);
     }
 
     #[test]

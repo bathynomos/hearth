@@ -16823,6 +16823,7 @@ fn internal_disk(name: &str) -> Disk {
         model: None,
         size: 512_000_000_000,
         drive: String::new(),
+        sequence: None,
     }
 }
 
@@ -19920,6 +19921,7 @@ fn games_disk(name: &str) -> Disk {
         model: Some("Backup".into()),
         size: 2_000_000_000_000,
         drive: format!("Backup_{name}"),
+        sequence: None,
     }
 }
 

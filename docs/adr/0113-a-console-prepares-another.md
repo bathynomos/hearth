@@ -15,7 +15,8 @@ Everything must work with a controller alone, and without a network once the fil
 - **`bathynomos-write-card@<disk>.service`** runs `bathynomos-card`, which starts systemd-pull for each file. systemd opens the disk as the standard output of the unit, and the program runs as the player's user. It can write to that one disk, and to no other: no code of ours runs as root.
 - **The unit refuses the disk that the system runs from**, as the preparation of a drive for games does ([0057](0057-games-on-a-second-drive.md)), through `/dev/bathynomos/install/<disk>`. The shell offers only disks that can be taken out, never one that keeps games of this console, nor the one that holds the release.
 - **The shell leaves its request in `/run/bathynomos-card`**, which only the player's user reads. The request names a version and a machine, never a path to write to. The program keeps the progress there, so a shell that starts again shows where it is.
-- **A card that is not whole starts nothing.** The signature is checked before the image is written. The digest of the image is known only once all of it has passed: if it is wrong, or if the writing stops, the program erases the first megabyte, which holds the partition table and the boot loader. If the card was taken out, it cannot, and what is left of the card has no whole system: dm-verity refuses to start it.
+- **Only the disk that the player confirmed is erased.** The kernel gives each disk that comes a number of its own (`diskseq`), and another to the next card of the same reader. The shell reads it with the disk, and the program compares it before each file, twice a second during the writing, and before it erases what is not whole. A name such as `sda`, which the next disk takes, decides nothing.
+- **A card that is not whole starts nothing, but after a power cut.** The shell checks the signature of the list before it offers a release. systemd-pull checks it again for each file, with the digest of the file, and knows both only once all of it has passed. If one is wrong, or if the writing ends in any other way, `ExecStopPost=` erases the first megabyte, which holds the partition table and the boot loader. If the card was taken out or the console lost its power, nothing can: a card for a family then lacks its boot loader, which is written last, but a PC may start from a drive that lacks its end, and fail later, where dm-verity finds it. The console shows no "ready" for such a card.
 
 ### Where the files come from
 - **A USB drive that holds the files of a release** comes first, and needs no network: `SHA256SUMS`, its signature, and the files of the console to prepare.
@@ -34,7 +35,7 @@ The job that signs a release ([0107](0107-releases-signed-in-protected-jobs.md))
 Nothing while no card is written: no service waits, and the stage is a page of the shell. While one is, systemd-pull decompresses with xz, whose dictionary is 1 MB at the level of a release, and the unit may not pass 192 MB, with what waits to be written counted. It runs behind a game for the processor and the drive. The program adds less than 1 MB to the image.
 
 ## Alternatives rejected
-- **Writing from the shell or through udisks2**: udisks2 gives a disk that can be taken out to the player's session without a question, and every program of that session would be one step from erasing one. The unit takes one disk, for one purpose.
+- **Writing from the shell or through udisks2**: the shell would need the right to write on disks, which every program of its session would then have for any purpose. The unit takes one disk, and writes only signed files on it. The rule of polkit does let the session start it on any disk but the system's, as for a drive for games ([0057](0057-games-on-a-second-drive.md)): that only disks that can be taken out are offered is up to the shell.
 - **systemd-repart, as for an installation**: it makes a disk from the running system, which is that of this console and not of the other.
 - **Keeping the image on the console first**: 2 GB that many do not have free, and twice the time.
 - **Cloning this console**: the processor and the kernel of the other differ, and games, profiles and saves would go with it.
@@ -42,8 +43,9 @@ Nothing while no card is written: no service waits, and the stage is a page of t
 ## How it is checked
 - Unit tests of the program with a stand-in for systemd-pull: the image and the loader in their places, a card that is not whole, a file that is not a disk.
 - The walk of the navigation graph goes through the stage with cards and a network that come and go.
-- A level 3 scenario prepares a virtual disk from a drive that holds a release.
-- Unverified: a real card, and a console that starts from it.
+- A level 3 scenario prepares a virtual disk from a drive that holds a release, without a network, and compares it with the release.
+- The signing job refuses a release without the card of a family. It lists the loaders that it is given, and does not know which machines there are: `release pack` fails if one is missing.
+- Unverified: the download in a virtual machine, a real card, and a console that starts from it.
 
 ## What would change it
 A model that the loader can tell apart by itself: one file for the family, and one row in the list.

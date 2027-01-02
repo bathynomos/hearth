@@ -139,6 +139,7 @@ fn main() -> anyhow::Result<()> {
         volume,
         sounds,
         brightness,
+        cards: async_channel::unbounded().0,
         language,
         charge_limit,
         clock,

@@ -338,6 +338,7 @@ mod tests {
             model: None,
             size: 512_000_000_000,
             drive: String::new(),
+            sequence: None,
         }
     }
 

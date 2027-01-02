@@ -63,13 +63,15 @@ impl Pull {
     }
 
     /// Writes the content of the file at `url` to `output`, `offset` bytes after its start,
-    /// and tells how much of it is read, in percent. `socket` is a path of its own.
+    /// and tells how much of it is read, in percent. Stops once `may_go_on` fails, which is
+    /// asked before the start too. `socket` is a path of its own.
     pub fn write(
         &self,
         url: &str,
         offset: Option<u64>,
         output: Stdio,
         socket: &Path,
+        may_go_on: impl Fn() -> Result<()>,
         progress: impl Fn(u8),
     ) -> Result<()> {
         if let Err(error) = fs::remove_file(socket)
@@ -80,10 +82,12 @@ impl Pull {
         let messages = UnixDatagram::bind(socket).context("cannot follow systemd-pull")?;
         messages.set_read_timeout(Some(POLL_INTERVAL))?;
         let mut command = self.command(url, offset, output);
+        may_go_on()?;
         let mut pull = Running::start(command.env("NOTIFY_SOCKET", socket))?;
         let mut message = [0; 4096];
         let mut last = None;
         while !pull.has_ended()? {
+            may_go_on()?;
             let size = match messages.recv(&mut message) {
                 Ok(size) => size,
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => continue,

@@ -1993,15 +1993,16 @@ impl Driver {
         self.capture("problem-report")
     }
 
-    /// From home, without a network: has the card of the one console that the USB drive has a
-    /// release for written, on a drive that the harness plugs in.
+    /// From home, without a network: has the card of the second console that the release on the
+    /// USB drive has written, on a drive that the harness plugs in.
     pub fn prepare_another_console(&mut self) -> Result<()> {
         self.open_settings()?;
         // Over About, Developer mode and Factory reset: the logs need a network.
         self.press_all(&[Press::Down; LIST_END])?;
         self.press_all(&[Press::Up, Press::Up, Press::Up, Press::A])?;
         self.wait(&[RELEASE_FOUND])?;
-        self.press_all(&[Press::A, Press::Down])?;
+        // The maker, whose row opens over its two consoles, then the second of them.
+        self.press_all(&[Press::A, Press::Down, Press::Down])?;
         self.capture("other-consoles")?;
         self.controller.press(Press::A)?;
         println!("plug the second drive in");
@@ -2010,7 +2011,6 @@ impl Driver {
         self.press_all(&[Press::A, Press::Right])?;
         self.capture("card-to-erase")?;
         self.controller.press(Press::A)?;
-        self.capture("card-writing")?;
         self.journal
             .wait(&[CARD_WRITTEN], self.machine.wait_time(UPDATE_TIMEOUT))?;
         self.capture("card-ready")

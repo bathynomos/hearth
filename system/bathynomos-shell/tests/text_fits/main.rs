@@ -632,6 +632,7 @@ fn games_drives(check: &mut Check, scale: UiScale) -> Result<()> {
         model: Some(DISK.into()),
         size: 2_000_398_934_016,
         drive: String::new(),
+        sequence: None,
     };
     let found = |partitions| {
         Input::GamesDrives(GamesDrives {
@@ -1315,6 +1316,7 @@ fn other_console(check: &mut Check, scale: UiScale) -> Result<()> {
             model: Some(DISK.into()),
             size,
             drive: name.into(),
+            sequence: None,
         },
         mounts: Vec::new(),
     };
@@ -3856,6 +3858,7 @@ fn installer(check: &mut Check, scale: UiScale) -> Result<()> {
         model: model.map(str::to_owned),
         size: 2_000_398_934_016,
         drive: String::new(),
+        sequence: None,
     };
     let mut console = Console::installer(scale)?;
     check.home(&mut console, "InstallerView", "installer, language");

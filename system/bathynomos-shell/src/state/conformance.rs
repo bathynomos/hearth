@@ -3073,7 +3073,7 @@ const SETTINGS_STORAGE_SUSPENDED: [Symbol; SUSPENDED.len() + SETTINGS_STORAGE.le
 const SETTINGS_SUSPENDED: [Symbol; SUSPENDED.len() + SETTINGS_OPEN.len()] =
     then(SUSPENDED, SETTINGS_OPEN);
 /// Its rows of System, on a console without a network, on the one of developer mode.
-const SETTINGS_SYSTEM: [Symbol; SETTINGS_OPEN.len() + 7] = then(
+const SETTINGS_SYSTEM: [Symbol; SETTINGS_OPEN.len() + 8] = then(
     SETTINGS_OPEN,
     [
         Symbol::R1,
@@ -3081,6 +3081,7 @@ const SETTINGS_SYSTEM: [Symbol; SETTINGS_OPEN.len() + 7] = then(
         Symbol::R1,
         Symbol::R1,
         Symbol::R1,
+        Symbol::Move(Direction::Down),
         Symbol::Move(Direction::Down),
         Symbol::Move(Direction::Down),
     ],
@@ -3100,7 +3101,7 @@ const ENGINE_FOUND: [Symbol; SETTINGS_SYSTEM.len() + 8] = then(
     ],
 );
 /// The engine of a catalogue, on that page of a console with a network.
-const ENGINE_LISTED: [Symbol; SETTINGS_OPEN.len() + 16] = then(
+const ENGINE_LISTED: [Symbol; SETTINGS_OPEN.len() + 17] = then(
     SETTINGS_OPEN,
     [
         Symbol::R1,
@@ -3109,6 +3110,7 @@ const ENGINE_LISTED: [Symbol; SETTINGS_OPEN.len() + 16] = then(
         Symbol::R1,
         Symbol::R1,
         Symbol::R1,
+        Symbol::Move(Direction::Down),
         Symbol::Move(Direction::Down),
         Symbol::Move(Direction::Down),
         Symbol::Move(Direction::Down),
@@ -9081,6 +9083,7 @@ impl State {
             model: None,
             size: 0,
             drive: (*name).into(),
+            sequence: None,
         };
         let found = GamesDrives {
             partitions: places.found.iter().map(partition).collect(),
@@ -9189,7 +9192,8 @@ impl State {
     /// or went, `offered` being where its release was.
     fn release_moved(&mut self, offered: Option<Source>, found: &'static str) -> Option<Happening> {
         let online = self.shell.connected();
-        let drive = self.world.other_console?.release_drive;
+        let world = self.world.other_console.as_ref();
+        let drive = world.is_some_and(|world| world.release_drive);
         let sought = online || drive;
         Some(Happening::Event(match offered {
             Some(Source::Online) if !online => &["release-gone"],
@@ -9287,6 +9291,7 @@ impl State {
             model: None,
             size,
             drive: name.into(),
+            sequence: None,
         };
         let mut removable = Vec::new();
         if world.release_drive {
@@ -10857,6 +10862,7 @@ fn walk(
             model: None,
             size: 512_000_000_000,
             drive: String::new(),
+            sequence: None,
         };
         shell.handle(0, Input::Disks((0..disks).map(disk).collect()));
     }

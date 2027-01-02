@@ -293,12 +293,7 @@ pub const HOME_CONSOLES: u32 = 3;
 pub const CODE_PICTURE: &str = "problem-report";
 const PROBLEM_REPORT_PICTURES: [&str; 1] = [CODE_PICTURE];
 /// The pictures that the other console scenario asks for.
-const OTHER_CONSOLE_PICTURES: [&str; 4] = [
-    "other-consoles",
-    "card-to-erase",
-    "card-writing",
-    "card-ready",
-];
+const OTHER_CONSOLE_PICTURES: [&str; 3] = ["other-consoles", "card-to-erase", "card-ready"];
 
 /// The picture that every console asks for as it joins a home. The lists that it shows next
 /// differ from it by their words only, and those of the game that is sent are of one side.

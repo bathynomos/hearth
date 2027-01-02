@@ -2,7 +2,8 @@
 Description=Write the installer of another console on /dev/%I
 # Erases the disk: never the one the system runs from (ADR 0113).
 AssertPathExists=/dev/bathynomos/install/%I
-# A card that is taken out ends the writing at once.
+# A disk that is unplugged ends the writing at once. The program tells the next card of a
+# reader, or a disk that took the name meanwhile, from the one that the player chose.
 BindsTo=dev-%i.device
 After=dev-%i.device
 
@@ -12,6 +13,8 @@ Type=oneshot
 # program starts: nothing else gives it the right to write on a disk.
 User=bathynomos
 ExecStart=/usr/bin/bathynomos-card
+# A disk that is not whole starts nothing, whatever ended the program.
+ExecStopPost=/usr/bin/bathynomos-card undo
 StandardOutput=file:/dev/%I
 StandardError=journal
 # A game goes on meanwhile.

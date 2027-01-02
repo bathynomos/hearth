@@ -397,7 +397,7 @@ impl Shell {
                     match row {
                         ConsoleRow::Maker(maker) => {
                             let folds = stage.unfolded == Some(maker);
-                            stage.unfolded = Some(maker).filter(|_| !folds);
+                            stage.unfolded = (!folds).then_some(maker);
                         }
                         ConsoleRow::Console(machine) => {
                             stage.machine = Some(machine);

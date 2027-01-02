@@ -5,6 +5,7 @@
 pub mod machines;
 pub mod pull;
 pub mod release;
+mod sequence;
 pub mod write;
 
 /// What the shell shares with the unit that writes, both as the player's user.
